@@ -51,6 +51,7 @@ export const useThreeScene = () => {
         try {
             renderer = new WebGPURenderer({
                 antialias: CONFIG.SCENE.ANTIALIAS,
+                samples: CONFIG.SCENE.MSAA_SAMPLES,
                 alpha: CONFIG.SCENE.ALPHA,
                 forceWebGL: false,
                 powerPreference: CONFIG.SCENE.POWER_PREFERENCE,

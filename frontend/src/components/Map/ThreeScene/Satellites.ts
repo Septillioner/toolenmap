@@ -6,6 +6,39 @@ import { geodeticToSceneCoords, getOrbitalPeriodMinutes, RADIANS_TO_DEGREES } fr
 import { CONFIG } from '../../../config';
 import type { Satellite, SatelliteLiveTrack } from '../../../types/satellite';
 
+const createSatellitePointMap = (): THREE.DataTexture => {
+    const size = CONFIG.SATELLITE.POINT_MAP_SIZE;
+    const data = new Uint8Array(size * size * 4);
+    const center = (size - 1) * 0.5;
+    const radius = size * 0.5;
+    const coreRatio = CONFIG.SATELLITE.POINT_MAP_CORE_RATIO;
+    const CHANNEL_MAX = 255;
+
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const dx = x - center;
+            const dy = y - center;
+            const dist = Math.sqrt(dx * dx + dy * dy) / radius;
+            let alpha = 0;
+            if (dist <= coreRatio) {
+                alpha = 1;
+            } else if (dist < 1) {
+                alpha = 1 - (dist - coreRatio) / (1 - coreRatio);
+            }
+            const index = (y * size + x) * 4;
+            data[index] = CHANNEL_MAX;
+            data[index + 1] = CHANNEL_MAX;
+            data[index + 2] = CHANNEL_MAX;
+            data[index + 3] = Math.round(alpha * CHANNEL_MAX);
+        }
+    }
+
+    const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    texture.needsUpdate = true;
+    texture.colorSpace = THREE.NoColorSpace;
+    return texture;
+};
+
 export interface SatelliteEntry {
     satId: string;
     noradId: number;
@@ -27,11 +60,13 @@ export const createSatellites = (satellites: Satellite[]): SatellitePoints => {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 10);
 
-    // WebGPU point-list primitives are 1px; size/sizeAttenuation apply on the WebGL fallback.
+    // WebGPU point-list primitives are 1px; size/map/sizeAttenuation apply on the WebGL fallback.
     const material = new THREE.PointsMaterial({
         color: CONFIG.SATELLITE.COLOR,
         size: CONFIG.SATELLITE.POINT_SIZE,
+        map: createSatellitePointMap(),
         sizeAttenuation: CONFIG.SATELLITE.SIZE_ATTENUATION,
+        alphaTest: CONFIG.SATELLITE.POINT_ALPHA_TEST,
         transparent: false,
         opacity: CONFIG.SATELLITE.OPACITY,
         depthTest: true,
@@ -98,6 +133,7 @@ export const createOrbit = (satelliteObj: Satellite): THREE.Line | null => {
         transparent: true,
         opacity: CONFIG.ORBIT.OPACITY,
         depthTest: true,
+        depthWrite: false,
         toneMapped: CONFIG.ORBIT.TONE_MAPPED,
     });
 

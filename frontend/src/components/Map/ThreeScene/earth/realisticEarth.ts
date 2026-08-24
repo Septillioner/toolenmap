@@ -47,10 +47,19 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
     const borderModeUniform = uniform(float(BORDER_NONE));
     const borderStrengthUniform = uniform(float(0));
 
-    const atmosphereDayColor = uniform(color('#3a75c4'));
-    const atmosphereTwilightColor = uniform(color('#ff4500'));
-    const roughnessLow = uniform(0.25);
-    const roughnessHigh = uniform(0.35);
+    const atmosphereDayColor = uniform(color(CONFIG.EARTH.ATMOSPHERE_DAY_COLOR));
+    const atmosphereTwilightColor = uniform(color(CONFIG.EARTH.ATMOSPHERE_TWILIGHT_COLOR));
+    const roughnessLow = uniform(CONFIG.EARTH.ROUGHNESS_LOW);
+    const roughnessHigh = uniform(CONFIG.EARTH.ROUGHNESS_HIGH);
+    const bumpScale = uniform(CONFIG.EARTH.BUMP_SCALE);
+    const cloudWhiten = uniform(CONFIG.EARTH.CLOUD_WHITEN);
+    const nightLightsBoost = uniform(CONFIG.EARTH.NIGHT_LIGHTS_BOOST);
+    const terminatorMin = uniform(CONFIG.EARTH.DAY_TERMINATOR_MIN);
+    const terminatorMax = uniform(CONFIG.EARTH.DAY_TERMINATOR_MAX);
+    const atmosphereFresnelStart = uniform(CONFIG.EARTH.ATMOSPHERE_FRESNEL_START);
+    const atmosphereFresnelPower = uniform(CONFIG.EARTH.ATMOSPHERE_FRESNEL_POWER);
+    const atmosphereGlobeMixPower = uniform(CONFIG.EARTH.ATMOSPHERE_GLOBE_MIX_POWER);
+    const atmosphereBorderAlphaScale = uniform(CONFIG.EARTH.ATMOSPHERE_BORDER_ALPHA_SCALE);
     const lineBoost = uniform(CONFIG.EARTH.COUNTRY_LINES_LINE_BOOST);
 
     const viewDirection = positionWorld.sub(cameraPosition).normalize();
@@ -72,16 +81,18 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
     const texCountry = texture(countryTexture);
 
     const cloudsStrength = texClouds.b.smoothstep(0.2, 1);
-    globeMaterial.colorNode = mix(texDay, vec3(1), cloudsStrength.mul(2));
+    globeMaterial.colorNode = mix(texDay, vec3(1), cloudsStrength.mul(cloudWhiten));
+    globeMaterial.metalnessNode = float(0);
 
     const roughness = max(texClouds.g, step(0.01, cloudsStrength));
     globeMaterial.roughnessNode = roughness.remap(0, 1, roughnessLow, roughnessHigh);
 
-    const dayStrength = sunOrientation.smoothstep(-0.25, 0.5);
+    const dayStrength = sunOrientation.smoothstep(terminatorMin, terminatorMax);
     const atmosphereDayStrength = sunOrientation.smoothstep(-0.5, 1);
-    const atmosphereMix = atmosphereDayStrength.mul(fresnel.pow(2)).clamp(0, 1);
+    const atmosphereMix = atmosphereDayStrength.mul(fresnel.pow(atmosphereGlobeMixPower)).clamp(0, 1);
 
-    let realisticOutput = mix(texNight.rgb, output.rgb, dayStrength);
+    const nightColor = texNight.rgb.mul(nightLightsBoost);
+    let realisticOutput = mix(nightColor, output.rgb, dayStrength);
     realisticOutput = mix(realisticOutput, atmosphereColor, atmosphereMix);
 
     const finalOutput = applyBorderOverlay(
@@ -95,18 +106,18 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
     globeMaterial.outputNode = vec4(finalOutput, output.a);
 
     const bumpElevation = max(texClouds.r, cloudsStrength);
-    globeMaterial.normalNode = bumpMap(bumpElevation);
+    globeMaterial.normalNode = bumpMap(bumpElevation, bumpScale);
 
     const globe = new THREE.Mesh(sphereGeometry, globeMaterial);
     globe.name = 'Earth';
     group.add(globe);
 
     const atmosphereMaterial = new MeshBasicNodeMaterial({ side: THREE.BackSide, transparent: true });
-    let alpha = fresnel.remap(0.73, 1, 1, 0).pow(3);
+    let alpha = fresnel.remap(atmosphereFresnelStart, 1, 1, 0).pow(atmosphereFresnelPower);
     // @ts-ignore
     alpha = alpha.mul(sunOrientation.smoothstep(-0.5, 1));
     const borderActive = borderModeUniform.greaterThan(0.5);
-    const blendedAlpha = mix(alpha.mul(0.85), alpha, borderActive.oneMinus());
+    const blendedAlpha = mix(alpha.mul(atmosphereBorderAlphaScale), alpha, borderActive.oneMinus());
     atmosphereMaterial.outputNode = vec4(atmosphereColor, blendedAlpha);
 
     const atmosphere = new THREE.Mesh(sphereGeometry, atmosphereMaterial);

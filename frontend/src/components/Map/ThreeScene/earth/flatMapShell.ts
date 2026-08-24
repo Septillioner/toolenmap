@@ -21,7 +21,10 @@ export function createFlatMapShell(sphereGeometry: THREE.SphereGeometry): FlatMa
 
     const landColor = color(CONFIG.EARTH.FLAT_LAND_COLOR);
     const sample = texture(flatTexture, uv());
-    const landMask = float(1).sub(sample.r);
+    const landMask = float(1).sub(sample.r).smoothstep(
+        CONFIG.EARTH.LAND_MASK_EDGE_MIN,
+        CONFIG.EARTH.LAND_MASK_EDGE_MAX,
+    );
 
     const material = new MeshBasicNodeMaterial({
         transparent: true,

@@ -34,18 +34,9 @@ export const createEarth = (scene: THREE.Scene) => {
     earthGroup.add(blackAtmosphere.mesh);
     earthGroup.add(wireframe.mesh);
 
-    let lastEarthRotationMs = Number.NEGATIVE_INFINITY;
-
     const updateEarth = (date: Date, sunDirection: THREE.Vector3) => {
-        if (realistic.group.visible) {
-            realistic.sunDirectionUniform.value.copy(sunDirection);
-        }
-
-        const nowMs = date.getTime();
-        if (nowMs - lastEarthRotationMs < CONFIG.EARTH.ROTATION_UPDATE_INTERVAL_MS) {
-            return;
-        }
-        lastEarthRotationMs = nowMs;
+        realistic.sunDirectionUniform.value.copy(sunDirection);
+        blackAtmosphere.sunDirectionUniform.value.copy(sunDirection);
 
         const gmst = gstime(date);
         realistic.updateRotation(gmst);
