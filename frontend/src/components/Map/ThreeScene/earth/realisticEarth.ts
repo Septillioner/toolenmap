@@ -1,0 +1,180 @@
+import * as THREE from 'three';
+// @ts-ignore
+import { MeshStandardNodeMaterial, MeshBasicNodeMaterial } from 'three/webgpu';
+// @ts-ignore
+import { step, normalWorldGeometry, output, texture, vec3, vec4, normalize, positionWorld, bumpMap, cameraPosition, color, uniform, mix, max, float } from 'three/tsl';
+
+import { CONFIG } from '../../../../config';
+import { applyBorderOverlay, BORDER_NONE } from './borderOverlay';
+import { BORDER_TEXTURES, EARTH_TEXTURE_SETS, type RealisticTextureMode } from './textureRegistry';
+
+const createPlaceholderTexture = (): THREE.DataTexture => {
+    const data = new Uint8Array([32, 32, 32, 255]);
+    const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+    tex.needsUpdate = true;
+    return tex;
+};
+
+export interface RealisticEarth {
+    group: THREE.Group;
+    globe: THREE.Mesh;
+    atmosphere: THREE.Mesh;
+    sunDirectionUniform: { value: THREE.Vector3 };
+    borderModeUniform: { value: number };
+    borderStrengthUniform: { value: number };
+    ensureLoaded: () => void;
+    setTextureSet: (mode: RealisticTextureMode) => void;
+    setBorder: (mode: number, strength: number) => void;
+    setVisible: (visible: boolean) => void;
+    updateRotation: (gmst: number) => void;
+}
+
+export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): RealisticEarth {
+    const group = new THREE.Group();
+    const textureLoader = new THREE.TextureLoader();
+
+    const dayTexture = createPlaceholderTexture();
+    const nightTexture = createPlaceholderTexture();
+    const cloudsTexture = createPlaceholderTexture();
+    const blackTexture = createPlaceholderTexture();
+    const countryTexture = createPlaceholderTexture();
+
+    let activeTextureMode: RealisticTextureMode | null = null;
+    let textureLoadGeneration = 0;
+    let borderTexturesLoaded = false;
+
+    const sunDirectionUniform = uniform(vec3(1, 0, 0));
+    const borderModeUniform = uniform(float(BORDER_NONE));
+    const borderStrengthUniform = uniform(float(0));
+
+    const atmosphereDayColor = uniform(color('#3a75c4'));
+    const atmosphereTwilightColor = uniform(color('#ff4500'));
+    const roughnessLow = uniform(0.25);
+    const roughnessHigh = uniform(0.35);
+    const lineBoost = uniform(CONFIG.EARTH.COUNTRY_LINES_LINE_BOOST);
+
+    const viewDirection = positionWorld.sub(cameraPosition).normalize();
+    const fresnel = viewDirection.dot(normalWorldGeometry).abs().oneMinus().toVar();
+    const sunOrientation = normalWorldGeometry.dot(normalize(sunDirectionUniform)).toVar();
+
+    const atmosphereColor = mix(
+        atmosphereTwilightColor,
+        atmosphereDayColor,
+        sunOrientation.smoothstep(-0.4, 0.4).pow(0.5)
+    );
+
+    const globeMaterial = new MeshStandardNodeMaterial();
+
+    const texDay = texture(dayTexture);
+    const texNight = texture(nightTexture);
+    const texClouds = texture(cloudsTexture);
+    const texBlack = texture(blackTexture);
+    const texCountry = texture(countryTexture);
+
+    const cloudsStrength = texClouds.b.smoothstep(0.2, 1);
+    globeMaterial.colorNode = mix(texDay, vec3(1), cloudsStrength.mul(2));
+
+    const roughness = max(texClouds.g, step(0.01, cloudsStrength));
+    globeMaterial.roughnessNode = roughness.remap(0, 1, roughnessLow, roughnessHigh);
+
+    const dayStrength = sunOrientation.smoothstep(-0.25, 0.5);
+    const atmosphereDayStrength = sunOrientation.smoothstep(-0.5, 1);
+    const atmosphereMix = atmosphereDayStrength.mul(fresnel.pow(2)).clamp(0, 1);
+
+    let realisticOutput = mix(texNight.rgb, output.rgb, dayStrength);
+    realisticOutput = mix(realisticOutput, atmosphereColor, atmosphereMix);
+
+    const finalOutput = applyBorderOverlay(
+        realisticOutput,
+        texBlack,
+        texCountry,
+        borderModeUniform,
+        borderStrengthUniform,
+        lineBoost,
+    );
+    globeMaterial.outputNode = vec4(finalOutput, output.a);
+
+    const bumpElevation = max(texClouds.r, cloudsStrength);
+    globeMaterial.normalNode = bumpMap(bumpElevation);
+
+    const globe = new THREE.Mesh(sphereGeometry, globeMaterial);
+    globe.name = 'Earth';
+    group.add(globe);
+
+    const atmosphereMaterial = new MeshBasicNodeMaterial({ side: THREE.BackSide, transparent: true });
+    let alpha = fresnel.remap(0.73, 1, 1, 0).pow(3);
+    // @ts-ignore
+    alpha = alpha.mul(sunOrientation.smoothstep(-0.5, 1));
+    const borderActive = borderModeUniform.greaterThan(0.5);
+    const blendedAlpha = mix(alpha.mul(0.85), alpha, borderActive.oneMinus());
+    atmosphereMaterial.outputNode = vec4(atmosphereColor, blendedAlpha);
+
+    const atmosphere = new THREE.Mesh(sphereGeometry, atmosphereMaterial);
+    atmosphere.scale.setScalar(CONFIG.EARTH.ATMOSPHERE_SCALE);
+    group.add(atmosphere);
+
+    const assignTexture = (
+        target: THREE.Texture,
+        src: string,
+        colorSpace?: THREE.ColorSpace,
+        loadGeneration?: number,
+    ) => {
+        textureLoader.load(src, (loaded) => {
+            if (loadGeneration !== undefined && loadGeneration !== textureLoadGeneration) return;
+            target.image = loaded.image;
+            if (colorSpace) target.colorSpace = colorSpace;
+            target.needsUpdate = true;
+        });
+    };
+
+    const applyAnisotropy = (tex: THREE.Texture, mode: RealisticTextureMode) => {
+        tex.anisotropy = CONFIG.EARTH.LAYER_ANISOTROPY[mode];
+    };
+
+    const ensureBorderTextures = () => {
+        if (borderTexturesLoaded) return;
+        borderTexturesLoaded = true;
+        assignTexture(blackTexture, BORDER_TEXTURES.outline, THREE.SRGBColorSpace);
+        assignTexture(countryTexture, BORDER_TEXTURES.countrylines, THREE.SRGBColorSpace);
+        blackTexture.anisotropy = CONFIG.EARTH.BORDER_TEXTURE_ANISOTROPY;
+        countryTexture.anisotropy = CONFIG.EARTH.BORDER_TEXTURE_ANISOTROPY;
+    };
+
+    const setTextureSet = (mode: RealisticTextureMode) => {
+        if (activeTextureMode === mode) return;
+        activeTextureMode = mode;
+        textureLoadGeneration += 1;
+        const loadGeneration = textureLoadGeneration;
+
+        const paths = EARTH_TEXTURE_SETS[mode];
+        assignTexture(dayTexture, paths.day, THREE.SRGBColorSpace, loadGeneration);
+        assignTexture(nightTexture, paths.night, THREE.SRGBColorSpace, loadGeneration);
+        assignTexture(cloudsTexture, paths.clouds, undefined, loadGeneration);
+        applyAnisotropy(dayTexture, mode);
+        applyAnisotropy(nightTexture, mode);
+        applyAnisotropy(cloudsTexture, mode);
+    };
+
+    return {
+        group,
+        globe,
+        atmosphere,
+        sunDirectionUniform,
+        borderModeUniform,
+        borderStrengthUniform,
+        ensureLoaded: () => {},
+        setTextureSet,
+        setBorder: (mode, strength) => {
+            if (strength > 0) ensureBorderTextures();
+            borderModeUniform.value = mode;
+            borderStrengthUniform.value = strength;
+        },
+        setVisible: (visible) => {
+            group.visible = visible;
+        },
+        updateRotation: (gmst) => {
+            globe.rotation.y = gmst - Math.PI;
+            atmosphere.rotation.y = gmst - Math.PI;
+        },
+    };
+}
