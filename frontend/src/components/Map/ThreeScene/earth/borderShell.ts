@@ -12,7 +12,7 @@ export interface BorderShell {
     mesh: THREE.Mesh;
     setVisible: (visible: boolean) => void;
     setMode: (border: BorderMode) => void;
-    updateRotation: (gmst: number) => void;
+    dispose: () => void;
 }
 
 export function createBorderShell(sphereGeometry: THREE.SphereGeometry): BorderShell {
@@ -64,8 +64,9 @@ export function createBorderShell(sphereGeometry: THREE.SphereGeometry): BorderS
             mesh.visible = visible;
         },
         setMode,
-        updateRotation: (gmst) => {
-            mesh.rotation.y = gmst - Math.PI;
+        dispose: () => {
+            borderTexture.dispose();
+            material.dispose();
         },
     };
 }

@@ -10,7 +10,7 @@ import { BLACK_FLAT_MAP } from './textureRegistry';
 export interface FlatMapShell {
     mesh: THREE.Mesh;
     setVisible: (visible: boolean) => void;
-    updateRotation: (gmst: number) => void;
+    dispose: () => void;
 }
 
 export function createFlatMapShell(sphereGeometry: THREE.SphereGeometry): FlatMapShell {
@@ -43,8 +43,9 @@ export function createFlatMapShell(sphereGeometry: THREE.SphereGeometry): FlatMa
         setVisible: (visible) => {
             mesh.visible = visible;
         },
-        updateRotation: (gmst) => {
-            mesh.rotation.y = gmst - Math.PI;
+        dispose: () => {
+            flatTexture.dispose();
+            material.dispose();
         },
     };
 }

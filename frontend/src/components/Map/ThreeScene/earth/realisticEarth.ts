@@ -28,7 +28,7 @@ export interface RealisticEarth {
     setTextureSet: (mode: RealisticTextureMode) => void;
     setBorder: (mode: number, strength: number) => void;
     setVisible: (visible: boolean) => void;
-    updateRotation: (gmst: number) => void;
+    dispose: () => void;
 }
 
 export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): RealisticEarth {
@@ -134,10 +134,14 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
         loadGeneration?: number,
     ) => {
         textureLoader.load(src, (loaded) => {
-            if (loadGeneration !== undefined && loadGeneration !== textureLoadGeneration) return;
+            if (loadGeneration !== undefined && loadGeneration !== textureLoadGeneration) {
+                loaded.dispose();
+                return;
+            }
             target.image = loaded.image;
             if (colorSpace) target.colorSpace = colorSpace;
             target.needsUpdate = true;
+            loaded.dispose();
         });
     };
 
@@ -154,7 +158,7 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
         countryTexture.anisotropy = CONFIG.EARTH.BORDER_TEXTURE_ANISOTROPY;
     };
 
-    const setTextureSet = (mode: RealisticTextureMode) => {
+    const applyTextureSet = (mode: RealisticTextureMode) => {
         if (activeTextureMode === mode) return;
         activeTextureMode = mode;
         textureLoadGeneration += 1;
@@ -169,6 +173,16 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
         applyAnisotropy(cloudsTexture, mode);
     };
 
+    const setTextureSet = (mode: RealisticTextureMode) => {
+        applyTextureSet(mode);
+    };
+
+    const ensureLoaded = () => {
+        applyTextureSet(activeTextureMode ?? '8k');
+    };
+
+    let isDisposed = false;
+
     return {
         group,
         globe,
@@ -176,7 +190,7 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
         sunDirectionUniform,
         borderModeUniform,
         borderStrengthUniform,
-        ensureLoaded: () => {},
+        ensureLoaded,
         setTextureSet,
         setBorder: (mode, strength) => {
             if (strength > 0) ensureBorderTextures();
@@ -186,9 +200,17 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
         setVisible: (visible) => {
             group.visible = visible;
         },
-        updateRotation: (gmst) => {
-            globe.rotation.y = gmst - Math.PI;
-            atmosphere.rotation.y = gmst - Math.PI;
+        dispose: () => {
+            if (isDisposed) return;
+            isDisposed = true;
+            textureLoadGeneration += 1;
+            globeMaterial.dispose();
+            atmosphereMaterial.dispose();
+            dayTexture.dispose();
+            nightTexture.dispose();
+            cloudsTexture.dispose();
+            blackTexture.dispose();
+            countryTexture.dispose();
         },
     };
 }

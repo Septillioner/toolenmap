@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 // @ts-ignore
 import SatelliteWorker from '../../../../workers/satellite.worker?worker';
 import { createSatellites, disposeSatellites, type SatelliteEntry, type SatellitePoints } from '../Satellites';
+import { attachToEarthPickGroup } from '../earth/createEarth';
 import { CONFIG } from '../../../../config';
 import {
     DEFAULT_SATELLITE_COLOR_MODE,
@@ -30,6 +31,7 @@ export const useSatellites = (
     sceneRef: React.MutableRefObject<THREE.Scene | null>,
     satellites: Satellite[],
     colorMode: SatelliteColorMode = DEFAULT_SATELLITE_COLOR_MODE,
+    isSceneReady: boolean = false,
 ) => {
     const satelliteMeshRef = useRef<THREE.Points | null>(null);
     const satelliteSceneRef = useRef<SatellitePoints | null>(null);
@@ -54,10 +56,11 @@ export const useSatellites = (
         colorModeRef.current = colorMode;
     }, [colorMode]);
 
-    const queueHasRoom = () =>
-        positionQueueRef.current.length < MAX_QUEUED_POSITION_BUFFERS;
+    const queueHasRoom = useCallback(() =>
+        positionQueueRef.current.length < MAX_QUEUED_POSITION_BUFFERS,
+    []);
 
-    const requestNextUpdateIfIdle = () => {
+    const requestNextUpdateIfIdle = useCallback(() => {
         if (!workerIdleRef.current || !workerRef.current || !queueHasRoom()) return;
         workerIdleRef.current = false;
         workerRef.current.postMessage({
@@ -65,17 +68,17 @@ export const useSatellites = (
             payload: { date: nextTargetTimeRef.current }
         });
         nextTargetTimeRef.current += CONFIG.SATELLITE.UPDATE_INTERVAL_MS;
-    };
+    }, [queueHasRoom]);
 
-    const shiftQueuedPositions = (): Float32Array | undefined => {
+    const shiftQueuedPositions = useCallback((): Float32Array | undefined => {
         if (positionQueueRef.current.length === 0) return undefined;
         const buffer = positionQueueRef.current.shift();
         requestNextUpdateIfIdle();
         return buffer;
-    };
+    }, [requestNextUpdateIfIdle]);
 
     useEffect(() => {
-        if (!sceneRef.current) return;
+        if (!isSceneReady || !sceneRef.current) return;
 
         if (satelliteSceneRef.current) {
             disposeSatellites(sceneRef.current, satelliteSceneRef.current);
@@ -117,7 +120,7 @@ export const useSatellites = (
         };
 
         const created = createSatellites(satellites, colorModeRef.current);
-        sceneRef.current.add(created.group);
+        attachToEarthPickGroup(created.group, sceneRef.current, sceneRef.current);
         satelliteSceneRef.current = created;
         satelliteMeshRef.current = created.points;
         satellitePositionsRef.current = created.positions;
@@ -136,7 +139,7 @@ export const useSatellites = (
                 satelliteMeshRef.current = null;
             }
         };
-    }, [satellites, sceneRef]);
+    }, [satellites, sceneRef, requestNextUpdateIfIdle, isSceneReady]);
 
     useEffect(() => {
         const created = satelliteSceneRef.current;
@@ -146,7 +149,7 @@ export const useSatellites = (
         applyPointColors(created, colorMode, satellites);
     }, [colorMode, satellites]);
 
-    const updateSatellites = () => {
+    const updateSatellites = useCallback(() => {
         const points = satelliteMeshRef.current;
         const writeBuffer = satellitePositionsRef.current;
         if (!points || !writeBuffer) return;
@@ -211,7 +214,7 @@ export const useSatellites = (
             writeAltitudeSatelliteColors(created.colors, writeBuffer, count);
             created.instanceColors.needsUpdate = true;
         }
-    };
+    }, [shiftQueuedPositions]);
 
     getInterpolatedScenePositionRef.current = (noradId: number) => {
         if (!currentPositionsRef.current) return null;

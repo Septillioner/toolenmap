@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { readSatellitePosition, type SatelliteEntry } from '../Satellites';
+import { readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import { CONFIG } from '../../../../config';
 import type { Satellite } from '../../../../types/satellite';
 
 interface SceneContext {
+    sceneRef: React.MutableRefObject<THREE.Scene | null>;
     cameraRef: React.MutableRefObject<THREE.PerspectiveCamera | null>;
     controlsRef: React.MutableRefObject<any | null>;
 }
@@ -30,7 +31,7 @@ const restorePanAndMinDistance = (
 };
 
 export const useFollowSatellite = (
-    { cameraRef, controlsRef }: SceneContext,
+    { sceneRef, cameraRef, controlsRef }: SceneContext,
     { satellitePositionsRef, satelliteDataRef }: SatelliteContext,
     selectedSatellite: Satellite | null,
     isFollowing: boolean,
@@ -128,11 +129,12 @@ export const useFollowSatellite = (
         if (now < focusFlightUntilMsRef.current) return;
 
         const noradId = selectedNoradIdRef.current;
+        const scene = sceneRef.current;
         const camera = cameraRef.current;
         const controls = controlsRef.current;
         const positions = satellitePositionsRef.current;
         const data = satelliteDataRef.current;
-        if (noradId === null || !camera || !controls || !positions || data.length === 0) {
+        if (noradId === null || !scene || !camera || !controls || !positions || data.length === 0) {
             return;
         }
 
@@ -143,7 +145,7 @@ export const useFollowSatellite = (
         }
         if (index < 0) return;
 
-        const satPos = readSatellitePosition(positions, index, satPosScratch.current);
+        const satPos = readSatelliteWorldPosition(scene, positions, index, satPosScratch.current);
         if (!Number.isFinite(satPos.x) || !Number.isFinite(satPos.y) || !Number.isFinite(satPos.z)) {
             return;
         }
@@ -169,7 +171,7 @@ export const useFollowSatellite = (
         }
 
         camera.position.copy(controls.target).add(offset);
-    }, [cameraRef, controlsRef, satellitePositionsRef, satelliteDataRef, focusFlightUntilMsRef]);
+    }, [sceneRef, cameraRef, controlsRef, satellitePositionsRef, satelliteDataRef, focusFlightUntilMsRef]);
 
     return { updateFollow, stopFollowImmediately };
 };

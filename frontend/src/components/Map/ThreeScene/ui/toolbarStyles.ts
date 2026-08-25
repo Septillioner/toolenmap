@@ -9,8 +9,8 @@ export const TOOLBAR = {
     STRIP_RADIUS: 12,
     BOTTOM_OFFSET: 24,
     LEFT_OFFSET: 24,
-    Z_INDEX: 1000,
-    STRIP_BLUR_PX: 10,
+    Z_INDEX: 1001,
+    STRIP_BLUR_PX: 16,
 } as const;
 
 export const DROPUP = {
@@ -28,24 +28,170 @@ export const DROPUP = {
     DIVIDER_WIDTH_PX: 1,
     DIVIDER_HEIGHT_PX: 18,
     BLUR_PX: 16,
+    ACTIVE_BORDER_WIDTH_PX: 2,
+} as const;
+
+export const HUD_STACK = {
+    GAP_PX: DROPUP.OFFSET_PX,
+    TOOL_HUD_Z_INDEX: 1000,
+    SEARCH_Z_INDEX: 1100,
+    CLOCK_Z_INDEX: 1000,
+    INFO_Z_INDEX: 1000,
+    WATERMARK_Z_INDEX: 500,
+    DOCK_Z_INDEX: 900,
+} as const;
+
+export const HUD_FONT = {
+    FAMILY: 'Inter, system-ui, sans-serif',
+    NUMERIC: 'ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace',
+    TITLE_SIZE_PX: 11,
+    BODY_SIZE_PX: 12,
+    SMALL_SIZE_PX: 10,
+    TIME_SIZE_PX: 13,
+    NAME_SIZE_PX: 13,
+    MUTED_OPACITY: 0.7,
 } as const;
 
 export const HUD_COLORS = {
-    SURFACE: 'rgba(20, 20, 30, 0.6)',
+    SURFACE: 'rgba(20, 20, 30, 0.9)',
     SURFACE_SOLID: 'rgba(20, 20, 30, 0.9)',
     SURFACE_ACTIVE: 'rgba(60, 60, 80, 0.9)',
     SURFACE_HOVER: 'rgba(40, 40, 60, 0.8)',
+    INPUT_FILL: 'rgba(0, 0, 0, 0.35)',
     BORDER: 'rgba(255, 255, 255, 0.15)',
     BORDER_MUTED: 'rgba(255, 255, 255, 0.1)',
     ACCENT: '#4db2ff',
-    ACCENT_FILL: 'rgba(77, 178, 255, 0.2)',
+    ACCENT_FILL: 'rgba(77, 178, 255, 0.3)',
     TEXT: 'white',
+    TEXT_MUTED: 'rgba(255, 255, 255, 0.7)',
+    TEXT_DIM: 'rgba(255, 255, 255, 0.55)',
     DIVIDER: 'rgba(255, 255, 255, 0.12)',
+    ERROR: '#ffb4a2',
+    HEADER_FILL: 'rgba(255, 255, 255, 0.05)',
     SHADOW_STRIP: '0 4px 12px rgba(0,0,0,0.3)',
     SHADOW_DROPUP: '0 8px 32px rgba(0,0,0,0.5)',
+    SCROLLBAR_THUMB: 'rgba(255, 255, 255, 0.2)',
+} as const;
+
+export const HUD_SCROLLBAR = {
+    SIZE_PX: 5,
+} as const;
+
+export const TOOL_HUD = {
+    WIDTH_PX: 220,
+    VISIBLE_ROWS: 5,
+    TITLE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    TITLE_LETTER_SPACING_PX: 1,
+    ROW_SIZE_PX: HUD_FONT.BODY_SIZE_PX,
+    MUTED_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    DISTANCE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    PADDING_Y_PX: 8,
+    PADDING_X_PX: 12,
+    HEADER_ROW_COUNT: 2,
+    ACTION_ROW_COUNT: 2,
+    NAME_MAX_WIDTH_PX: 140,
+    LOOK_NAME_MAX_WIDTH_PX: 72,
+    ACTION_BUTTON_HEIGHT_PX: 24,
+} as const;
+
+export const HUD_CLOCK = {
+    PADDING_Y_PX: 8,
+    PADDING_X_PX: 12,
+    TIME_SIZE_PX: HUD_FONT.TIME_SIZE_PX,
+} as const;
+
+export const HUD_CHIP = {
+    PADDING_Y_PX: 8,
+    PADDING_X_PX: 12,
+    FONT_SIZE_PX: HUD_FONT.BODY_SIZE_PX,
+} as const;
+
+export const HUD_LEGEND = {
+    WIDTH_INCLINATION_PX: 168,
+    WIDTH_ALTITUDE_PX: 200,
+    WIDTH_COMPACT_PX: 168,
+    BAR_HEIGHT_COMPACT_PX: 8,
+    BAR_HEIGHT_EXPANDED_PX: 10,
+    BAR_RADIUS_PX: 4,
+    MARKER_WIDTH_PX: 2,
+    TITLE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    TICK_SIZE_PX: 10,
+    ROW_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    SWATCH_SIZE_PX: 8,
+    SWATCH_RADIUS_PX: 2,
+    LABEL_MIN_WIDTH_PX: 28,
+} as const;
+
+export const HUD_DOCK = {
+    TAB_WIDTH_PX: TOOLBAR.BUTTON_SIZE,
+    TAB_MIN_HEIGHT_PX: 80,
+    TAB_ICON_SIZE_PX: TOOLBAR.ICON_SIZE,
+    TAB_CHEVRON_SIZE_PX: 14,
+    TAB_GAP_PX: 6,
+    TAB_PADDING_Y_PX: 8,
+    TAB_PADDING_X_PX: 4,
+    PANEL_WIDTH_OPEN_PX: 240,
+    PANEL_WIDTH_CLOSED_PX: 0,
+    TITLE_SIZE_PX: HUD_FONT.BODY_SIZE_PX,
+    TITLE_WEIGHT: 500,
+    CLOSE_ICON_SIZE_PX: 14,
+} as const;
+
+export const HUD_INFO = {
+    TOP_PX: 16,
+    PADDING_PX: 12,
+    MIN_WIDTH_PX: 260,
+    MAX_WIDTH_PX: 360,
+    MAX_HEIGHT_VH: 40,
+    HEADER_SIZE_PX: 16,
+    CLOSE_SIZE_PX: 18,
+} as const;
+
+export const HUD_SEARCH = {
+    WIDTH_PX: 320,
+    TOP_PX: 16,
+    NAME_SIZE_PX: HUD_FONT.NAME_SIZE_PX,
+    NORAD_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+} as const;
+
+export const HUD_LOADING = {
+    BRAND_SIZE: '1rem',
+    BRAND_OPACITY: 0.7,
+    STATUS_SIZE: '0.75rem',
+} as const;
+
+export const HUD_FOCUS = {
+    RING_WIDTH_PX: 2,
+    RING_OFFSET_PX: 2,
 } as const;
 
 const STRIP_TRANSITION = 'all 0.2s ease';
+
+export const toolbarStripHeightPx = (): number =>
+    TOOLBAR.BUTTON_SIZE + TOOLBAR.STRIP_PADDING * 2;
+
+export const toolHudMaxHeightPx = (): number => {
+    const rowCount = TOOL_HUD.HEADER_ROW_COUNT + TOOL_HUD.ACTION_ROW_COUNT + TOOL_HUD.VISIBLE_ROWS;
+    return (
+        TOOL_HUD.PADDING_Y_PX * 2
+        + rowCount * TOOL_HUD.ROW_SIZE_PX
+        + (rowCount - 1) * DROPUP.GAP_PX
+    );
+};
+
+export const hudAboveStripBottomPx = (): number =>
+    TOOLBAR.BOTTOM_OFFSET + toolbarStripHeightPx() + HUD_STACK.GAP_PX;
+
+export const toolHudStackOffsetPx = (isToolHudOpen: boolean): number =>
+    isToolHudOpen
+        ? toolHudMaxHeightPx() + HUD_STACK.GAP_PX
+        : 0;
+
+export const hudClockHeightPx = (): number =>
+    HUD_CLOCK.PADDING_Y_PX * 2 + HUD_CLOCK.TIME_SIZE_PX;
+
+export const hudCoordChipBottomPx = (): number =>
+    TOOLBAR.BOTTOM_OFFSET + hudClockHeightPx() + HUD_STACK.GAP_PX;
 
 export const hudStripStyle = (solid = false): CSSProperties => ({
     display: 'flex',
@@ -59,6 +205,7 @@ export const hudStripStyle = (solid = false): CSSProperties => ({
     border: `1px solid ${solid ? HUD_COLORS.BORDER_MUTED : HUD_COLORS.BORDER}`,
     borderRadius: `${solid ? DROPUP.BORDER_RADIUS_PX : TOOLBAR.STRIP_RADIUS}px`,
     boxShadow: solid ? HUD_COLORS.SHADOW_DROPUP : HUD_COLORS.SHADOW_STRIP,
+    fontFamily: HUD_FONT.FAMILY,
 });
 
 export const stripButtonStyle = (active = false): CSSProperties => ({
@@ -75,6 +222,8 @@ export const stripButtonStyle = (active = false): CSSProperties => ({
     transition: STRIP_TRANSITION,
     padding: 0,
     flexShrink: 0,
+    outline: 'none',
+    boxSizing: 'border-box',
 });
 
 export const dropupButtonStyle = (isActive: boolean): CSSProperties => ({
@@ -82,14 +231,37 @@ export const dropupButtonStyle = (isActive: boolean): CSSProperties => ({
     padding: `0 ${DROPUP.BUTTON_PADDING_X_PX}px`,
     borderRadius: `${DROPUP.BUTTON_RADIUS_PX}px`,
     background: isActive ? HUD_COLORS.ACCENT_FILL : 'transparent',
-    border: `1px solid ${isActive ? HUD_COLORS.ACCENT : 'transparent'}`,
+    border: `${isActive ? DROPUP.ACTIVE_BORDER_WIDTH_PX : 1}px solid ${isActive ? HUD_COLORS.ACCENT : 'transparent'}`,
     cursor: 'pointer',
     textAlign: 'center',
     fontSize: `${DROPUP.FONT_SIZE_PX}px`,
+    fontFamily: HUD_FONT.FAMILY,
     color: HUD_COLORS.TEXT,
     display: 'flex',
     alignItems: 'center',
     gap: `${DROPUP.BUTTON_GAP_PX}px`,
     whiteSpace: 'nowrap',
+    flexShrink: 0,
+    outline: 'none',
+    boxSizing: 'border-box',
+});
+
+export const hudInputStyle = (): CSSProperties => ({
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '6px 8px',
+    borderRadius: `${DROPUP.BUTTON_RADIUS_PX}px`,
+    border: `1px solid ${HUD_COLORS.BORDER}`,
+    background: HUD_COLORS.INPUT_FILL,
+    color: HUD_COLORS.TEXT,
+    fontFamily: HUD_FONT.FAMILY,
+    fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
+    outline: 'none',
+});
+
+export const toolbarDividerStyle = (): CSSProperties => ({
+    width: `${DROPUP.DIVIDER_WIDTH_PX}px`,
+    height: `${DROPUP.DIVIDER_HEIGHT_PX}px`,
+    background: HUD_COLORS.DIVIDER,
     flexShrink: 0,
 });

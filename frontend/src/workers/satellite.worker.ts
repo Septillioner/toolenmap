@@ -1,7 +1,7 @@
 // @ts-ignore
 import * as satellite from 'satellite.js';
 import { getTLE } from '../utils/tle';
-import { geodeticToSceneCoords } from '../utils/orbit';
+import { geodeticToEarthPickLocal } from '../utils/orbit';
 
 function writeInvalidPosition(positions: Float32Array, i: number): void {
     positions[i * 3] = NaN;
@@ -66,7 +66,8 @@ self.onmessage = (e: MessageEvent) => {
             if (positionEci && typeof positionEci !== 'boolean') {
                 // @ts-ignore
                 const geodetic = satellite.eciToGeodetic(positionEci, gmst);
-                const { x, y, z } = geodeticToSceneCoords(geodetic);
+                // EarthPickGroup-local SphereGeometry (+X=0°, -Z=90°E). GMST is only group yaw.
+                const { x, y, z } = geodeticToEarthPickLocal(geodetic);
 
                 positions[i * 3] = x;
                 positions[i * 3 + 1] = y;

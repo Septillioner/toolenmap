@@ -6,7 +6,40 @@ import { createEarth } from '../Earth';
 import { createSun } from '../Sun';
 import { setupControls } from '../Controls';
 import { CONFIG } from '../../../../config';
-import type { EarthSettings } from '../../../../types/earth';
+import { DEFAULT_BORDER_MODE, DEFAULT_EARTH_LAYER, type EarthSettings } from '../../../../types/earth';
+
+const WEBGPU_UNSUPPORTED_MESSAGE = 'WebGPU not supported or disabled.';
+const WEBGPU_FAILURE_PADDING_PX = 20;
+const WEBGL2_BACKEND_INFO = 'ToolenMap: WebGPU adapter unavailable, using WebGL2.';
+
+let preferWebGlBackend = typeof navigator === 'undefined' || !('gpu' in navigator);
+let didLogWebGlBackend = false;
+
+const showWebGpuFailure = (container: HTMLElement): void => {
+    const message = document.createElement('div');
+    message.style.color = 'white';
+    message.style.padding = `${WEBGPU_FAILURE_PADDING_PX}px`;
+    message.textContent = WEBGPU_UNSUPPORTED_MESSAGE;
+    container.replaceChildren(message);
+};
+
+const applyRendererSize = (
+    gpuRenderer: { setPixelRatio: (ratio: number) => void; setSize: (width: number, height: number) => void },
+    camera: THREE.PerspectiveCamera,
+): void => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    gpuRenderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.SCENE.MAX_PIXEL_RATIO));
+    gpuRenderer.setSize(window.innerWidth, window.innerHeight);
+};
+
+const logWebGlBackendOnce = (): void => {
+    if (didLogWebGlBackend || !import.meta.env.DEV) {
+        return;
+    }
+    didLogWebGlBackend = true;
+    console.info(WEBGL2_BACKEND_INFO);
+};
 
 export const useThreeScene = () => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -19,19 +52,23 @@ export const useThreeScene = () => {
     const setEarthSettingsRef = useRef<((settings: EarthSettings) => void) | null>(null);
     const [isSceneReady, setIsSceneReady] = useState(false);
 
-    // Guard against rapid mounting
-    const isMountedRef = useRef(false);
-
     useEffect(() => {
-        if (!containerRef.current) return;
-        isMountedRef.current = true;
+        const container = containerRef.current;
+        if (!container) return;
 
-        // 1. Scene
+        let cancelled = false;
+        let renderer: any = null;
+        let rendererInitialized = false;
+        let controls: ReturnType<typeof setupControls> | null = null;
+        let earth: ReturnType<typeof createEarth> | null = null;
+        let sun: ReturnType<typeof createSun> | null = null;
+        let updateUniverse: ((date: Date) => void) | null = null;
+        let setEarthSettings: ((settings: EarthSettings) => void) | null = null;
+
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(CONFIG.SCENE.BACKGROUND_COLOR);
         sceneRef.current = scene;
 
-        // 2. Camera
         const camera = new THREE.PerspectiveCamera(
             CONFIG.SCENE.FOV,
             window.innerWidth / window.innerHeight,
@@ -45,87 +82,163 @@ export const useThreeScene = () => {
         );
         cameraRef.current = camera;
 
-        // 3. Renderer (WebGPURenderer)
-        // We have to use WebGPURenderer to support the TSL Earth materials
-        let renderer: any;
+        const clearOwnedRefs = () => {
+            if (sceneRef.current === scene) {
+                sceneRef.current = null;
+            }
+            if (cameraRef.current === camera) {
+                cameraRef.current = null;
+            }
+            if (rendererRef.current === renderer) {
+                rendererRef.current = null;
+            }
+            if (controlsRef.current === controls) {
+                controlsRef.current = null;
+            }
+            if (updateUniverse && earthUpdateRef.current === updateUniverse) {
+                earthUpdateRef.current = null;
+            }
+            if (setEarthSettings && setEarthSettingsRef.current === setEarthSettings) {
+                setEarthSettingsRef.current = null;
+            }
+        };
+
+        const disposeRenderer = () => {
+            if (!renderer) {
+                return;
+            }
+            renderer.setAnimationLoop(null);
+            renderer.dispose();
+            const canvas = renderer.domElement;
+            if (canvas?.parentNode === container) {
+                container.removeChild(canvas);
+            }
+            if (rendererRef.current === renderer) {
+                rendererRef.current = null;
+            }
+            renderer = null;
+            rendererInitialized = false;
+        };
+
+        const disposeSceneObjects = () => {
+            earth?.dispose();
+            earth = null;
+            sun?.dispose();
+            sun = null;
+            controls?.dispose();
+            controls = null;
+        };
+
         try {
             renderer = new WebGPURenderer({
                 antialias: CONFIG.SCENE.ANTIALIAS,
                 samples: CONFIG.SCENE.MSAA_SAMPLES,
                 alpha: CONFIG.SCENE.ALPHA,
-                forceWebGL: false,
+                forceWebGL: preferWebGlBackend,
                 powerPreference: CONFIG.SCENE.POWER_PREFERENCE,
             });
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.SCENE.MAX_PIXEL_RATIO));
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            applyRendererSize(renderer, camera);
             rendererRef.current = renderer;
+            container.replaceChildren(renderer.domElement);
         } catch (error) {
-            console.error("WebGPURenderer init failed:", error);
-            if (containerRef.current) {
-                containerRef.current.innerHTML = '<div style="color:white; padding:20px">WebGPU not supported or disabled.</div>';
-            }
+            console.error('WebGPURenderer constructor failed:', error);
+            showWebGpuFailure(container);
             setIsSceneReady(true);
-            return;
+            return () => {
+                cancelled = true;
+                setIsSceneReady(false);
+                clearOwnedRefs();
+            };
         }
 
-        // DOM Handling
-        const container = containerRef.current;
-        while (container.firstChild) {
-            container.removeChild(container.firstChild);
-        }
-        container.appendChild(renderer.domElement);
-
-        // 4. Universe (Sun & Earth)
-        const { updateSun } = createSun(scene);
-        const { updateEarth, setEarthSettings } = createEarth(scene);
-
-        setEarthSettingsRef.current = setEarthSettings;
-        setEarthSettings({ layer: 'black', border: 'none', wireframe: false });
-
-        // Coordinated Update Function
-        const updateUniverse = (date: Date) => {
-            const sunDirection = updateSun(date);
-            updateEarth(date, sunDirection);
-        };
-        earthUpdateRef.current = updateUniverse;
-
-        // 5. Controls
-        const controls = setupControls(camera, renderer.domElement);
-        controlsRef.current = controls;
-
-        // 6. Resize Handler
         const onWindowResize = () => {
-            if (!camera || !renderer) return;
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.SCENE.MAX_PIXEL_RATIO));
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            if (!camera || !renderer) {
+                return;
+            }
+            applyRendererSize(renderer, camera);
         };
         window.addEventListener('resize', onWindowResize);
-        setIsSceneReady(true);
 
-        // Cleanup
-        return () => {
-            isMountedRef.current = false;
-            setIsSceneReady(false);
-            window.removeEventListener('resize', onWindowResize);
-
-            if (controls) controls.dispose();
-
-            if (renderer) {
-                renderer.dispose();
-
-                if (renderer.domElement && renderer.domElement.parentNode) {
-                    renderer.domElement.parentNode.removeChild(renderer.domElement);
+        const startScene = async () => {
+            try {
+                await renderer.init();
+                rendererInitialized = true;
+            } catch (error) {
+                console.error('WebGPURenderer init failed:', error);
+                if (cancelled) {
+                    disposeRenderer();
+                    clearOwnedRefs();
+                    return;
                 }
+                disposeRenderer();
+                clearOwnedRefs();
+                showWebGpuFailure(container);
+                setIsSceneReady(true);
+                return;
             }
 
-            rendererRef.current = null;
-            sceneRef.current = null;
-            cameraRef.current = null;
-            controlsRef.current = null;
-            earthUpdateRef.current = null;
-            setEarthSettingsRef.current = null;
+            // dispose() before init() skips the GPU backend. Finish dispose after init settles.
+            if (cancelled) {
+                disposeRenderer();
+                clearOwnedRefs();
+                return;
+            }
+
+            applyRendererSize(renderer, camera);
+            if (container.firstChild !== renderer.domElement) {
+                container.replaceChildren(renderer.domElement);
+            }
+
+            if (renderer.backend?.isWebGLBackend) {
+                preferWebGlBackend = true;
+                logWebGlBackendOnce();
+            }
+
+            sun = createSun(scene);
+            earth = createEarth(scene);
+            setEarthSettings = earth.setEarthSettings;
+            setEarthSettingsRef.current = setEarthSettings;
+            setEarthSettings({
+                layer: DEFAULT_EARTH_LAYER,
+                border: DEFAULT_BORDER_MODE,
+                wireframe: false,
+            });
+
+            const createdSun = sun;
+            const createdEarth = earth;
+            updateUniverse = (date: Date) => {
+                const sunDirection = createdSun.updateSun(date);
+                createdEarth.updateEarth(date, sunDirection);
+            };
+            earthUpdateRef.current = updateUniverse;
+
+            controls = setupControls(camera, renderer.domElement);
+            controlsRef.current = controls;
+            sceneRef.current = scene;
+            cameraRef.current = camera;
+            rendererRef.current = renderer;
+
+            if (cancelled) {
+                disposeSceneObjects();
+                disposeRenderer();
+                clearOwnedRefs();
+                return;
+            }
+
+            setIsSceneReady(true);
+        };
+
+        void startScene();
+
+        return () => {
+            cancelled = true;
+            setIsSceneReady(false);
+            window.removeEventListener('resize', onWindowResize);
+            disposeSceneObjects();
+            if (rendererInitialized) {
+                disposeRenderer();
+            }
+            clearOwnedRefs();
         };
     }, []);
 

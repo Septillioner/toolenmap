@@ -1,52 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import {
+    HUD_CLOCK,
+    HUD_COLORS,
+    HUD_FONT,
+    HUD_STACK,
+    TOOLBAR,
+    hudStripStyle,
+} from '../Map/ThreeScene/ui/toolbarStyles';
 
-const Clock: React.FC = () => {
-    const [time, setTime] = useState<Date>(new Date());
+interface ClockProps {
+    time: Date;
+}
 
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setTime(new Date());
-        }, 1000);
+const formatUtcTime = (date: Date): string =>
+    `${date.toISOString().split('T')[1].split('.')[0]} UTC`;
 
-        return () => clearInterval(timer);
-    }, []);
-
-    const formatTime = (date: Date) => {
-        return date.toISOString().split('T')[1].split('.')[0] + ' UTC';
-    };
-
-    const formatDate = (date: Date) => {
-        return date.toUTCString().split(' ').slice(0, 4).join(' ');
-    };
-
-    return (
-        <div style={{
+const Clock: React.FC<ClockProps> = ({ time }) => (
+    <div
+        title={time.toUTCString()}
+        style={{
+            ...hudStripStyle(true),
             position: 'absolute',
-            bottom: '20px',
-            right: '20px',
-            backgroundColor: 'rgba(0, 0, 0, 0.6)',
-            backdropFilter: 'blur(10px)',
-            padding: '10px 20px',
-            borderRadius: '8px',
-            color: '#fff',
-            fontFamily: "'Courier New', Courier, monospace", // Monospace for technical look
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            display: 'flex',
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: '12px',
-            zIndex: 1000,
-            pointerEvents: 'none', // Allow clicking through if needed
-            userSelect: 'none'
-        }}>
-            <div style={{ fontSize: '1rem', fontWeight: 'bold', color: '#4db2ff' }}>
-                {formatTime(time)}
-            </div>
-            <div style={{ fontSize: '1rem', color: '#e0e0e0' }}>
-                {formatDate(time)}
-            </div>
-        </div>
-    );
-};
+            bottom: `${TOOLBAR.BOTTOM_OFFSET}px`,
+            right: `${TOOLBAR.LEFT_OFFSET}px`,
+            padding: `${HUD_CLOCK.PADDING_Y_PX}px ${HUD_CLOCK.PADDING_X_PX}px`,
+            color: HUD_COLORS.ACCENT,
+            fontFamily: HUD_FONT.NUMERIC,
+            fontSize: `${HUD_CLOCK.TIME_SIZE_PX}px`,
+            fontVariantNumeric: 'tabular-nums',
+            fontWeight: 600,
+            zIndex: HUD_STACK.CLOCK_Z_INDEX,
+            pointerEvents: 'auto',
+            userSelect: 'none',
+            whiteSpace: 'nowrap',
+        }}
+    >
+        {formatUtcTime(time)}
+    </div>
+);
 
 export default Clock;

@@ -37,16 +37,35 @@ export interface SceneCoords {
     z: number;
 }
 
-export function geodeticToSceneCoords(geodetic: GeodeticPosition): SceneCoords {
-    const r = CONFIG.EARTH.RADIUS + (geodetic.height * SCALE);
-    const phi = geodetic.latitude;
-    const theta = geodetic.longitude;
-
+/**
+ * EarthPickGroup-local cartesian matching Three.js SphereGeometry / equirect UV:
+ * +X = lon 0°, -Z = lon 90°E. Same axes as `sphereGeometryLatLngToLocal`.
+ * World placement is this vector times EarthPickGroup's GMST yaw — do not yaw here.
+ */
+export function sphereGeometryCartesianFromLatLngRad(
+    latitudeRad: number,
+    longitudeRad: number,
+    radius: number,
+): SceneCoords {
+    const horizontalRadius = radius * Math.cos(latitudeRad);
     return {
-        x: r * Math.cos(phi) * Math.sin(theta),
-        y: r * Math.sin(phi),
-        z: r * Math.cos(phi) * Math.cos(theta),
+        x: horizontalRadius * Math.cos(longitudeRad),
+        y: radius * Math.sin(latitudeRad),
+        z: -horizontalRadius * Math.sin(longitudeRad),
     };
+}
+
+/**
+ * TLE geodetic (satellite.js radians) → EarthPickGroup-local scene coords.
+ * Same axes as SphereGeometry UV. Do not apply GMST here — the pick group yaws.
+ */
+export function geodeticToEarthPickLocal(geodetic: GeodeticPosition): SceneCoords {
+    const radius = CONFIG.EARTH.RADIUS + (geodetic.height * SCALE);
+    return sphereGeometryCartesianFromLatLngRad(
+        geodetic.latitude,
+        geodetic.longitude,
+        radius,
+    );
 }
 
 export function sceneCoordsToGeodetic(coords: SceneCoords): GeodeticPosition {
@@ -60,8 +79,9 @@ export function sceneCoordsToGeodetic(coords: SceneCoords): GeodeticPosition {
         };
     }
 
-    const latitude = Math.atan2(y, Math.sqrt(x * x + z * z));
-    const longitude = Math.atan2(x, z);
+    const horizontalRadius = Math.sqrt(x * x + z * z);
+    const latitude = Math.atan2(y, horizontalRadius);
+    const longitude = Math.atan2(-z, x);
     // WGS84 equatorial radius for display km; scene SCALE still uses mean radius.
     const height = (sceneRadius - CONFIG.EARTH.RADIUS)
         * (WGS84_EARTH_RADIUS_KM / CONFIG.EARTH.RADIUS);

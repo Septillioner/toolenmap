@@ -1,9 +1,11 @@
 .app-loading {
     --app-loading-z-index: 2000;
     --app-loading-gap: 20px;
-    --app-loading-brand-size: 0.9rem;
+    --app-loading-brand-size: 1rem;
     --app-loading-brand-tracking: 2px;
-    --app-loading-brand-color: rgba(255, 255, 255, 0.45);
+    --app-loading-brand-color: rgba(255, 255, 255, 0.7);
+    --app-loading-status-size: 0.75rem;
+    --app-loading-status-color: rgba(255, 255, 255, 0.55);
     --app-loading-spinner-size: 28px;
     --app-loading-spinner-border: 2px;
     --app-loading-spinner-track: rgba(255, 255, 255, 0.12);
@@ -39,6 +41,15 @@
     border-top-color: var(--app-loading-accent);
     border-radius: 50%;
     animation: app-loading-spin var(--app-loading-spin-duration) linear infinite;
+}
+
+.app-loading__status {
+    color: var(--app-loading-status-color);
+    font-family: Inter, system-ui, sans-serif;
+    font-size: var(--app-loading-status-size);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    user-select: none;
 }
 
 @keyframes app-loading-spin {

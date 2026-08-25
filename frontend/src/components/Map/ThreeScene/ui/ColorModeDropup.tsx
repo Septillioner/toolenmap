@@ -48,7 +48,6 @@ const ColorModeDropup: React.FC<ColorModeDropupProps> = ({
             gap: `${DROPUP.GAP_PX}px`,
             padding: `${DROPUP.PADDING_PX}px`,
             color: HUD_COLORS.TEXT,
-            fontFamily: 'system-ui, sans-serif',
             flexShrink: 0,
         }}
     >
@@ -58,6 +57,7 @@ const ColorModeDropup: React.FC<ColorModeDropupProps> = ({
                 <button
                     key={mode}
                     type="button"
+                    className="hud-focusable"
                     role="menuitemradio"
                     aria-checked={isActive}
                     onClick={() => onColorModeChange(mode)}

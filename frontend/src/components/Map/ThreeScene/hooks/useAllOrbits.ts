@@ -3,6 +3,7 @@ import type { MutableRefObject } from 'react';
 import * as THREE from 'three';
 import type { Satellite } from '../../../../types/satellite';
 import { createAllOrbits, disposeAllOrbits } from '../AllOrbits';
+import { attachToEarthPickGroup } from '../earth/createEarth';
 
 export const useAllOrbits = (
     sceneRef: MutableRefObject<THREE.Scene | null>,
@@ -18,7 +19,7 @@ export const useAllOrbits = (
 
         const object = createAllOrbits(satellites);
         if (object) {
-            scene.add(object);
+            attachToEarthPickGroup(object, scene, scene);
         }
 
         return () => {

@@ -1,22 +1,35 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ThreeScene from './components/Map/ThreeScene';
 import DraggablePanel from './components/UI/DraggablePanel';
-import Clock from './components/UI/Clock';
-import LoadingScreen, { APP_LOADING_ELEMENT_ID } from './components/UI/LoadingScreen';
+import LoadingScreen, { APP_LOADING_ELEMENT_ID, type LoadingPhase } from './components/UI/LoadingScreen';
 import SatelliteInfo from './components/UI/SatelliteInfo';
-import { searchSatellites } from './services/api';
+import { getSatelliteByNorad, searchSatellites } from './services/api';
 import { mapSatelliteData } from './types/satellite';
 import type { Satellite, RawSatelliteData, SatelliteLiveTrack } from './types/satellite';
+import { CONFIG } from './config';
+import {
+    HUD_COLORS,
+    HUD_SEARCH,
+    hudInputStyle,
+} from './components/Map/ThreeScene/ui/toolbarStyles';
+import type { ToolId } from './components/Map/ThreeScene/tools/types';
+import { useShareableView } from './hooks/useShareableView';
+import { shareableViewHref } from './utils/viewUrl';
 
-const SEARCH_RESULT_LIMIT = 100;
-const SEARCH_MIN_QUERY_LENGTH = 2;
+const SEARCH_RESULT_LIMIT = CONFIG.SEARCH.RESULT_LIMIT;
+const SEARCH_MIN_QUERY_LENGTH = CONFIG.SEARCH.MIN_QUERY_LENGTH;
 const SEARCH_DEBOUNCE_MS = 300;
-const SEARCH_SELECTED_COLOR = '#4db2ff';
-const SEARCH_SELECTED_BACKGROUND = 'rgba(77, 178, 255, 0.1)';
-const SEARCH_SUBTITLE_COLOR = '#888';
 const SEARCH_LOAD_ERROR_MESSAGE = 'Failed to load satellites.';
+const SEARCH_HINT_COLOR = HUD_COLORS.TEXT_MUTED;
+const SEARCH_INPUT_MARGIN_BOTTOM_PX = 10;
+const SEARCH_INPUT_PADDING_PX = 10;
+const SEARCH_RETRY_MARGIN_TOP_PX = 8;
+const SEARCH_COUNT_MARGIN_BOTTOM_PX = 8;
+const SEARCH_LIST_MAX_HEIGHT_PX = 300;
+const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 function App() {
+  const { boot, inbound, inboundGeneration, syncView } = useShareableView();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<Satellite[]>([]);
@@ -27,11 +40,20 @@ function App() {
   const [selectedSatellite, setSelectedSatellite] = useState<Satellite | null>(null);
   const [isSelectedInVisibleSet, setIsSelectedInVisibleSet] = useState(true);
   const [liveTrack, setLiveTrack] = useState<SatelliteLiveTrack | null>(null);
-  const [isFollowing, setIsFollowing] = useState(false);
+  const [isFollowing, setIsFollowing] = useState(boot.follow);
+  const [activeGroups, setActiveGroups] = useState<string[]>(() => [...boot.groups]);
+  const [activeToolId, setActiveToolId] = useState<ToolId>(boot.tool);
   const [enableSatelliteGroup, setEnableSatelliteGroup] = useState<
     ((groupId: string) => void) | undefined
   >(undefined);
   const [isMapReady, setIsMapReady] = useState(false);
+  const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>('scene');
+  const [satFetchFailed, setSatFetchFailed] = useState(false);
+  const [releasedGeneration, setReleasedGeneration] = useState(() => (
+    boot.satNoradId == null ? 0 : -1
+  ));
+  const selectedNoradRef = useRef<number | null>(null);
+  selectedNoradRef.current = selectedSatellite?.noradId ?? null;
 
   const handleMapReady = useCallback(() => {
     setIsMapReady(true);
@@ -41,14 +63,114 @@ function App() {
     setEnableSatelliteGroup(() => handler);
   }, []);
 
-  const selectSatellite = (sat: Satellite | null) => {
+  const selectSatellite = useCallback((sat: Satellite | null) => {
     setSelectedSatellite(sat);
     setIsSelectedInVisibleSet(true);
     setLiveTrack(null);
     if (!sat) {
       setIsFollowing(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (inboundGeneration === 0) {
+      return;
+    }
+    setActiveGroups([...inbound.groups]);
+    setActiveToolId(inbound.tool);
+    if (inbound.satNoradId == null) {
+      selectSatellite(null);
+      return;
+    }
+    setIsFollowing(inbound.follow);
+  }, [inbound, inboundGeneration, selectSatellite]);
+
+  useEffect(() => {
+    const noradId = inbound.satNoradId;
+    setSatFetchFailed(false);
+    if (noradId == null) {
+      return;
+    }
+    if (selectedNoradRef.current === noradId) {
+      return;
+    }
+
+    let cancelled = false;
+    const loadSatellite = async () => {
+      try {
+        const response = await getSatelliteByNorad(noradId);
+        const raw = response.data?.satellite;
+        if (cancelled) {
+          return;
+        }
+        if (
+          selectedNoradRef.current != null
+          && selectedNoradRef.current !== noradId
+        ) {
+          setReleasedGeneration(inboundGeneration);
+          return;
+        }
+        if (!raw) {
+          setSatFetchFailed(true);
+          setIsFollowing(false);
+          return;
+        }
+        selectSatellite(mapSatelliteData(raw));
+      } catch (error) {
+        console.error('Failed to load satellite from view URL', error);
+        if (!cancelled) {
+          setSatFetchFailed(true);
+          setIsFollowing(false);
+        }
+      }
+    };
+
+    void loadSatellite();
+    return () => {
+      cancelled = true;
+    };
+  }, [inbound.satNoradId, inboundGeneration, selectSatellite]);
+
+  useEffect(() => {
+    if (inbound.satNoradId == null) {
+      if (inboundGeneration === 0 || selectedSatellite == null) {
+        setReleasedGeneration(inboundGeneration);
+      }
+      return;
+    }
+    if (selectedSatellite?.noradId === inbound.satNoradId || satFetchFailed) {
+      setReleasedGeneration(inboundGeneration);
+    }
+  }, [inbound.satNoradId, inboundGeneration, selectedSatellite, satFetchFailed]);
+
+  const inboundLocked = inboundGeneration > releasedGeneration;
+
+  useEffect(() => {
+    if (inboundLocked) {
+      return;
+    }
+    syncView({
+      satNoradId: selectedSatellite?.noradId ?? null,
+      groups: activeGroups,
+      follow: isFollowing,
+      tool: activeToolId,
+    });
+  }, [
+    inboundLocked,
+    selectedSatellite,
+    activeGroups,
+    isFollowing,
+    activeToolId,
+    inboundGeneration,
+    syncView,
+  ]);
+
+  const viewHref = shareableViewHref({
+    satNoradId: selectedSatellite?.noradId ?? null,
+    groups: activeGroups,
+    follow: isFollowing,
+    tool: activeToolId,
+  });
 
   const retrySearch = () => {
     setSearchError(null);
@@ -102,34 +224,37 @@ function App() {
   const shownCount = visibleResults.length;
   const matchCount = searchTotal;
 
+  const searchHintStyle: React.CSSProperties = {
+    fontSize: `${HUD_SEARCH.NAME_SIZE_PX}px`,
+    color: SEARCH_HINT_COLOR,
+  };
+
   let searchBody: React.ReactNode;
   if (!isSearchQueryReady) {
     searchBody = (
-      <div style={{ fontSize: '0.9rem', color: '#aaa' }}>
+      <div style={searchHintStyle}>
         Type to search...
       </div>
     );
   } else if (isSearchPending) {
     searchBody = (
-      <div style={{ fontSize: '0.9rem', color: '#aaa' }}>
+      <div style={searchHintStyle}>
         Loading...
       </div>
     );
   } else if (searchError) {
     searchBody = (
-      <div style={{ fontSize: '0.9rem', color: '#aaa' }}>
+      <div style={searchHintStyle}>
         <div>{searchError}</div>
         <button
           type="button"
+          className={HUD_FOCUSABLE_CLASS}
           onClick={retrySearch}
           style={{
-            marginTop: '8px',
-            padding: '6px 10px',
-            background: 'rgba(0,0,0,0.3)',
-            border: '1px solid #444',
-            borderRadius: '6px',
-            color: 'white',
-            cursor: 'pointer'
+            ...hudInputStyle(),
+            width: 'auto',
+            marginTop: `${SEARCH_RETRY_MARGIN_TOP_PX}px`,
+            cursor: 'pointer',
           }}
         >
           Retry
@@ -138,33 +263,27 @@ function App() {
     );
   } else if (visibleResults.length === 0) {
     searchBody = (
-      <div style={{ fontSize: '0.9rem', color: '#aaa' }}>
+      <div style={searchHintStyle}>
         No satellites found.
       </div>
     );
   } else {
     searchBody = (
       <>
-        <div style={{ fontSize: '0.9rem', color: '#aaa', marginBottom: '8px' }}>
+        <div style={{ ...searchHintStyle, marginBottom: `${SEARCH_COUNT_MARGIN_BOTTOM_PX}px` }}>
           {`Showing ${shownCount} of ${matchCount} (max ${SEARCH_RESULT_LIMIT})`}
         </div>
-        <ul style={{ listStyle: 'none', padding: 0 }}>
+        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {visibleResults.map((sat) => {
             const isSelected = selectedSatellite?.noradId === sat.noradId;
             return (
-              <li key={sat.noradId ?? sat.id}
+              <li
+                key={sat.noradId ?? sat.id}
                 onClick={() => selectSatellite(sat)}
-                style={{
-                  padding: '8px',
-                  borderBottom: '1px solid rgba(255,255,255,0.1)',
-                  cursor: 'pointer',
-                  color: isSelected ? SEARCH_SELECTED_COLOR : '#eee',
-                  backgroundColor: isSelected ? SEARCH_SELECTED_BACKGROUND : 'transparent'
-                }}>
-                <div>{sat.name}</div>
-                <div style={{ fontSize: '0.75rem', color: SEARCH_SUBTITLE_COLOR }}>
-                  {sat.noradId}
-                </div>
+                className={`search-result-row${isSelected ? ' is-selected' : ''}`}
+              >
+                <div className="search-result-name">{sat.name}</div>
+                <div className="search-result-norad">{sat.noradId}</div>
               </li>
             );
           })}
@@ -187,9 +306,12 @@ function App() {
         isFollowing={isFollowing}
         onFollowingChange={setIsFollowing}
         onMapReady={handleMapReady}
+        onLoadingPhaseChange={setLoadingPhase}
+        activeGroups={activeGroups}
+        onActiveGroupsChange={setActiveGroups}
+        activeToolId={activeToolId}
+        onActiveToolIdChange={setActiveToolId}
       />
-
-      <Clock />
 
       <SatelliteInfo
         satellite={selectedSatellite}
@@ -197,8 +319,7 @@ function App() {
         isInVisibleGroup={isSelectedInVisibleSet}
         onShowInGroup={enableSatelliteGroup}
         liveTrack={liveTrack}
-        isFollowing={isFollowing}
-        onFollowChange={setIsFollowing}
+        viewHref={viewHref}
       />
 
       <DraggablePanel
@@ -208,26 +329,22 @@ function App() {
       >
         <input
           type="text"
+          className={HUD_FOCUSABLE_CLASS}
           placeholder="Name or NORAD ID..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           style={{
-            width: '100%',
-            padding: '10px',
-            background: 'rgba(0,0,0,0.3)',
-            border: '1px solid #444',
-            borderRadius: '6px',
-            color: 'white',
-            marginBottom: '10px',
-            boxSizing: 'border-box'
+            ...hudInputStyle(),
+            padding: `${SEARCH_INPUT_PADDING_PX}px`,
+            marginBottom: `${SEARCH_INPUT_MARGIN_BOTTOM_PX}px`,
           }}
         />
-        <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
+        <div style={{ maxHeight: `${SEARCH_LIST_MAX_HEIGHT_PX}px`, overflowY: 'auto' }}>
           {searchBody}
         </div>
       </DraggablePanel>
 
-      {!isMapReady && <LoadingScreen />}
+      {!isMapReady && <LoadingScreen phase={loadingPhase} />}
 
     </div>
   );

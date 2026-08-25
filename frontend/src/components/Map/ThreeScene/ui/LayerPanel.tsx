@@ -12,6 +12,7 @@ import {
     TOOLBAR,
     dropupButtonStyle,
     hudStripStyle,
+    toolbarDividerStyle,
 } from './toolbarStyles';
 
 interface LayerPanelProps {
@@ -21,17 +22,13 @@ interface LayerPanelProps {
     onEarthLayerChange: (mode: EarthLayerMode) => void;
     onBorderModeChange: (mode: BorderMode) => void;
     onWireframeChange: (enabled: boolean) => void;
+    stackOffsetPx?: number;
 }
-
-const BORDER_SHORT_LABEL: Record<BorderMode, string> = {
-    countrylines: 'Country',
-    outline: 'Outline',
-    none: 'None',
-};
 
 const WIREFRAME_LABEL = 'Lat/Long';
 const WIREFRAME_TITLE = 'Toggle latitude/longitude grid';
 const VIEWPORT_INSET_PX = TOOLBAR.LEFT_OFFSET * 2;
+const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 const layerIcon = (id: EarthLayerMode) => (id === 'black' ? Moon : Globe);
 
@@ -54,15 +51,7 @@ const groupStyle: React.CSSProperties = {
 };
 
 const GroupDivider: React.FC = () => (
-    <div
-        aria-hidden
-        style={{
-            width: `${DROPUP.DIVIDER_WIDTH_PX}px`,
-            height: `${DROPUP.DIVIDER_HEIGHT_PX}px`,
-            background: HUD_COLORS.DIVIDER,
-            flexShrink: 0,
-        }}
-    />
+    <div aria-hidden style={toolbarDividerStyle()} />
 );
 
 const LayerPanel: React.FC<LayerPanelProps> = ({
@@ -72,6 +61,7 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
     onEarthLayerChange,
     onBorderModeChange,
     onWireframeChange,
+    stackOffsetPx = 0,
 }) => (
     <div
         role="group"
@@ -80,16 +70,15 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
             ...hudStripStyle(true),
             position: 'absolute',
             left: 0,
-            bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
+            bottom: `calc(100% + ${DROPUP.OFFSET_PX + stackOffsetPx}px)`,
             gap: `${DROPUP.GAP_PX}px`,
             padding: `${DROPUP.PADDING_PX}px`,
             maxWidth: `calc(100vw - ${VIEWPORT_INSET_PX}px)`,
-            overflowX: 'auto',
+            flexWrap: 'wrap',
             color: HUD_COLORS.TEXT,
-            fontFamily: 'system-ui, sans-serif',
         }}
     >
-        <div style={groupStyle}>
+        <div style={groupStyle} role="group" aria-label="Earth layer">
             {EARTH_LAYER_OPTIONS.map((layer) => {
                 const isActive = earthLayer === layer.id;
                 const Icon = layerIcon(layer.id);
@@ -97,13 +86,14 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
                     <button
                         key={layer.id}
                         type="button"
+                        className={HUD_FOCUSABLE_CLASS}
                         aria-pressed={isActive}
+                        aria-label={layer.label}
                         onClick={() => onEarthLayerChange(layer.id)}
-                        title={layer.description}
+                        title={layer.description ?? layer.label}
                         style={dropupButtonStyle(isActive)}
                     >
                         <Icon size={DROPUP.ICON_SIZE_PX} />
-                        {layer.label}
                     </button>
                 );
             })}
@@ -111,7 +101,7 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
 
         <GroupDivider />
 
-        <div style={groupStyle}>
+        <div style={groupStyle} role="group" aria-label="Borders">
             {BORDER_OPTIONS.map((border) => {
                 const isActive = borderMode === border.id;
                 const Icon = borderIcon(border.id);
@@ -119,13 +109,14 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
                     <button
                         key={border.id}
                         type="button"
+                        className={HUD_FOCUSABLE_CLASS}
                         aria-pressed={isActive}
+                        aria-label={border.label}
                         onClick={() => onBorderModeChange(border.id)}
                         title={border.description ?? border.label}
                         style={dropupButtonStyle(isActive)}
                     >
                         <Icon size={DROPUP.ICON_SIZE_PX} />
-                        {BORDER_SHORT_LABEL[border.id]}
                     </button>
                 );
             })}
@@ -136,13 +127,14 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
         <div style={groupStyle}>
             <button
                 type="button"
+                className={HUD_FOCUSABLE_CLASS}
                 aria-pressed={wireframeEnabled}
+                aria-label={WIREFRAME_LABEL}
                 onClick={() => onWireframeChange(!wireframeEnabled)}
                 title={WIREFRAME_TITLE}
                 style={dropupButtonStyle(wireframeEnabled)}
             >
                 <Grid3x3 size={DROPUP.ICON_SIZE_PX} />
-                {WIREFRAME_LABEL}
             </button>
         </div>
     </div>

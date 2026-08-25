@@ -22,13 +22,14 @@ const skipRaycast: THREE.Mesh['raycast'] = () => {};
 export interface BlackOceanShell {
     mesh: THREE.Mesh;
     setVisible: (visible: boolean) => void;
-    updateRotation: (gmst: number) => void;
+    dispose: () => void;
 }
 
 export interface BlackAtmosphereShell {
     mesh: THREE.Mesh;
     sunDirectionUniform: { value: THREE.Vector3 };
     setVisible: (visible: boolean) => void;
+    dispose: () => void;
 }
 
 export function createBlackOceanShell(sphereGeometry: THREE.SphereGeometry): BlackOceanShell {
@@ -46,8 +47,8 @@ export function createBlackOceanShell(sphereGeometry: THREE.SphereGeometry): Bla
         setVisible: (visible) => {
             mesh.visible = visible;
         },
-        updateRotation: (gmst) => {
-            mesh.rotation.y = gmst - Math.PI;
+        dispose: () => {
+            material.dispose();
         },
     };
 }
@@ -87,6 +88,9 @@ export function createBlackAtmosphere(sphereGeometry: THREE.SphereGeometry): Bla
         sunDirectionUniform,
         setVisible: (visible) => {
             mesh.visible = visible;
+        },
+        dispose: () => {
+            material.dispose();
         },
     };
 }

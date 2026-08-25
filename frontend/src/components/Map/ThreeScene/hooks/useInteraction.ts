@@ -1,18 +1,16 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { readSatellitePosition, type SatelliteEntry } from '../Satellites';
+import { readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import type { Satellite } from '../../../../types/satellite';
 import { CONFIG } from '../../../../config';
-import { RADIANS_TO_DEGREES } from '../../../../utils/orbit';
-import { EARTH_PICK_GROUP_NAME } from '../earth/createEarth';
+import { EARTH_PICK_GROUP_NAME, pickEarthPickGroupFrontHit } from '../earth/createEarth';
+import {
+    sphereGeometryLocalToLatLng,
+    sphereGeometryUvToLatLng,
+} from '../earth/sphereGeometryCoords';
 
 const HOVER_CHECK_INTERVAL_MS = 100;
 const SINGLE_CLICK_DETAIL = 1;
-const LATITUDE_RANGE_DEG = 180;
-const LONGITUDE_RANGE_DEG = 360;
-const UV_LATITUDE_OFFSET_DEG = 90;
-const UV_LONGITUDE_OFFSET_DEG = 180;
-const UNIT_SPHERE_CLAMP = 1;
 const MIN_CANVAS_HEIGHT_PX = 1;
 const PERSPECTIVE_FRUSTUM_HEIGHT_FACTOR = 2;
 const HALF_FOV = 0.5;
@@ -64,7 +62,7 @@ const pickSatelliteIndex = (
     raycaster: THREE.Raycaster,
     canvasHeightPx: number,
     radiusPx: number,
-): { index: number; satellite: Satellite } | null => {
+): { index: number; satellite: Satellite; distance: number } | null => {
     applyPointsPickRadius(raycaster, camera, canvasHeightPx, radiusPx);
     raycaster.setFromCamera(ndc, camera);
     const intersects = raycaster.intersectObject(satelliteMesh);
@@ -76,7 +74,17 @@ const pickSatelliteIndex = (
     const satellite = resolveSatelliteIndex(index, satelliteData, satellites);
     if (!satellite) return null;
 
-    return { index, satellite };
+    return { index, satellite, distance: intersects[0].distance };
+};
+
+const satelliteIsNearerThanEarth = (
+    satelliteDistance: number,
+    earthHit: THREE.Intersection | null,
+): boolean => {
+    if (!earthHit) {
+        return true;
+    }
+    return satelliteDistance < earthHit.distance;
 };
 
 const canvasNdcFromEvent = (
@@ -91,39 +99,25 @@ const canvasNdcFromEvent = (
     );
 };
 
-const pickEarthIntersection = (
-    scene: THREE.Scene,
-    raycaster: THREE.Raycaster,
-): THREE.Intersection | null => {
-    const earthPickGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
-    if (!earthPickGroup) return null;
-    const earthIntersects = raycaster.intersectObject(earthPickGroup, true);
-    // Ignore LineSegments (graticule). Default line threshold would snap lat/lng to 15° lines.
-    for (const hit of earthIntersects) {
-        if (hit.object instanceof THREE.Mesh) {
-            return hit;
+const earthPickFrameFromHit = (object: THREE.Object3D): THREE.Object3D => {
+    let current: THREE.Object3D | null = object;
+    while (current) {
+        if (current.name === EARTH_PICK_GROUP_NAME) {
+            return current;
         }
+        current = current.parent;
     }
-    return null;
+    return object;
 };
-
-const geodeticFromSphereUv = (uv: THREE.Vector2): { lat: number; lng: number } => ({
-    lat: uv.y * LATITUDE_RANGE_DEG - UV_LATITUDE_OFFSET_DEG,
-    lng: uv.x * LONGITUDE_RANGE_DEG - UV_LONGITUDE_OFFSET_DEG,
-});
 
 const geodeticFromEarthHit = (hit: THREE.Intersection): { lat: number; lng: number } => {
     if (hit.uv) {
-        return geodeticFromSphereUv(hit.uv);
+        return sphereGeometryUvToLatLng(hit.uv.x, hit.uv.y);
     }
 
     const localPoint = hit.point.clone();
-    hit.object.worldToLocal(localPoint);
-    const radius = localPoint.length();
-    const yNorm = THREE.MathUtils.clamp(localPoint.y / radius, -UNIT_SPHERE_CLAMP, UNIT_SPHERE_CLAMP);
-    const lat = Math.asin(yNorm) * RADIANS_TO_DEGREES;
-    const lng = Math.atan2(-localPoint.z, localPoint.x) * RADIANS_TO_DEGREES;
-    return { lat, lng };
+    earthPickFrameFromHit(hit.object).worldToLocal(localPoint);
+    return sphereGeometryLocalToLatLng(localPoint);
 };
 
 const worldSizeOfCssPixel = (
@@ -164,10 +158,11 @@ export const useInteraction = (
     { satelliteMeshRef, satellitePositionsRef, satelliteDataRef }: SatelliteContext,
     satellites: Satellite[],
     onSatelliteClick?: (satellite: Satellite) => void,
-    onSatelliteHover?: (satellite: Satellite | null, screenPosition?: { x: number, y: number }) => void,
+    onSatelliteHover?: (satellite: Satellite | null) => void,
     onEarthClick?: (coords: { lat: number, lng: number }) => void,
     onDoubleClickSatellite?: (satellite: Satellite) => void,
     onResetCamera?: () => void,
+    selectedNoradId?: number | null,
 ) => {
     const mouseRef = useRef(new THREE.Vector2(-1, -1));
     const clickNdcRef = useRef(new THREE.Vector2());
@@ -185,6 +180,7 @@ export const useInteraction = (
     const onEarthClickRef = useRef(onEarthClick);
     const onDoubleClickSatelliteRef = useRef(onDoubleClickSatellite);
     const onResetCameraRef = useRef(onResetCamera);
+    const selectedNoradIdRef = useRef(selectedNoradId);
 
     useEffect(() => {
         satellitesRef.current = satellites;
@@ -193,6 +189,7 @@ export const useInteraction = (
         onEarthClickRef.current = onEarthClick;
         onDoubleClickSatelliteRef.current = onDoubleClickSatellite;
         onResetCameraRef.current = onResetCamera;
+        selectedNoradIdRef.current = selectedNoradId;
     });
 
     useEffect(() => {
@@ -269,18 +266,20 @@ export const useInteraction = (
                 domElement.clientHeight,
                 CONFIG.SATELLITE.CLICK_PICK_RADIUS_PX,
             );
+            const earthHit = pickEarthPickGroupFrontHit(sceneRef.current, raycaster);
 
-            if (picked && onSatelliteClickRef.current) {
+            if (
+                picked
+                && satelliteIsNearerThanEarth(picked.distance, earthHit)
+                && onSatelliteClickRef.current
+            ) {
                 onSatelliteClickRef.current(picked.satellite);
                 return;
             }
 
             // Native dblclick also fires click with detail=2; lat/lng is single-click only.
-            if (onEarthClickRef.current && event.detail === SINGLE_CLICK_DETAIL) {
-                const earthHit = pickEarthIntersection(sceneRef.current, raycaster);
-                if (earthHit) {
-                    onEarthClickRef.current(geodeticFromEarthHit(earthHit));
-                }
+            if (onEarthClickRef.current && event.detail === SINGLE_CLICK_DETAIL && earthHit) {
+                onEarthClickRef.current(geodeticFromEarthHit(earthHit));
             }
         };
 
@@ -304,14 +303,14 @@ export const useInteraction = (
                 domElement.clientHeight,
                 CONFIG.SATELLITE.CLICK_PICK_RADIUS_PX,
             );
+            const earthHit = pickEarthPickGroupFrontHit(sceneRef.current, raycaster);
 
-            if (picked) {
+            if (picked && satelliteIsNearerThanEarth(picked.distance, earthHit)) {
                 onDoubleClickSatelliteRef.current?.(picked.satellite);
                 return;
             }
 
             // Empty-space miss is ignored; reset only when the ray hits Earth.
-            const earthHit = pickEarthIntersection(sceneRef.current, raycaster);
             if (earthHit && onResetCameraRef.current) {
                 onResetCameraRef.current();
             }
@@ -372,34 +371,33 @@ export const useInteraction = (
                 domElement.clientHeight,
                 CONFIG.SATELLITE.HOVER_PICK_RADIUS_PX,
             );
+            const scene = sceneRef.current;
+            const earthHit = scene ? pickEarthPickGroupFrontHit(scene, raycaster) : null;
 
-            if (picked) {
-                const position = readSatellitePosition(
-                    satellitePositionsRef.current,
-                    picked.index,
-                    positionScratch.current,
-                );
+            if (picked && satelliteIsNearerThanEarth(picked.distance, earthHit)) {
+                const isSelectedHover = picked.satellite.noradId === selectedNoradIdRef.current;
 
-                updateHoverRingPose(
-                    highlightMeshRef.current,
-                    position,
-                    cameraRef.current,
-                    domElement.clientHeight,
-                );
-
-                if (hoveredIndexRef.current !== picked.index) {
-                    hoveredIndexRef.current = picked.index;
-                    domElement.style.cursor = 'pointer';
+                if (!isSelectedHover && scene) {
+                    const position = readSatelliteWorldPosition(
+                        scene,
+                        satellitePositionsRef.current,
+                        picked.index,
+                        positionScratch.current,
+                    );
+                    updateHoverRingPose(
+                        highlightMeshRef.current,
+                        position,
+                        cameraRef.current,
+                        domElement.clientHeight,
+                    );
                     highlightMeshRef.current.visible = true;
+                } else if (highlightMeshRef.current) {
+                    highlightMeshRef.current.visible = false;
                 }
 
-                const hover = onSatelliteHoverRef.current;
-                if (hover) {
-                    const vector = position.clone().project(cameraRef.current);
-                    const x = (vector.x + 1) * domElement.clientWidth / 2;
-                    const y = -(vector.y - 1) * domElement.clientHeight / 2;
-                    hover(picked.satellite, { x, y });
-                }
+                hoveredIndexRef.current = picked.index;
+                domElement.style.cursor = 'pointer';
+                onSatelliteHoverRef.current?.(picked.satellite);
             } else {
                 clearHover();
             }

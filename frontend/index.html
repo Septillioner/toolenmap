@@ -2,9 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>ToolenMap</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>
       html, body { margin: 0; background: #000; }
       #app-loading {
@@ -20,10 +20,10 @@
         font-family: Inter, system-ui, sans-serif;
       }
       #app-loading .app-loading__brand {
-        color: rgba(255, 255, 255, 0.45);
+        color: rgba(255, 255, 255, 0.7);
         font-weight: 300;
         letter-spacing: 2px;
-        font-size: 0.9rem;
+        font-size: 1rem;
         text-transform: uppercase;
         user-select: none;
       }
@@ -35,8 +35,22 @@
         border-radius: 50%;
         animation: app-loading-spin 0.8s linear infinite;
       }
+      #app-loading .app-loading__status {
+        color: rgba(255, 255, 255, 0.55);
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        user-select: none;
+      }
       @keyframes app-loading-spin {
         to { transform: rotate(360deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #app-loading .app-loading__spinner {
+          animation: none;
+          border-top-color: rgba(255, 255, 255, 0.12);
+          border-color: #4db2ff;
+        }
       }
     </style>
   </head>
@@ -44,6 +58,7 @@
     <div id="app-loading" role="status" aria-live="polite" aria-busy="true" aria-label="Loading">
       <div class="app-loading__brand">ToolenMap</div>
       <div class="app-loading__spinner" aria-hidden="true"></div>
+      <div class="app-loading__status">Sahne</div>
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

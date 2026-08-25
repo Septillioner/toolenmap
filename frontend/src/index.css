@@ -1,4 +1,26 @@
 :root {
+  --hud-accent: #4db2ff;
+  --hud-accent-fill: rgba(77, 178, 255, 0.3);
+  --hud-surface-solid: rgba(20, 20, 30, 0.9);
+  --hud-surface-hover: rgba(40, 40, 60, 0.8);
+  --hud-border: rgba(255, 255, 255, 0.15);
+  --hud-border-muted: rgba(255, 255, 255, 0.1);
+  --hud-header-fill: rgba(255, 255, 255, 0.05);
+  --hud-text: #ffffff;
+  --hud-text-muted: rgba(255, 255, 255, 0.7);
+  --hud-radius: 12px;
+  --hud-blur: 16px;
+  --hud-font: Inter, system-ui, sans-serif;
+  --hud-focus-ring: 2px;
+  --hud-focus-offset: 2px;
+  --hud-scrollbar-size: 5px;
+  --hud-scrollbar-thumb: rgba(255, 255, 255, 0.2);
+  --hud-search-width: 320px;
+  --hud-search-top: 16px;
+  --hud-search-z: 1100;
+  --hud-name-size: 13px;
+  --hud-title-size: 11px;
+
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
@@ -21,44 +43,22 @@ body {
   overflow: hidden;
 }
 
-/* Glassmorphism Classes */
-.glass-panel {
-  background: rgba(20, 20, 20, 0.7);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  color: white;
+.hud-focusable:focus-visible {
+  outline: var(--hud-focus-ring) solid var(--hud-accent);
+  outline-offset: var(--hud-focus-offset);
 }
 
-.btn-primary {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-  color: white;
-  padding: 10px 20px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-weight: 600;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(118, 75, 162, 0.4);
-}
-
-/* Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: var(--hud-scrollbar-size);
+  height: var(--hud-scrollbar-size);
 }
 ::-webkit-scrollbar-track {
-  background: rgba(0,0,0,0.2); 
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #555; 
-  border-radius: 4px;
+  background: var(--hud-scrollbar-thumb);
+  border-radius: var(--hud-scrollbar-size);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #777; 
+  background: var(--hud-text-muted);
 }

@@ -1,30 +1,41 @@
-import React, { useState } from 'react';
-import { Keyboard, Layers, LocateFixed, Orbit, Palette, Radar, Scan, Search } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { House, Layers, LocateFixed, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
 import LayerPanel from './LayerPanel';
 import ColorModeDropup from './ColorModeDropup';
 import ColorScaleLegend from './ColorScaleLegend';
-import ShortcutsPopover, { SHORTCUTS_ARIA_LABEL, SHORTCUTS_TITLE } from './ShortcutsPopover';
-import { DROPUP, HUD_COLORS, TOOLBAR, hudStripStyle, stripButtonStyle } from './toolbarStyles';
+import ShortcutsPopover from './ShortcutsPopover';
+import ToolsDropup from '../tools/ToolsDropup';
+import {
+    DROPUP,
+    HUD_COLORS,
+    TOOLBAR,
+    hudStripStyle,
+    stripButtonStyle,
+    toolbarDividerStyle,
+    toolHudStackOffsetPx,
+} from './toolbarStyles';
 import type { BorderMode, EarthLayerMode } from '../../../../types/earth';
 import {
     DEFAULT_SATELLITE_COLOR_MODE,
     isSatelliteColorScaleMode,
     type SatelliteColorMode,
 } from '../../../../types/satellite';
+import type { ActiveToolId, ToolId } from '../tools/types';
 
-const FOLLOW_BUTTON_DISABLED_OPACITY = 0.4;
 const FOLLOW_BUTTON_TITLE = 'Follow satellite';
-const FOLLOW_BUTTON_DISABLED_TITLE = 'Select a satellite to follow';
 const STOP_FOLLOW_TITLE = 'Stop following';
 const LAYERS_TITLE = 'Map configuration';
+const HOME_TITLE = 'Home';
 const FOCUS_EARTH_TITLE = 'Focus Earth';
 const SEARCH_TITLE = 'Search satellites';
-const SHOW_ALL_ORBITS_TITLE = 'Yörüngeleri aç';
-const HIDE_ALL_ORBITS_TITLE = 'Yörüngeleri kapat';
-const RADAR_TITLE = 'Radar';
-const SHOW_RADAR_TITLE = 'Show radar';
-const HIDE_RADAR_TITLE = 'Hide radar';
+const SHOW_ALL_ORBITS_TITLE = 'Show orbits';
+const HIDE_ALL_ORBITS_TITLE = 'Hide orbits';
 const SATELLITE_COLOR_TITLE = 'Satellite color';
+const TOOLS_TITLE = 'Tools';
+const SHORTCUTS_TOGGLE_KEY = '?';
+const SHORTCUTS_SHIFT_KEY = '/';
+const ESCAPE_KEY = 'Escape';
+const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 interface MapToolbarProps {
     earthLayer: EarthLayerMode;
@@ -34,6 +45,8 @@ interface MapToolbarProps {
     onBorderModeChange: (mode: BorderMode) => void;
     onWireframeChange: (enabled: boolean) => void;
     onResetCamera: () => void;
+    onFocusHome: () => void;
+    isHomePending: boolean;
     onSearchClick: () => void;
     isSearchOpen: boolean;
     isFollowing: boolean;
@@ -41,8 +54,9 @@ interface MapToolbarProps {
     onFollowToggle: () => void;
     allOrbitsEnabled: boolean;
     onAllOrbitsToggle: () => void;
-    isRadarEnabled: boolean;
-    onRadarToggle: () => void;
+    activeToolId: ToolId;
+    isToolHudOpen: boolean;
+    onToolSelect: (toolId: ActiveToolId) => void;
     colorMode: SatelliteColorMode;
     onColorModeChange: (mode: SatelliteColorMode) => void;
 }
@@ -53,11 +67,19 @@ interface ToolbarIconButtonProps {
     ariaPressed?: boolean;
     ariaExpanded?: boolean;
     ariaHasPopup?: boolean | 'menu' | 'dialog';
+    ariaBusy?: boolean;
     active?: boolean;
-    disabled?: boolean;
     onClick: () => void;
     children: React.ReactNode;
 }
+
+const isTypingTarget = (target: EventTarget | null): boolean => {
+    if (!(target instanceof HTMLElement)) {
+        return false;
+    }
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+};
 
 const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
     title,
@@ -65,27 +87,24 @@ const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
     ariaPressed,
     ariaExpanded,
     ariaHasPopup,
+    ariaBusy,
     active = false,
-    disabled = false,
     onClick,
     children,
 }) => (
     <button
         type="button"
+        className={HUD_FOCUSABLE_CLASS}
         title={title}
         aria-label={ariaLabel ?? title}
         aria-pressed={ariaPressed}
         aria-expanded={ariaExpanded}
         aria-haspopup={ariaHasPopup}
-        disabled={disabled}
+        aria-busy={ariaBusy}
         onClick={onClick}
-        style={{
-            ...stripButtonStyle(active),
-            opacity: disabled ? FOLLOW_BUTTON_DISABLED_OPACITY : 1,
-            cursor: disabled ? 'not-allowed' : 'pointer',
-        }}
+        style={stripButtonStyle(active)}
         onMouseEnter={(event) => {
-            if (disabled || active) {
+            if (active) {
                 return;
             }
             event.currentTarget.style.background = HUD_COLORS.SURFACE_HOVER;
@@ -100,6 +119,10 @@ const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
     </button>
 );
 
+const ToolbarDivider: React.FC = () => (
+    <div aria-hidden style={toolbarDividerStyle()} />
+);
+
 const MapToolbar: React.FC<MapToolbarProps> = ({
     earthLayer,
     borderMode,
@@ -108,6 +131,8 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     onBorderModeChange,
     onWireframeChange,
     onResetCamera,
+    onFocusHome,
+    isHomePending,
     onSearchClick,
     isSearchOpen,
     isFollowing,
@@ -115,34 +140,75 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     onFollowToggle,
     allOrbitsEnabled,
     onAllOrbitsToggle,
-    isRadarEnabled,
-    onRadarToggle,
+    activeToolId,
+    isToolHudOpen,
+    onToolSelect,
     colorMode,
     onColorModeChange,
 }) => {
     const [isLayersOpen, setIsLayersOpen] = useState(false);
     const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
     const [isColorOpen, setIsColorOpen] = useState(false);
+    const [isToolsOpen, setIsToolsOpen] = useState(false);
+
+    const closeMenus = () => {
+        setIsLayersOpen(false);
+        setIsShortcutsOpen(false);
+        setIsColorOpen(false);
+        setIsToolsOpen(false);
+    };
 
     const toggleLayers = () => {
         setIsLayersOpen((open) => !open);
         setIsShortcutsOpen(false);
         setIsColorOpen(false);
-    };
-
-    const toggleShortcuts = () => {
-        setIsShortcutsOpen((open) => !open);
-        setIsLayersOpen(false);
-        setIsColorOpen(false);
+        setIsToolsOpen(false);
     };
 
     const toggleColor = () => {
         setIsColorOpen((open) => !open);
         setIsLayersOpen(false);
         setIsShortcutsOpen(false);
+        setIsToolsOpen(false);
     };
 
-    const followEnabled = canFollow || isFollowing;
+    const toggleTools = () => {
+        setIsToolsOpen((open) => !open);
+        setIsLayersOpen(false);
+        setIsShortcutsOpen(false);
+        setIsColorOpen(false);
+    };
+
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (isTypingTarget(event.target)) {
+                return;
+            }
+            if (event.key === ESCAPE_KEY) {
+                closeMenus();
+                return;
+            }
+            const isShortcutsKey = event.key === SHORTCUTS_TOGGLE_KEY
+                || (event.key === SHORTCUTS_SHIFT_KEY && event.shiftKey);
+            if (!isShortcutsKey) {
+                return;
+            }
+            event.preventDefault();
+            setIsShortcutsOpen((open) => !open);
+            setIsLayersOpen(false);
+            setIsColorOpen(false);
+            setIsToolsOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, []);
+
+    const showFollow = canFollow || isFollowing;
+    const hudStackOffsetPx = toolHudStackOffsetPx(isToolHudOpen);
+    const colorDropupBottom = `calc(100% + ${DROPUP.OFFSET_PX}px)`;
+    const isToolActive = activeToolId !== 'none';
 
     return (
         <div
@@ -153,31 +219,62 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 left: `${TOOLBAR.LEFT_OFFSET}px`,
                 zIndex: TOOLBAR.Z_INDEX,
             }}
+            aria-label="Map toolbar"
+            aria-keyshortcuts={SHORTCUTS_TOGGLE_KEY}
         >
+            <ToolbarIconButton
+                title={HOME_TITLE}
+                ariaBusy={isHomePending}
+                active={isHomePending}
+                onClick={onFocusHome}
+            >
+                <House size={TOOLBAR.ICON_SIZE} />
+            </ToolbarIconButton>
+
             <ToolbarIconButton title={FOCUS_EARTH_TITLE} onClick={onResetCamera}>
                 <Scan size={TOOLBAR.ICON_SIZE} />
             </ToolbarIconButton>
 
-            <ToolbarIconButton
-                title={followEnabled ? (isFollowing ? STOP_FOLLOW_TITLE : FOLLOW_BUTTON_TITLE) : FOLLOW_BUTTON_DISABLED_TITLE}
-                ariaLabel={FOLLOW_BUTTON_TITLE}
-                ariaPressed={isFollowing}
-                active={isFollowing}
-                disabled={!followEnabled}
-                onClick={onFollowToggle}
-            >
-                <LocateFixed size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
+            {showFollow && (
+                <ToolbarIconButton
+                    title={isFollowing ? STOP_FOLLOW_TITLE : FOLLOW_BUTTON_TITLE}
+                    ariaLabel={FOLLOW_BUTTON_TITLE}
+                    ariaPressed={isFollowing}
+                    active={isFollowing}
+                    onClick={onFollowToggle}
+                >
+                    <LocateFixed size={TOOLBAR.ICON_SIZE} />
+                </ToolbarIconButton>
+            )}
 
-            <ToolbarIconButton
-                title={isRadarEnabled ? HIDE_RADAR_TITLE : SHOW_RADAR_TITLE}
-                ariaLabel={RADAR_TITLE}
-                ariaPressed={isRadarEnabled}
-                active={isRadarEnabled}
-                onClick={onRadarToggle}
-            >
-                <Radar size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
+            <ToolbarDivider />
+
+            <div style={{ position: 'relative' }}>
+                <ToolbarIconButton
+                    title={TOOLS_TITLE}
+                    ariaLabel={TOOLS_TITLE}
+                    ariaExpanded={isToolsOpen}
+                    ariaHasPopup="menu"
+                    ariaPressed={isToolActive}
+                    active={isToolsOpen || isToolActive}
+                    onClick={toggleTools}
+                >
+                    <Wrench size={TOOLBAR.ICON_SIZE} />
+                </ToolbarIconButton>
+
+                {isToolsOpen && (
+                    <ToolsDropup
+                        activeToolId={activeToolId}
+                        onToolSelect={(toolId) => {
+                            onToolSelect(toolId);
+                            setIsToolsOpen(false);
+                        }}
+                        stackOffsetPx={hudStackOffsetPx}
+                    />
+                )}
+            </div>
+
+            <ToolbarDivider />
 
             <ToolbarIconButton
                 title={SEARCH_TITLE}
@@ -198,6 +295,8 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
             >
                 <Orbit size={TOOLBAR.ICON_SIZE} />
             </ToolbarIconButton>
+
+            <ToolbarDivider />
 
             <ToolbarIconButton
                 title={LAYERS_TITLE}
@@ -227,7 +326,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                         style={{
                             position: 'absolute',
                             left: 0,
-                            bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
+                            bottom: colorDropupBottom,
                             display: 'flex',
                             flexDirection: 'column-reverse',
                             alignItems: 'flex-start',
@@ -241,25 +340,10 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                             />
                         )}
                         {isSatelliteColorScaleMode(colorMode) && (
-                            <ColorScaleLegend colorMode={colorMode} />
+                            <ColorScaleLegend colorMode={colorMode} compact={!isColorOpen} />
                         )}
                     </div>
                 )}
-            </div>
-
-            <div style={{ position: 'relative' }}>
-                <ToolbarIconButton
-                    title={SHORTCUTS_TITLE}
-                    ariaLabel={SHORTCUTS_ARIA_LABEL}
-                    ariaExpanded={isShortcutsOpen}
-                    ariaHasPopup="dialog"
-                    active={isShortcutsOpen}
-                    onClick={toggleShortcuts}
-                >
-                    <Keyboard size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
-
-                {isShortcutsOpen && <ShortcutsPopover />}
             </div>
 
             {isLayersOpen && (
@@ -270,7 +354,12 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     onEarthLayerChange={onEarthLayerChange}
                     onBorderModeChange={onBorderModeChange}
                     onWireframeChange={onWireframeChange}
+                    stackOffsetPx={hudStackOffsetPx}
                 />
+            )}
+
+            {isShortcutsOpen && (
+                <ShortcutsPopover bottomOffsetPx={DROPUP.OFFSET_PX + hudStackOffsetPx} />
             )}
         </div>
     );

@@ -2,11 +2,13 @@ import * as THREE from 'three';
 // @ts-ignore
 import * as satellite from 'satellite.js';
 // @ts-ignore
-import { PointsNodeMaterial, Sprite } from 'three/webgpu';
+import { LineDashedNodeMaterial, PointsNodeMaterial, Sprite } from 'three/webgpu';
 // @ts-ignore
 import { float, instancedDynamicBufferAttribute, shapeCircle } from 'three/tsl';
 import { getTLE } from '../../../utils/tle';
-import { geodeticToSceneCoords, getOrbitalPeriodMinutes, RADIANS_TO_DEGREES } from '../../../utils/orbit';
+import { RADIANS_TO_DEGREES } from '../../../utils/orbit';
+import { earthPickGroupLocalToWorld } from './earth/createEarth';
+import { ORBIT_POSITION_COMPONENTS, sampleOrbitScenePoints } from '../../../utils/orbitSampling';
 import { CONFIG } from '../../../config';
 import {
     DEFAULT_SATELLITE_COLOR_MODE,
@@ -28,6 +30,96 @@ const SATELLITES_GROUP_NAME = 'Satellites';
 const SATELLITES_PICK_NAME = 'SatellitesPick';
 const SATELLITES_DOTS_NAME = 'SatellitesDots';
 const SATELLITE_DOT_ALPHA_TEST = 0.5;
+const MIN_ORBIT_LINE_POINTS = 2;
+const SELECTED_ORBIT_NAME = 'SelectedOrbit';
+const SELECTED_ORBIT_GLEAM_NAME = 'SelectedOrbitGleam';
+const ORBIT_GLEAM_LENGTH_KEY = 'orbitGleamLength';
+const ORBIT_GLEAM_STARTED_MS_KEY = 'orbitGleamStartedAtMs';
+const GLEAM_MIN_ORBIT_LENGTH = 1e-6;
+const MS_PER_SECOND = 1000;
+const skipOrbitRaycast: THREE.Object3D['raycast'] = () => {};
+
+interface OrbitGleamMaterial extends THREE.Material {
+    dashOffset: number;
+}
+
+const disposeLineMaterial = (material: THREE.Material | THREE.Material[]): void => {
+    if (Array.isArray(material)) {
+        material.forEach((entry) => entry.dispose());
+        return;
+    }
+    material.dispose();
+};
+
+const clearBeforeRender = (): void => {};
+
+const attachOrbitGleam = (orbitLine: THREE.Line): void => {
+    // Classic LineDashedMaterial has no dashOffset. NodeMaterial does, and WebGPURenderer
+    // keeps that path on the WebGL2 fallback (GL linewidth is still ignored).
+    orbitLine.computeLineDistances();
+    const lineDistance = orbitLine.geometry.getAttribute('lineDistance');
+    if (!lineDistance || lineDistance.count < MIN_ORBIT_LINE_POINTS) {
+        return;
+    }
+
+    const orbitLength = lineDistance.getX(lineDistance.count - 1);
+    if (!Number.isFinite(orbitLength) || orbitLength <= GLEAM_MIN_ORBIT_LENGTH) {
+        return;
+    }
+
+    const dashSize = orbitLength * CONFIG.ORBIT.GLEAM_LENGTH_FRACTION;
+    const gapSize = orbitLength - dashSize;
+    if (dashSize <= 0 || gapSize <= 0) {
+        return;
+    }
+
+    const gleamMaterial = new LineDashedNodeMaterial({
+        color: CONFIG.ORBIT.GLEAM_COLOR,
+        transparent: true,
+        opacity: CONFIG.ORBIT.GLEAM_OPACITY,
+        depthTest: true,
+        depthWrite: false,
+        toneMapped: CONFIG.ORBIT.TONE_MAPPED,
+        blending: THREE.AdditiveBlending,
+        dashSize,
+        gapSize,
+        dashOffset: 0,
+    }) as OrbitGleamMaterial;
+
+    const gleam = new THREE.Line(orbitLine.geometry, gleamMaterial);
+    gleam.name = SELECTED_ORBIT_GLEAM_NAME;
+    gleam.renderOrder = CONFIG.ORBIT.GLEAM_RENDER_ORDER;
+    gleam.raycast = skipOrbitRaycast;
+    gleam.userData[ORBIT_GLEAM_LENGTH_KEY] = orbitLength;
+    gleam.userData[ORBIT_GLEAM_STARTED_MS_KEY] = performance.now();
+    gleam.onBeforeRender = () => {
+        const startedAtMs = gleam.userData[ORBIT_GLEAM_STARTED_MS_KEY] as number;
+        const length = gleam.userData[ORBIT_GLEAM_LENGTH_KEY] as number;
+        const elapsedSeconds = (performance.now() - startedAtMs) / MS_PER_SECOND;
+        gleamMaterial.dashOffset = -(elapsedSeconds / CONFIG.ORBIT.GLEAM_LAP_SECONDS) * length;
+    };
+    orbitLine.add(gleam);
+};
+
+export const disposeSelectedOrbit = (
+    _scene: THREE.Scene | null,
+    orbitLine: THREE.Line | null,
+): void => {
+    if (!orbitLine) {
+        return;
+    }
+    orbitLine.removeFromParent();
+
+    const gleam = orbitLine.getObjectByName(SELECTED_ORBIT_GLEAM_NAME);
+    if (gleam instanceof THREE.Line) {
+        gleam.onBeforeRender = clearBeforeRender;
+        orbitLine.remove(gleam);
+        disposeLineMaterial(gleam.material);
+    }
+
+    orbitLine.geometry.dispose();
+    disposeLineMaterial(orbitLine.material);
+};
 
 export interface SatelliteEntry {
     satId: string;
@@ -110,6 +202,7 @@ export const createSatellites = (
     dots.count = count;
     dots.frustumCulled = false;
     dots.renderOrder = CONFIG.SATELLITE.RENDER_ORDER;
+    dots.raycast = skipOrbitRaycast;
 
     const group = new THREE.Group();
     group.name = SATELLITES_GROUP_NAME;
@@ -128,8 +221,8 @@ export const createSatellites = (
     };
 };
 
-export const disposeSatellites = (scene: THREE.Scene, satellites: SatellitePoints): void => {
-    scene.remove(satellites.group);
+export const disposeSatellites = (_scene: THREE.Scene, satellites: SatellitePoints): void => {
+    satellites.group.removeFromParent();
     satellites.points.geometry.dispose();
     const pickMaterial = satellites.points.material;
     if (Array.isArray(pickMaterial)) {
@@ -149,44 +242,39 @@ export const readSatellitePosition = (
     return target.set(positions[idx], positions[idx + 1], positions[idx + 2]);
 };
 
+/** Satellite buffer is EarthPickGroup-local; camera / HUD overlays need world. */
+export const readSatelliteWorldPosition = (
+    scene: THREE.Scene,
+    positions: Float32Array,
+    index: number,
+    target: THREE.Vector3,
+): THREE.Vector3 => {
+    readSatellitePosition(positions, index, target);
+    earthPickGroupLocalToWorld(scene, target, target);
+    return target;
+};
+
 export const createOrbit = (satelliteObj: Satellite): THREE.Line | null => {
     if (!satelliteObj) return null;
 
-    const { line1, line2 } = getTLE(satelliteObj);
-    let satrec;
-    try {
-        satrec = satellite.twoline2satrec(line1, line2);
-    } catch (e) {
+    const now = new Date();
+    const segments = CONFIG.ORBIT.SEGMENTS;
+    const positions = new Float32Array((segments + 1) * ORBIT_POSITION_COMPONENTS);
+    const pointCount = sampleOrbitScenePoints(satelliteObj, now, segments, positions);
+    if (pointCount < MIN_ORBIT_LINE_POINTS) {
         return null;
     }
 
-    const orbitPoints: THREE.Vector3[] = [];
-    const now = new Date();
-    const referenceGmst = satellite.gstime(now);
-
-    const orbitalPeriodMinutes = getOrbitalPeriodMinutes(satrec.no);
-    const segments = CONFIG.ORBIT.SEGMENTS;
-
-    for (let i = 0; i <= segments; i++) {
-        const minuteOffset = (i / segments) * orbitalPeriodMinutes * CONFIG.ORBIT.PREDICTION_MULTIPLIER;
-        const timeStep = new Date(now.getTime() + minuteOffset * 60000);
-
-        const positionAndVelocity = satellite.propagate(satrec, timeStep);
-        if (!positionAndVelocity) continue;
-        const positionEci = positionAndVelocity.position;
-
-        if (positionEci && typeof positionEci !== 'boolean') {
-            const geodetic = satellite.eciToGeodetic(positionEci, referenceGmst);
-            const { x, y, z } = geodeticToSceneCoords(geodetic);
-            orbitPoints.push(new THREE.Vector3(x, y, z));
-        }
-    }
-
-    if (orbitPoints.length === 0) return null;
-
-    const geometry = new THREE.BufferGeometry().setFromPoints(orbitPoints);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(
+            positions.subarray(0, pointCount * ORBIT_POSITION_COMPONENTS),
+            ORBIT_POSITION_COMPONENTS,
+        ),
+    );
     const material = new THREE.LineBasicMaterial({
-        color: CONFIG.ORBIT.COLOR,
+        color: CONFIG.ORBIT.SELECTED_COLOR,
         transparent: true,
         opacity: CONFIG.ORBIT.OPACITY,
         depthTest: true,
@@ -195,7 +283,10 @@ export const createOrbit = (satelliteObj: Satellite): THREE.Line | null => {
     });
 
     const line = new THREE.Line(geometry, material);
-    line.renderOrder = CONFIG.ORBIT.RENDER_ORDER;
+    line.name = SELECTED_ORBIT_NAME;
+    line.renderOrder = CONFIG.ORBIT.SELECTED_RENDER_ORDER;
+    line.raycast = skipOrbitRaycast;
+    attachOrbitGleam(line);
     return line;
 };
 

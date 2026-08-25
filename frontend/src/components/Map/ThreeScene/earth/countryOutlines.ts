@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../../../config';
 import countryOutlineJson from '../../../../assets/countryOutlines.json?raw';
+import { sphereGeometryLatLngToLocal } from './sphereGeometryCoords';
 
 export interface CountryOutlines {
     mesh: THREE.LineSegments;
     setVisible: (visible: boolean) => void;
-    updateRotation: (gmst: number) => void;
+    dispose: () => void;
 }
 
 interface CountryOutlineAsset {
@@ -14,18 +15,6 @@ interface CountryOutlineAsset {
 
 const LON_LAT_STRIDE = 2;
 const skipRaycast: THREE.LineSegments['raycast'] = () => {};
-
-const geodeticToXYZ = (latDeg: number, lonDeg: number, radius: number, target: THREE.Vector3): THREE.Vector3 => {
-    const lat = THREE.MathUtils.degToRad(latDeg);
-    const lon = THREE.MathUtils.degToRad(lonDeg);
-    const horiz = radius * Math.cos(lat);
-    // Match Three.js SphereGeometry equirectangular: +X = 0°, -Z = 90°E.
-    return target.set(
-        horiz * Math.cos(lon),
-        radius * Math.sin(lat),
-        -horiz * Math.sin(lon),
-    );
-};
 
 const parseOutlineRings = (): number[][] => {
     const parsed = JSON.parse(countryOutlineJson) as CountryOutlineAsset;
@@ -45,8 +34,8 @@ const buildCountryOutlineGeometry = (): THREE.BufferGeometry => {
             const lat1 = ring[i + 1];
             const lon2 = ring[i + 2];
             const lat2 = ring[i + 3];
-            geodeticToXYZ(lat1, lon1, radius, start);
-            geodeticToXYZ(lat2, lon2, radius, end);
+            sphereGeometryLatLngToLocal(lat1, lon1, radius, start);
+            sphereGeometryLatLngToLocal(lat2, lon2, radius, end);
             positions.push(start.x, start.y, start.z, end.x, end.y, end.z);
         }
     }
@@ -76,8 +65,9 @@ export function createCountryOutlines(): CountryOutlines {
         setVisible: (visible) => {
             mesh.visible = visible;
         },
-        updateRotation: (gmst) => {
-            mesh.rotation.y = gmst - Math.PI;
+        dispose: () => {
+            geometry.dispose();
+            material.dispose();
         },
     };
 }

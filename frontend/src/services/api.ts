@@ -8,11 +8,6 @@ const api = axios.create({
     },
 });
 
-export const DEFAULT_LIST_GROUP = 'stations';
-export const LIST_GROUP_ALL = 'all';
-export const SEARCH_QUERY_MIN_LENGTH = 2;
-export const SEARCH_RESULT_LIMIT = 100;
-
 export interface SatelliteGroupInfo {
     name: string;
     satellite_count: number;
@@ -44,5 +39,18 @@ export const searchSatellites = (query: string) => {
     params.set('q', query.trim());
     return api.get<{ satellites: RawSatelliteData[]; total: number }>(`/satellite/list?${params.toString()}`);
 };
+
+export const getSatelliteByNorad = (satId: number | string) =>
+    api.get<{ satellite: RawSatelliteData }>('/satellite/get', {
+        params: { sat_id: satId },
+    });
+
+export interface GeoIpLookup {
+    state: boolean;
+    latitude?: number;
+    longitude?: number;
+}
+
+export const getGeoIp = () => api.get<GeoIpLookup>('/geoip');
 
 export default api;

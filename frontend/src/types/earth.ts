@@ -1,3 +1,5 @@
+import type { SatelliteColorMode } from './satellite';
+
 export type EarthLayerMode = '8k' | '4k' | 'black';
 export type BorderMode = 'none' | 'outline' | 'countrylines';
 
@@ -6,6 +8,10 @@ export interface EarthSettings {
     border: BorderMode;
     wireframe: boolean;
 }
+
+// Boot-time globe. Change these; the scene and layer HUD read them on load.
+export const DEFAULT_EARTH_LAYER: EarthLayerMode = 'black';
+export const DEFAULT_BORDER_MODE: BorderMode = 'countrylines';
 
 export const EARTH_LAYER_OPTIONS: { id: EarthLayerMode; label: string; description?: string }[] = [
     { id: '8k', label: '8K', description: 'High resolution realistic Earth' },
@@ -30,8 +36,22 @@ export const SATELLITE_GROUPS = [
 export type SatelliteGroupId = (typeof SATELLITE_GROUPS)[number]['id'];
 
 export const CELESTRAK_GROUP_ALL = 'all';
+
+// Celestrak name for ISS / space stations. Backend DEFAULT_GROUP_NAME must match.
 export const DEFAULT_CELESTRAK_GROUP = 'stations';
 
+// Groups checked in the sidebar at boot. Use Celestrak names from the groups API
+// (same strings as PINNED_CELESTRAK_GROUPS): 'stations', 'starlink', 'gps-ops',
+// 'noaa', ...  Add names here to load extra constellations on startup.
+// 'all' fetches every group (heavy; ~30k sats, then capped).
+export const DEFAULT_SELECTED_CELESTRAK_GROUPS: readonly string[] = [
+    DEFAULT_CELESTRAK_GROUP,
+];
+
+// Satellite Groups dock: true = panel open on load, false = tab only.
+export const DEFAULT_GROUP_SIDEBAR_OPEN = false;
+
+// Sort order at the top of the groups list. Does not select groups at boot.
 export const PINNED_CELESTRAK_GROUPS: readonly string[] = [
     'stations',
     'starlink',
@@ -46,6 +66,28 @@ export const SATELLITE_GROUP_CELESTRAK_NAMES: Record<SatelliteGroupId, string> =
     noaa: 'noaa',
     iss: DEFAULT_CELESTRAK_GROUP,
 };
+
+export interface GroupRecipe {
+    id: string;
+    label: string;
+    groups: readonly string[];
+    colorMode: SatelliteColorMode;
+}
+
+export const GROUP_RECIPES: readonly GroupRecipe[] = [
+    {
+        id: 'starlink-shell',
+        label: 'Starlink shell',
+        groups: [SATELLITE_GROUP_CELESTRAK_NAMES.starlink],
+        colorMode: 'altitude',
+    },
+    {
+        id: 'gps-vs-starlink',
+        label: 'GPS vs Starlink',
+        groups: [SATELLITE_GROUP_CELESTRAK_NAMES.starlink, SATELLITE_GROUP_CELESTRAK_NAMES.gps],
+        colorMode: 'altitude',
+    },
+];
 
 export function mapUiGroupIdsToCelestrak(groupIds: readonly string[]): string[] {
     return groupIds.map((id) => {

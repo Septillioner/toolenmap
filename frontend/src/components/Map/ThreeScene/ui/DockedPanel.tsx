@@ -1,5 +1,17 @@
 import React, { useState } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
+import { DROPUP, HUD_COLORS, HUD_DOCK, HUD_FONT, HUD_STACK, TOOLBAR } from './toolbarStyles';
+
+const PANEL_HEIGHT = '40vh';
+const PANEL_MIN_HEIGHT_PX = 280;
+const PANEL_MAX_HEIGHT_PX = 480;
+const BORDER_NONE = 'none';
+const HUD_FOCUSABLE_CLASS = 'hud-focusable';
+const HEADER_PADDING_Y_PX = 10;
+const HEADER_PADDING_X_PX = 12;
+const CLOSE_HIT_PADDING_PX = 2;
+const TAB_BORDER_RADIUS = `${TOOLBAR.BORDER_RADIUS}px 0 0 ${TOOLBAR.BORDER_RADIUS}px`;
+const PANEL_RADIUS = `${DROPUP.BORDER_RADIUS_PX}px 0 0 ${DROPUP.BORDER_RADIUS_PX}px`;
 
 interface DockedPanelProps {
     title: string;
@@ -25,38 +37,42 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
                 top: '50%',
                 right: 0,
                 transform: 'translateY(-50%)',
-                zIndex: 900,
+                zIndex: HUD_STACK.DOCK_Z_INDEX,
                 display: 'flex',
                 alignItems: 'stretch',
-                fontFamily: 'system-ui, sans-serif',
+                fontFamily: HUD_FONT.FAMILY,
             }}
         >
             <button
                 type="button"
+                className={HUD_FOCUSABLE_CLASS}
                 onClick={() => setIsOpen(!isOpen)}
                 title={tabTitle ?? title}
                 style={{
-                    width: '28px',
-                    minHeight: '80px',
+                    width: `${HUD_DOCK.TAB_WIDTH_PX}px`,
+                    minHeight: `${HUD_DOCK.TAB_MIN_HEIGHT_PX}px`,
                     alignSelf: 'center',
-                    background: 'rgba(20, 20, 30, 0.85)',
-                    backdropFilter: 'blur(12px)',
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
-                    borderRight: isOpen ? 'none' : '1px solid rgba(255, 255, 255, 0.12)',
-                    borderRadius: isOpen ? '10px 0 0 10px' : '10px 0 0 10px',
-                    color: isOpen ? '#4db2ff' : 'white',
+                    background: HUD_COLORS.SURFACE,
+                    backdropFilter: `blur(${TOOLBAR.STRIP_BLUR_PX}px)`,
+                    borderTop: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+                    borderBottom: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+                    borderLeft: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+                    borderRight: isOpen ? BORDER_NONE : `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+                    borderRadius: TAB_BORDER_RADIUS,
+                    color: isOpen ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: '6px',
-                    padding: '8px 4px',
+                    gap: `${HUD_DOCK.TAB_GAP_PX}px`,
+                    padding: `${HUD_DOCK.TAB_PADDING_Y_PX}px ${HUD_DOCK.TAB_PADDING_X_PX}px`,
                     transition: 'all 0.2s ease',
+                    outline: 'none',
                 }}
             >
                 <ChevronLeft
-                    size={14}
+                    size={HUD_DOCK.TAB_CHEVRON_SIZE_PX}
                     style={{
                         transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                         transition: 'transform 0.2s ease',
@@ -67,52 +83,56 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
 
             <div
                 style={{
-                    width: isOpen ? '180px' : '0px',
-                    height: '40vh',
-                    minHeight: '280px',
-                    maxHeight: '480px',
+                    width: isOpen ? `${HUD_DOCK.PANEL_WIDTH_OPEN_PX}px` : `${HUD_DOCK.PANEL_WIDTH_CLOSED_PX}px`,
+                    height: PANEL_HEIGHT,
+                    minHeight: `${PANEL_MIN_HEIGHT_PX}px`,
+                    maxHeight: `${PANEL_MAX_HEIGHT_PX}px`,
                     overflow: 'hidden',
-                    background: 'rgba(20, 20, 25, 0.9)',
-                    backdropFilter: 'blur(20px)',
-                    border: isOpen ? '1px solid rgba(255, 255, 255, 0.15)' : 'none',
-                    borderRight: 'none',
-                    borderRadius: '12px 0 0 12px',
-                    boxShadow: isOpen ? '0 10px 40px rgba(0, 0, 0, 0.5)' : 'none',
+                    background: HUD_COLORS.SURFACE_SOLID,
+                    backdropFilter: `blur(${DROPUP.BLUR_PX}px)`,
+                    borderTop: isOpen ? `1px solid ${HUD_COLORS.BORDER}` : BORDER_NONE,
+                    borderBottom: isOpen ? `1px solid ${HUD_COLORS.BORDER}` : BORDER_NONE,
+                    borderLeft: isOpen ? `1px solid ${HUD_COLORS.BORDER}` : BORDER_NONE,
+                    borderRight: BORDER_NONE,
+                    borderRadius: PANEL_RADIUS,
+                    boxShadow: isOpen ? HUD_COLORS.SHADOW_DROPUP : 'none',
                     transition: 'width 0.25s ease',
                     display: 'flex',
                     flexDirection: 'column',
-                    color: 'white',
+                    color: HUD_COLORS.TEXT,
                 }}
             >
                 {isOpen && (
                     <>
                         <div
                             style={{
-                                padding: '10px 12px',
-                                background: 'rgba(255, 255, 255, 0.05)',
+                                padding: `${HEADER_PADDING_Y_PX}px ${HEADER_PADDING_X_PX}px`,
+                                background: HUD_COLORS.HEADER_FILL,
                                 display: 'flex',
                                 justifyContent: 'space-between',
                                 alignItems: 'center',
-                                borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-                                fontSize: '12px',
-                                fontWeight: 500,
+                                borderBottom: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+                                fontSize: `${HUD_DOCK.TITLE_SIZE_PX}px`,
+                                fontWeight: HUD_DOCK.TITLE_WEIGHT,
                                 flexShrink: 0,
                             }}
                         >
                             <span>{title}</span>
                             <button
                                 type="button"
+                                className={HUD_FOCUSABLE_CLASS}
                                 onClick={() => setIsOpen(false)}
                                 style={{
                                     background: 'none',
                                     border: 'none',
-                                    color: 'rgba(255,255,255,0.6)',
+                                    color: HUD_COLORS.TEXT_MUTED,
                                     cursor: 'pointer',
-                                    padding: '2px',
+                                    padding: `${CLOSE_HIT_PADDING_PX}px`,
                                     display: 'flex',
+                                    outline: 'none',
                                 }}
                             >
-                                <X size={14} />
+                                <X size={HUD_DOCK.CLOSE_ICON_SIZE_PX} />
                             </button>
                         </div>
                         <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>

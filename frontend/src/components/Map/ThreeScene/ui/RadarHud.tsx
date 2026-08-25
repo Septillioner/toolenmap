@@ -1,108 +1,126 @@
 import React from 'react';
 import { CONFIG } from '../../../../config';
 import type { RadarNearbySatellite } from '../hooks/useRadar';
-import { DROPUP, HUD_COLORS, TOOLBAR, hudStripStyle } from './toolbarStyles';
+import ToolHud from '../tools/ToolHud';
+import type { NextPassHint } from '../../../../utils/nextPass';
+import {
+    DROPUP,
+    HUD_COLORS,
+    HUD_FONT,
+    TOOL_HUD,
+} from './toolbarStyles';
+import {
+    HUD_FOCUSABLE_CLASS,
+    PASS_NOW_LABEL,
+    formatRangeKm,
+    locationButtonLabel,
+    toolHudActionButtonStyle,
+    toolHudMetricsStyle,
+    toolHudRowButtonStyle,
+    type LocationStatus,
+} from './toolHudChrome';
 
-const PANEL_WIDTH_PX = 220;
-const PANEL_MAX_HEIGHT_PX = 240;
-const TITLE_SIZE_PX = 10;
-const ROW_FONT_SIZE_PX = 12;
-const DISTANCE_SIZE_PX = 11;
-const MUTED_SIZE_PX = 11;
-const DISTANCE_DECIMAL_THRESHOLD_KM = 10;
+export type { LocationStatus };
+
 const HINT_NO_ORIGIN = 'Focus a satellite or click Earth';
 const HINT_NONE_IN_RANGE = 'No satellites in range';
 const TITLE_LABEL = 'Radar';
-const MUTED_COLOR = '#888';
-const DISTANCE_COLOR = HUD_COLORS.ACCENT;
-const NAME_MAX_WIDTH_PX = 140;
 
 interface RadarHudProps {
     originLabel: string | null;
     nearby: RadarNearbySatellite[];
+    selectedNoradId: number | null;
+    onNearbyClick: (noradId: number) => void;
+    onUseMyLocation: () => void;
+    locationStatus: LocationStatus;
+    passHint: NextPassHint | null;
+    onPassHintClick: (noradId: number) => void;
 }
 
-const formatDistanceKm = (distanceKm: number): string => {
-    if (distanceKm < DISTANCE_DECIMAL_THRESHOLD_KM) {
-        return `${distanceKm.toFixed(1)} km`;
+const PASS_ELEVATION_DECIMALS = 0;
+
+const formatPassUntil = (hint: NextPassHint): string => {
+    if (hint.isVisible) {
+        if (hint.elevationDeg != null && Number.isFinite(hint.elevationDeg)) {
+            return `${PASS_NOW_LABEL} · ${hint.elevationDeg.toFixed(PASS_ELEVATION_DECIMALS)}°`;
+        }
+        return PASS_NOW_LABEL;
     }
-    return `${Math.round(distanceKm)} km`;
+    const totalMinutes = hint.minutesUntil;
+    if (totalMinutes < 1) {
+        return PASS_NOW_LABEL;
+    }
+    if (totalMinutes < 60) {
+        return `in ${totalMinutes}m`;
+    }
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (minutes === 0) {
+        return `in ${hours}h`;
+    }
+    return `in ${hours}h ${minutes}m`;
 };
 
-const RadarHud: React.FC<RadarHudProps> = ({ originLabel, nearby }) => {
+const RadarHud: React.FC<RadarHudProps> = ({
+    originLabel,
+    nearby,
+    selectedNoradId,
+    onNearbyClick,
+    onUseMyLocation,
+    locationStatus,
+    passHint,
+    onPassHintClick,
+}) => {
     const rangeLabel = `${CONFIG.RADAR.RANGE_KM} km`;
     const hint = originLabel ? HINT_NONE_IN_RANGE : HINT_NO_ORIGIN;
+    const visibleNearby = nearby.slice(0, TOOL_HUD.VISIBLE_ROWS);
+    const isLocating = locationStatus === 'pending';
+    const passTitle = passHint
+        ? new Date(passHint.aosMs).toUTCString()
+        : undefined;
+    const passAosClock = passHint
+        ? new Date(passHint.aosMs).toISOString().slice(11, 16)
+        : '';
 
     return (
-        <aside
-            aria-label={TITLE_LABEL}
-            style={{
-                ...hudStripStyle(true),
-                position: 'absolute',
-                left: `${TOOLBAR.LEFT_OFFSET}px`,
-                bottom: `${TOOLBAR.BOTTOM_OFFSET + TOOLBAR.BUTTON_SIZE + TOOLBAR.STRIP_PADDING * 2 + DROPUP.OFFSET_PX}px`,
-                zIndex: TOOLBAR.Z_INDEX,
-                width: `${PANEL_WIDTH_PX}px`,
-                maxHeight: `${PANEL_MAX_HEIGHT_PX}px`,
-                flexDirection: 'column',
-                alignItems: 'stretch',
-                gap: `${DROPUP.GAP_PX}px`,
-                padding: `${DROPUP.PADDING_PX + 4}px ${DROPUP.PADDING_PX + 8}px`,
-                pointerEvents: 'none',
-                color: HUD_COLORS.TEXT,
-                fontFamily: 'system-ui, sans-serif',
-            }}
-        >
+        <ToolHud title={TITLE_LABEL} meta={rangeLabel}>
             <div
                 style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'baseline',
-                    gap: `${DROPUP.GAP_PX}px`,
-                }}
-            >
-                <span
-                    style={{
-                        fontSize: `${TITLE_SIZE_PX}px`,
-                        textTransform: 'uppercase',
-                        letterSpacing: '1px',
-                        color: MUTED_COLOR,
-                    }}
-                >
-                    {TITLE_LABEL}
-                </span>
-                <span style={{ fontSize: `${MUTED_SIZE_PX}px`, color: MUTED_COLOR }}>
-                    {rangeLabel}
-                </span>
-            </div>
-
-            <div
-                style={{
-                    fontSize: `${ROW_FONT_SIZE_PX}px`,
-                    color: originLabel ? HUD_COLORS.TEXT : MUTED_COLOR,
+                    fontSize: `${TOOL_HUD.ROW_SIZE_PX}px`,
+                    color: originLabel ? HUD_COLORS.TEXT : HUD_COLORS.TEXT_MUTED,
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    fontVariantNumeric: 'tabular-nums',
                 }}
             >
                 {originLabel ?? hint}
             </div>
 
-            {originLabel && nearby.length === 0 && (
-                <div style={{ fontSize: `${MUTED_SIZE_PX}px`, color: MUTED_COLOR }}>
-                    {HINT_NONE_IN_RANGE}
-                </div>
-            )}
+            <button
+                type="button"
+                className={HUD_FOCUSABLE_CLASS}
+                onClick={onUseMyLocation}
+                disabled={isLocating}
+                style={toolHudActionButtonStyle(isLocating)}
+            >
+                {locationButtonLabel(locationStatus)}
+            </button>
 
-            {nearby.map((entry) => (
-                <div
-                    key={entry.noradId}
+            {passHint && (
+                <button
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
+                    onClick={() => onPassHintClick(passHint.noradId)}
+                    title={passTitle}
                     style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'baseline',
-                        gap: `${DROPUP.GAP_PX}px`,
-                        fontSize: `${ROW_FONT_SIZE_PX}px`,
+                        ...toolHudRowButtonStyle(false),
+                        fontSize: `${TOOL_HUD.MUTED_SIZE_PX}px`,
+                        color: HUD_COLORS.TEXT_MUTED,
+                        fontVariantNumeric: 'tabular-nums',
+                        fontFamily: HUD_FONT.NUMERIC,
+                        flexShrink: 0,
                     }}
                 >
                     <span
@@ -110,25 +128,60 @@ const RadarHud: React.FC<RadarHudProps> = ({ originLabel, nearby }) => {
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
-                            maxWidth: `${NAME_MAX_WIDTH_PX}px`,
                         }}
                     >
-                        {entry.name}
+                        {passHint.displayName}
+                        {passHint.isVisible ? '' : ` ${passAosClock} UTC`}
                     </span>
-                    <span
-                        style={{
-                            fontSize: `${DISTANCE_SIZE_PX}px`,
-                            color: DISTANCE_COLOR,
-                            fontVariantNumeric: 'tabular-nums',
-                            whiteSpace: 'nowrap',
-                            flexShrink: 0,
-                        }}
-                    >
-                        {formatDistanceKm(entry.distanceKm)}
+                    <span style={{ color: HUD_COLORS.ACCENT, flexShrink: 0, whiteSpace: 'nowrap' }}>
+                        {formatPassUntil(passHint)}
                     </span>
-                </div>
-            ))}
-        </aside>
+                </button>
+            )}
+
+            <div
+                style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: `${DROPUP.GAP_PX}px`,
+                    minHeight: 0,
+                    overflowY: 'auto',
+                }}
+            >
+                {originLabel && nearby.length === 0 && (
+                    <div style={{ fontSize: `${TOOL_HUD.MUTED_SIZE_PX}px`, color: HUD_COLORS.TEXT_MUTED }}>
+                        {HINT_NONE_IN_RANGE}
+                    </div>
+                )}
+
+                {visibleNearby.map((entry) => {
+                    const isSelected = entry.noradId === selectedNoradId;
+                    return (
+                        <button
+                            key={entry.noradId}
+                            type="button"
+                            className={HUD_FOCUSABLE_CLASS}
+                            onClick={() => onNearbyClick(entry.noradId)}
+                            style={toolHudRowButtonStyle(isSelected)}
+                        >
+                            <span
+                                style={{
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                    maxWidth: `${TOOL_HUD.NAME_MAX_WIDTH_PX}px`,
+                                }}
+                            >
+                                {entry.name}
+                            </span>
+                            <span style={toolHudMetricsStyle}>
+                                {formatRangeKm(entry.distanceKm)}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+        </ToolHud>
     );
 };
 

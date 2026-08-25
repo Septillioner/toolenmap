@@ -56,5 +56,15 @@ export const createSun = (scene: THREE.Scene) => {
 
     updateSun(new Date());
 
-    return { sunGroup, sunLight, updateSun };
+    let isDisposed = false;
+    const dispose = () => {
+        if (isDisposed) return;
+        isDisposed = true;
+        scene.remove(sunGroup);
+        geometry.dispose();
+        material.dispose();
+        sunLight.dispose();
+    };
+
+    return { sunGroup, sunLight, updateSun, dispose };
 };

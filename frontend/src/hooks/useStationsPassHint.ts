@@ -1,0 +1,44 @@
+import { useEffect, useState } from 'react';
+import type { Satellite } from '../types/satellite';
+import type { ObserverContext } from '../components/Map/ThreeScene/tools/types';
+import {
+    PASS_REFRESH_MS,
+    findNextPass,
+    isStationsGroupActive,
+    pickStationsPassTarget,
+    type NextPassHint,
+} from '../utils/nextPass';
+
+export const useStationsPassHint = (
+    satellites: Satellite[],
+    activeGroups: string[],
+    observer: ObserverContext | null,
+    enabled: boolean,
+): NextPassHint | null => {
+    const [hint, setHint] = useState<NextPassHint | null>(null);
+
+    useEffect(() => {
+        if (!enabled || !observer || !isStationsGroupActive(activeGroups)) {
+            setHint(null);
+            return;
+        }
+
+        const target = pickStationsPassTarget(satellites);
+        if (!target) {
+            setHint(null);
+            return;
+        }
+
+        const compute = () => {
+            setHint(findNextPass(target, observer, new Date()));
+        };
+
+        compute();
+        const intervalId = window.setInterval(compute, PASS_REFRESH_MS);
+        return () => {
+            window.clearInterval(intervalId);
+        };
+    }, [satellites, activeGroups, observer, enabled]);
+
+    return hint;
+};

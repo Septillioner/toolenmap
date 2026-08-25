@@ -1,4 +1,5 @@
 import React from 'react';
+import { DROPUP, HUD_COLORS, HUD_FONT, hudStripStyle } from './toolbarStyles';
 
 export const SHORTCUTS_ARIA_LABEL = 'Shortcuts';
 export const SHORTCUTS_TITLE = 'Shortcuts';
@@ -8,44 +9,40 @@ export const SHORTCUT_ROWS = [
     { gesture: 'Double-click satellite', effect: 'focus' },
     { gesture: 'Click Earth', effect: 'coordinates' },
     { gesture: 'Double-click Earth', effect: 'reset view' },
+    { gesture: 'Press ?', effect: 'this list' },
 ] as const;
 
 const POPOVER_WIDTH_PX = 240;
-const POPOVER_BOTTOM_OFFSET_PX = 44;
 const POPOVER_PADDING_PX = 12;
-const POPOVER_GAP_PX = 8;
-const POPOVER_BORDER_RADIUS_PX = 12;
 const SECTION_LABEL = 'Shortcuts';
-const SECTION_LABEL_SIZE_PX = 10;
-const ROW_FONT_SIZE_PX = 12;
-const GESTURE_COLOR = '#ccc';
-const EFFECT_COLOR = '#4db2ff';
 
-const ShortcutsPopover: React.FC = () => (
+interface ShortcutsPopoverProps {
+    bottomOffsetPx: number;
+}
+
+const ShortcutsPopover: React.FC<ShortcutsPopoverProps> = ({ bottomOffsetPx }) => (
     <div
+        role="dialog"
+        aria-label={SHORTCUTS_ARIA_LABEL}
         style={{
+            ...hudStripStyle(true),
             position: 'absolute',
-            bottom: `${POPOVER_BOTTOM_OFFSET_PX}px`,
+            bottom: `calc(100% + ${bottomOffsetPx}px)`,
             left: 0,
             width: `${POPOVER_WIDTH_PX}px`,
-            background: 'rgba(20, 20, 30, 0.9)',
-            backdropFilter: 'blur(16px)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            borderRadius: `${POPOVER_BORDER_RADIUS_PX}px`,
             padding: `${POPOVER_PADDING_PX}px`,
-            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-            color: 'white',
-            fontFamily: 'system-ui, sans-serif',
-            display: 'flex',
             flexDirection: 'column',
-            gap: `${POPOVER_GAP_PX}px`,
+            alignItems: 'stretch',
+            gap: `${DROPUP.GAP_PX * 2}px`,
+            color: HUD_COLORS.TEXT,
+            zIndex: 1,
         }}
     >
         <div
             style={{
-                fontSize: `${SECTION_LABEL_SIZE_PX}px`,
+                fontSize: `${HUD_FONT.TITLE_SIZE_PX}px`,
                 textTransform: 'uppercase',
-                color: '#888',
+                color: HUD_COLORS.TEXT_MUTED,
                 letterSpacing: '1px',
             }}
         >
@@ -57,12 +54,12 @@ const ShortcutsPopover: React.FC = () => (
                 style={{
                     display: 'flex',
                     justifyContent: 'space-between',
-                    gap: `${POPOVER_GAP_PX}px`,
-                    fontSize: `${ROW_FONT_SIZE_PX}px`,
+                    gap: `${DROPUP.GAP_PX * 2}px`,
+                    fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
                 }}
             >
-                <span style={{ color: GESTURE_COLOR }}>{row.gesture}</span>
-                <span style={{ color: EFFECT_COLOR, whiteSpace: 'nowrap' }}>{row.effect}</span>
+                <span style={{ color: HUD_COLORS.TEXT_MUTED }}>{row.gesture}</span>
+                <span style={{ color: HUD_COLORS.ACCENT, whiteSpace: 'nowrap' }}>{row.effect}</span>
             </div>
         ))}
     </div>

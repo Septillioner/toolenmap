@@ -8,11 +8,167 @@ import { borderModeToUniform, getBorderStrength } from './borderOverlay';
 import { createBlackAtmosphere, createBlackOceanShell } from './blackOceanShell';
 import { createBorderShell } from './borderShell';
 import { createCountryOutlines } from './countryOutlines';
+import { earthGroupYawFromGmst } from './earthRotation';
 import { createFlatMapShell } from './flatMapShell';
 import { createRealisticEarth } from './realisticEarth';
+import { sphereGeometryLatLngToLocal } from './sphereGeometryCoords';
 import { createWireframeEarth } from './wireframeEarth';
 
 export const EARTH_PICK_GROUP_NAME = 'EarthPickGroup';
+export const EARTH_GLOBE_MESH_NAME = 'Earth';
+export const EARTH_FLAT_MAP_MESH_NAME = 'EarthFlatMap';
+export const EARTH_BORDER_SHELL_MESH_NAME = 'EarthBorderShell';
+export const EARTH_BLACK_OCEAN_MESH_NAME = 'EarthBlackOcean';
+
+const EARTH_PICK_MESH_NAMES: ReadonlySet<string> = new Set([
+    EARTH_GLOBE_MESH_NAME,
+    EARTH_FLAT_MAP_MESH_NAME,
+    EARTH_BORDER_SHELL_MESH_NAME,
+    EARTH_BLACK_OCEAN_MESH_NAME,
+]);
+
+// Camera-facing / entering the globe: outward normal opposes the ray.
+const FRONT_FACE_RAY_DOT_MAX = 0;
+
+const earthPickMeshBuffer: THREE.Mesh[] = [];
+const earthCenterWorld = new THREE.Vector3();
+const sphereOutwardWorld = new THREE.Vector3();
+const localPickRay = new THREE.Ray();
+const inverseEarthPickMatrix = new THREE.Matrix4();
+const localSphereHit = new THREE.Vector3();
+const worldSphereHit = new THREE.Vector3();
+const earthPickSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), CONFIG.EARTH.RADIUS);
+
+export const attachToEarthPickGroup = (
+    object: THREE.Object3D,
+    scene: THREE.Scene,
+    fallbackParent: THREE.Object3D,
+): void => {
+    const earthGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    const parent = earthGroup ?? fallbackParent;
+    if (object.parent !== parent) {
+        parent.add(object);
+    }
+};
+
+/**
+ * EarthPickGroup-local point → scene world (applies GMST yaw).
+ * Satellite buffers, observer overlays, and click UV all use this local frame.
+ */
+export const earthPickGroupLocalToWorld = (
+    scene: THREE.Scene,
+    local: THREE.Vector3,
+    target: THREE.Vector3,
+): boolean => {
+    target.copy(local);
+    const earthGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    if (!earthGroup) {
+        return false;
+    }
+    earthGroup.updateMatrixWorld();
+    earthGroup.localToWorld(target);
+    return true;
+};
+
+/**
+ * Observer / Earth-click / Home focus: SphereGeometry lat/lng in EarthPickGroup,
+ * then GMST yaw to world. Same path satellites take via `geodeticToEarthPickLocal`.
+ */
+export const earthPickGroupLatLngToWorld = (
+    scene: THREE.Scene,
+    latDeg: number,
+    lngDeg: number,
+    target: THREE.Vector3,
+    radius: number = CONFIG.EARTH.RADIUS,
+): boolean => {
+    sphereGeometryLatLngToLocal(latDeg, lngDeg, radius, target);
+    return earthPickGroupLocalToWorld(scene, target, target);
+};
+
+const collectEarthPickMeshes = (root: THREE.Object3D, into: THREE.Mesh[]): void => {
+    into.length = 0;
+    root.traverse((object) => {
+        if (object instanceof THREE.Mesh && EARTH_PICK_MESH_NAMES.has(object.name)) {
+            into.push(object);
+        }
+    });
+};
+
+/**
+ * Camera-facing globe hit: geometric outward (center→point) opposes the ray.
+ * Do not use `intersection.normal` — Three.js flips it toward the ray for both
+ * DoubleSide faces, so the far side would still look front-facing.
+ */
+const isCameraFacingGlobeHit = (
+    hit: THREE.Intersection,
+    rayDirection: THREE.Vector3,
+    centerWorld: THREE.Vector3,
+): boolean => {
+    sphereOutwardWorld.subVectors(hit.point, centerWorld);
+    if (hit.face) {
+        sphereOutwardWorld.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+        const faceFacesCamera = sphereOutwardWorld.dot(rayDirection) < FRONT_FACE_RAY_DOT_MAX;
+        sphereOutwardWorld.subVectors(hit.point, centerWorld);
+        const sphereFacesCamera = sphereOutwardWorld.dot(rayDirection) < FRONT_FACE_RAY_DOT_MAX;
+        return faceFacesCamera && sphereFacesCamera;
+    }
+    return sphereOutwardWorld.dot(rayDirection) < FRONT_FACE_RAY_DOT_MAX;
+};
+
+const intersectEarthPickGroupFrontSphere = (
+    earthPickGroup: THREE.Object3D,
+    raycaster: THREE.Raycaster,
+): THREE.Intersection | null => {
+    inverseEarthPickMatrix.copy(earthPickGroup.matrixWorld).invert();
+    localPickRay.copy(raycaster.ray).applyMatrix4(inverseEarthPickMatrix);
+    earthPickSphere.radius = CONFIG.EARTH.RADIUS;
+    earthPickSphere.center.set(0, 0, 0);
+    const localPoint = localPickRay.intersectSphere(earthPickSphere, localSphereHit);
+    if (!localPoint) {
+        return null;
+    }
+    worldSphereHit.copy(localPoint).applyMatrix4(earthPickGroup.matrixWorld);
+    return {
+        distance: raycaster.ray.origin.distanceTo(worldSphereHit),
+        point: worldSphereHit.clone(),
+        object: earthPickGroup,
+    };
+};
+
+/**
+ * Nearest camera-facing Earth hit (front of the globe), never the far / back face.
+ * Raycasts only globe meshes — not satellites parented to EarthPickGroup.
+ */
+export const pickEarthPickGroupFrontHit = (
+    scene: THREE.Scene,
+    raycaster: THREE.Raycaster,
+): THREE.Intersection | null => {
+    const earthPickGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    if (!earthPickGroup) {
+        return null;
+    }
+    earthPickGroup.updateMatrixWorld();
+    collectEarthPickMeshes(earthPickGroup, earthPickMeshBuffer);
+    const hits = raycaster.intersectObjects(earthPickMeshBuffer, false);
+    earthPickGroup.getWorldPosition(earthCenterWorld);
+
+    let nearestFront: THREE.Intersection | null = null;
+    for (const hit of hits) {
+        if (!(hit.object instanceof THREE.Mesh)) {
+            continue;
+        }
+        if (!isCameraFacingGlobeHit(hit, raycaster.ray.direction, earthCenterWorld)) {
+            continue;
+        }
+        if (nearestFront === null || hit.distance < nearestFront.distance) {
+            nearestFront = hit;
+        }
+    }
+    if (nearestFront) {
+        return nearestFront;
+    }
+    return intersectEarthPickGroupFrontSphere(earthPickGroup, raycaster);
+};
 
 export const createEarth = (scene: THREE.Scene) => {
     const earthGroup = new THREE.Group();
@@ -27,7 +183,7 @@ export const createEarth = (scene: THREE.Scene) => {
     const flatMapShell = createFlatMapShell(sphereGeometry);
     const borderShell = createBorderShell(sphereGeometry);
     const countryOutlines = createCountryOutlines();
-    const wireframe = createWireframeEarth(sphereGeometry);
+    const wireframe = createWireframeEarth();
 
     earthGroup.add(realistic.group);
     earthGroup.add(oceanShell.mesh);
@@ -42,12 +198,8 @@ export const createEarth = (scene: THREE.Scene) => {
         blackAtmosphere.sunDirectionUniform.value.copy(sunDirection);
 
         const gmst = gstime(date);
-        realistic.updateRotation(gmst);
-        oceanShell.updateRotation(gmst);
-        flatMapShell.updateRotation(gmst);
-        borderShell.updateRotation(gmst);
-        countryOutlines.updateRotation(gmst);
-        wireframe.updateRotation(gmst);
+        earthGroup.rotation.y = earthGroupYawFromGmst(gmst);
+        earthGroup.updateMatrixWorld();
     };
 
     const setEarthSettings = ({ layer, border, wireframe: wireframeOn }: EarthSettings) => {
@@ -70,6 +222,7 @@ export const createEarth = (scene: THREE.Scene) => {
         } else {
             borderShell.setVisible(false);
             realistic.setTextureSet(layer);
+            realistic.ensureLoaded();
             realistic.setBorder(
                 borderModeToUniform(showRasterOutline ? 'outline' : 'none'),
                 getBorderStrength(showRasterOutline ? 'outline' : 'none'),
@@ -79,5 +232,20 @@ export const createEarth = (scene: THREE.Scene) => {
         wireframe.setEnabled(wireframeOn);
     };
 
-    return { globe: realistic.globe, earthGroup, updateEarth, setEarthSettings };
+    let isDisposed = false;
+    const dispose = () => {
+        if (isDisposed) return;
+        isDisposed = true;
+        scene.remove(earthGroup);
+        realistic.dispose();
+        oceanShell.dispose();
+        blackAtmosphere.dispose();
+        flatMapShell.dispose();
+        borderShell.dispose();
+        countryOutlines.dispose();
+        wireframe.dispose();
+        sphereGeometry.dispose();
+    };
+
+    return { globe: realistic.globe, earthGroup, updateEarth, setEarthSettings, dispose };
 };

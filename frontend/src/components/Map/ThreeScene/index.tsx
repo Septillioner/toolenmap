@@ -1,35 +1,59 @@
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import type { Satellite, RawSatelliteData, SatelliteLiveTrack, SatelliteColorMode } from '../../../types/satellite';
-import type { BorderMode, EarthLayerMode } from '../../../types/earth';
-import { CELESTRAK_GROUP_ALL, DEFAULT_CELESTRAK_GROUP, mapUiGroupIdsToCelestrak } from '../../../types/earth';
+import {
+    CELESTRAK_GROUP_ALL,
+    DEFAULT_BORDER_MODE,
+    DEFAULT_EARTH_LAYER,
+    mapUiGroupIdsToCelestrak,
+    type BorderMode,
+    type EarthLayerMode,
+    type GroupRecipe,
+} from '../../../types/earth';
 import { getSatelliteGroups, getSatelliteList, type SatelliteGroupInfo } from '../../../services/api';
 import { DEFAULT_SATELLITE_COLOR_MODE, mapSatelliteData } from '../../../types/satellite';
 
 import { useThreeScene } from './hooks/useThreeScene';
 import { useSatellites } from './hooks/useSatellites';
 import { useInteraction } from './hooks/useInteraction';
-import { useCameraAnimation } from './hooks/useCameraAnimation';
+import { useCameraAnimation, type HomeFocusRequest } from './hooks/useCameraAnimation';
 import { useFollowSatellite } from './hooks/useFollowSatellite';
 import { useAllOrbits } from './hooks/useAllOrbits';
-import { useRadar, type RadarAnchor } from './hooks/useRadar';
+import { useRadar } from './hooks/useRadar';
+import { useSelectionRing } from './hooks/useSelectionRing';
+import { useHoverNameLabel } from './hooks/useHoverNameLabel';
+import { useTools } from './tools/useTools';
+import type { ToolId } from './tools/types';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
+import type { LocationStatus } from './ui/RadarHud';
 import SatelliteGroupSidebar, { type SatelliteListStatus } from './ui/SatelliteGroupSidebar';
+import Clock from '../../UI/Clock';
 import { CONFIG } from '../../../config';
+import { requestObserverCoordinates, type ObserverCoordinates } from '../../../utils/observerLocation';
+import { useStationsPassHint } from '../../../hooks/useStationsPassHint';
 import { propagateSelectedLiveTrack } from './Satellites';
 import {
     RADIANS_TO_DEGREES,
     sceneCoordsToGeodetic,
     sceneUnitsToKm,
 } from '../../../utils/orbit';
+import {
+    HUD_CHIP,
+    HUD_COLORS,
+    HUD_FONT,
+    HUD_STACK,
+    TOOLBAR,
+    hudCoordChipBottomPx,
+    hudStripStyle,
+} from './ui/toolbarStyles';
+import type { LoadingPhase } from '../../UI/LoadingScreen';
 
 const HUD_WATERMARK_TOP_PX = 16;
-const HUD_WATERMARK_LEFT_PX = 16;
-const HUD_WATERMARK_Z_INDEX = 500;
-const HUD_COORD_CHIP_BOTTOM_PX = 72;
-const HUD_COORD_CHIP_RIGHT_PX = 20;
+const HUD_WATERMARK_LEFT_PX = TOOLBAR.LEFT_OFFSET;
 const HUD_COORD_DECIMALS = 4;
-const DEFAULT_ACTIVE_GROUPS = [DEFAULT_CELESTRAK_GROUP];
+const WATERMARK_LETTER_SPACING_PX = 2;
+const WATERMARK_SIZE_REM = 0.9;
+const WATERMARK_COLOR = 'rgba(255, 255, 255, 0.45)';
 const GROUP_ID_ALL = CELESTRAK_GROUP_ALL;
 const LIVE_TRACK_INTERVAL_MS = 250;
 const MIN_SPEED_SAMPLE_MS = 50;
@@ -48,6 +72,11 @@ interface ThreeSceneProps {
     isFollowing: boolean;
     onFollowingChange: (following: boolean) => void;
     onMapReady?: () => void;
+    onLoadingPhaseChange?: (phase: LoadingPhase) => void;
+    activeGroups: string[];
+    onActiveGroupsChange: React.Dispatch<React.SetStateAction<string[]>>;
+    activeToolId: ToolId;
+    onActiveToolIdChange: (toolId: ToolId) => void;
 }
 
 const ThreeScene: React.FC<ThreeSceneProps> = ({
@@ -61,14 +90,15 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     isFollowing,
     onFollowingChange,
     onMapReady,
+    onLoadingPhaseChange,
+    activeGroups,
+    onActiveGroupsChange,
+    activeToolId,
+    onActiveToolIdChange,
 }) => {
-    const [hoveredSat, setHoveredSat] = useState<Satellite | null>(null);
-    const [tooltipPos, setTooltipPos] = useState<{ x: number, y: number } | null>(null);
-    const [clickedCoords, setClickedCoords] = useState<{ lat: number, lng: number } | null>(null);
-    const [earthLayer, setEarthLayer] = useState<EarthLayerMode>('black');
-    const [borderMode, setBorderMode] = useState<BorderMode>('none');
+    const [earthLayer, setEarthLayer] = useState<EarthLayerMode>(DEFAULT_EARTH_LAYER);
+    const [borderMode, setBorderMode] = useState<BorderMode>(DEFAULT_BORDER_MODE);
     const [wireframeEnabled, setWireframeEnabled] = useState(false);
-    const [activeGroups, setActiveGroups] = useState<string[]>(DEFAULT_ACTIVE_GROUPS);
     const [visibleSatellites, setVisibleSatellites] = useState<Satellite[]>([]);
     const [listStatus, setListStatus] = useState<SatelliteListStatus>('loading');
     const [listFetchNonce, setListFetchNonce] = useState(0);
@@ -76,10 +106,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const [groupsStatus, setGroupsStatus] = useState<SatelliteListStatus>('loading');
     const [groupsFetchNonce, setGroupsFetchNonce] = useState(0);
     const [focusRequestId, setFocusRequestId] = useState(0);
+    const [homeFocusRequest, setHomeFocusRequest] = useState<HomeFocusRequest | null>(null);
     const [allOrbitsEnabled, setAllOrbitsEnabled] = useState(false);
-    const [isRadarEnabled, setIsRadarEnabled] = useState(false);
-    const [radarAnchor, setRadarAnchor] = useState<RadarAnchor | null>(null);
     const [satelliteColorMode, setSatelliteColorMode] = useState<SatelliteColorMode>(DEFAULT_SATELLITE_COLOR_MODE);
+    const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
 
     useEffect(() => {
         if (activeGroups.length === 0) {
@@ -163,10 +193,27 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const sceneContext = useThreeScene();
     const { sceneRef, rendererRef, controlsRef, cameraRef, isSceneReady } = sceneContext;
     const didNotifyMapReady = useRef(false);
+    const {
+        origin: toolOrigin,
+        observer,
+        sceneTime,
+        overlayHostRef,
+        isToolHudOpen,
+        activateTool,
+        bindSatelliteOrigin,
+        bindObserverOrigin,
+        setObserverFromClick,
+        setObserverLocation,
+        syncSceneTime,
+    } = useTools(sceneContext, isSceneReady, activeToolId, onActiveToolIdChange);
 
-    const satelliteContext = useSatellites(sceneRef, filteredSatellites, satelliteColorMode);
+    const satelliteContext = useSatellites(sceneRef, filteredSatellites, satelliteColorMode, isSceneReady);
     useAllOrbits(sceneRef, filteredSatellites, allOrbitsEnabled, isSceneReady);
     const { updateSatellites, getInterpolatedScenePositionRef } = satelliteContext;
+    const updateSatellitesRef = useRef(updateSatellites);
+    useEffect(() => {
+        updateSatellitesRef.current = updateSatellites;
+    });
     const focusFlightUntilMsRef = useRef(0);
 
     const { updateFollow, stopFollowImmediately } = useFollowSatellite(
@@ -184,20 +231,49 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         sceneContext,
         satelliteContext,
         filteredSatellites,
-        isRadarEnabled,
-        radarAnchor,
+        activeToolId === 'radar',
+        toolOrigin,
+        observer,
+        overlayHostRef,
+        isSceneReady,
     );
     const updateRadarRef = useRef(updateRadar);
     useEffect(() => {
         updateRadarRef.current = updateRadar;
     });
 
+    const { updateSelectionRing } = useSelectionRing(
+        sceneContext,
+        satelliteContext,
+        selectedSatellite || null,
+    );
+    const updateSelectionRingRef = useRef(updateSelectionRing);
+    useEffect(() => {
+        updateSelectionRingRef.current = updateSelectionRing;
+    });
+
+    const { setHoveredSatellite, updateHoverNameLabel } = useHoverNameLabel(
+        sceneContext,
+        satelliteContext,
+    );
+    const updateHoverNameLabelRef = useRef(updateHoverNameLabel);
+    useEffect(() => {
+        updateHoverNameLabelRef.current = updateHoverNameLabel;
+    });
+
     useEffect(() => {
         if (!isFollowing || !selectedSatellite) {
             return;
         }
-        setRadarAnchor({ kind: 'satellite', noradId: selectedSatellite.noradId });
-    }, [isFollowing, selectedSatellite]);
+        bindSatelliteOrigin(selectedSatellite.noradId);
+    }, [isFollowing, selectedSatellite, bindSatelliteOrigin]);
+
+    useEffect(() => {
+        if (activeToolId === 'none' || toolOrigin || !selectedSatellite) {
+            return;
+        }
+        bindSatelliteOrigin(selectedSatellite.noradId);
+    }, [activeToolId, toolOrigin, selectedSatellite, bindSatelliteOrigin]);
 
     const handleResetCamera = useCallback(() => {
         stopFollowImmediately();
@@ -209,9 +285,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
     const handleSatelliteClick = useCallback((sat: Satellite) => {
         if (onSatelliteClick) onSatelliteClick(sat);
-        setClickedCoords(null);
-        setRadarAnchor({ kind: 'satellite', noradId: sat.noradId });
-    }, [onSatelliteClick]);
+        bindSatelliteOrigin(sat.noradId);
+    }, [onSatelliteClick, bindSatelliteOrigin]);
 
     const handleDoubleClickSatellite = useCallback((sat: Satellite) => {
         handleSatelliteClick(sat);
@@ -219,29 +294,77 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     }, [handleSatelliteClick]);
 
     const handleEarthClick = useCallback((coords: { lat: number; lng: number }) => {
-        setClickedCoords(coords);
+        setObserverFromClick(coords.lat, coords.lng);
         if (!isFollowing) {
-            setRadarAnchor({ kind: 'location', lat: coords.lat, lng: coords.lng });
+            bindObserverOrigin();
         }
-    }, [isFollowing]);
+    }, [isFollowing, setObserverFromClick, bindObserverOrigin]);
+
+    const handleRadarNearbyClick = useCallback((noradId: number) => {
+        const satelliteMatch = filteredSatellites.find((entry) => entry.noradId === noradId);
+        if (!satelliteMatch) {
+            return;
+        }
+        handleSatelliteClick(satelliteMatch);
+    }, [filteredSatellites, handleSatelliteClick]);
+
+    const handleUseMyLocation = useCallback(async (): Promise<ObserverCoordinates | null> => {
+        setLocationStatus('pending');
+        const coordinates = await requestObserverCoordinates();
+        if (!coordinates) {
+            setLocationStatus('unavailable');
+            return null;
+        }
+        setObserverLocation(coordinates.lat, coordinates.lng, coordinates.source, coordinates.altM);
+        if (!isFollowing) {
+            bindObserverOrigin();
+        }
+        setLocationStatus('idle');
+        return coordinates;
+    }, [bindObserverOrigin, isFollowing, setObserverLocation]);
+
+    const flyCameraToObserver = useCallback((lat: number, lng: number) => {
+        stopFollowImmediately();
+        onFollowingChange(false);
+        setHomeFocusRequest((previous) => ({
+            id: (previous?.id ?? 0) + 1,
+            lat,
+            lng,
+        }));
+    }, [stopFollowImmediately, onFollowingChange]);
+
+    const handleFocusHome = useCallback(async () => {
+        if (observer) {
+            flyCameraToObserver(observer.lat, observer.lng);
+            return;
+        }
+        if (locationStatus === 'pending') {
+            return;
+        }
+        const coordinates = await handleUseMyLocation();
+        if (!coordinates) {
+            return;
+        }
+        flyCameraToObserver(coordinates.lat, coordinates.lng);
+    }, [observer, locationStatus, handleUseMyLocation, flyCameraToObserver]);
+
+    const stationsPassHint = useStationsPassHint(
+        filteredSatellites,
+        activeGroups,
+        observer,
+        activeToolId === 'radar',
+    );
 
     useInteraction(
         sceneContext,
         satelliteContext,
         filteredSatellites,
         handleSatelliteClick,
-        (satellite, screenPos) => {
-            if (satellite && screenPos) {
-                setHoveredSat(satellite);
-                setTooltipPos(screenPos);
-            } else {
-                setHoveredSat(null);
-                setTooltipPos(null);
-            }
-        },
+        setHoveredSatellite,
         handleEarthClick,
         handleDoubleClickSatellite,
         handleResetCamera,
+        selectedSatellite?.noradId ?? null,
     );
 
     useCameraAnimation(
@@ -252,6 +375,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         focusRequestId,
         isFollowing,
         focusFlightUntilMsRef,
+        homeFocusRequest,
     );
 
     useEffect(() => {
@@ -311,23 +435,31 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     satelliteCountRef.current = filteredSatellites.length;
 
     useEffect(() => {
-        if (!rendererRef.current || !sceneRef.current || !cameraRef.current || !controlsRef.current) return;
+        const renderer = rendererRef.current;
+        const scene = sceneRef.current;
+        const camera = cameraRef.current;
+        const controls = controlsRef.current;
+        if (!isSceneReady || !renderer || !scene || !camera || !controls) return;
 
         let frames = 0;
         let lastPerfLog = performance.now();
 
         const animate = () => {
-            updateSatellites();
-            updateFollowRef.current();
+            updateSatellitesRef.current();
 
+            const now = new Date();
+            syncSceneTime(now);
             if (sceneContext.earthUpdateRef?.current) {
-                sceneContext.earthUpdateRef.current(new Date());
+                sceneContext.earthUpdateRef.current(now);
             }
 
+            updateFollowRef.current();
             updateRadarRef.current();
+            updateSelectionRingRef.current(renderer.domElement.clientHeight);
 
-            controlsRef.current.update();
-            rendererRef.current.render(sceneRef.current, cameraRef.current);
+            controls.update();
+            updateHoverNameLabelRef.current(renderer.domElement.clientHeight);
+            renderer.render(scene, camera);
 
             if (CONFIG.DEBUG.PERF_LOG) {
                 frames += 1;
@@ -340,34 +472,36 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             }
         };
 
-        rendererRef.current.setAnimationLoop(animate);
+        renderer.setAnimationLoop(animate);
         return () => {
-            // Strict Mode remounts this effect; without this, extra loops keep running.
-            rendererRef.current?.setAnimationLoop(null);
+            renderer.setAnimationLoop(null);
         };
-    }, [updateSatellites]);
+    }, [isSceneReady, cameraRef, controlsRef, rendererRef, sceneRef, sceneContext.earthUpdateRef, syncSceneTime]);
 
     useEffect(() => {
-        if (sceneContext.setEarthSettingsRef?.current) {
-            sceneContext.setEarthSettingsRef.current({
-                layer: earthLayer,
-                border: borderMode,
-                wireframe: wireframeEnabled,
-            });
+        if (!isSceneReady || !sceneContext.setEarthSettingsRef?.current) {
+            return;
         }
-    }, [earthLayer, borderMode, wireframeEnabled, sceneContext.setEarthSettingsRef]);
+        sceneContext.setEarthSettingsRef.current({
+            layer: earthLayer,
+            border: borderMode,
+            wireframe: wireframeEnabled,
+        });
+    }, [isSceneReady, earthLayer, borderMode, wireframeEnabled, sceneContext.setEarthSettingsRef]);
 
     const toggleGroup = (groupId: string) => {
         if (groupId === GROUP_ID_ALL) {
-            setActiveGroups([GROUP_ID_ALL]);
+            onActiveGroupsChange([GROUP_ID_ALL]);
         } else {
-            let newGroups = activeGroups.filter(g => g !== GROUP_ID_ALL);
-            if (newGroups.includes(groupId)) {
-                newGroups = newGroups.filter(g => g !== groupId);
-            } else {
-                newGroups.push(groupId);
-            }
-            setActiveGroups(newGroups);
+            onActiveGroupsChange((prev) => {
+                let newGroups = prev.filter(g => g !== GROUP_ID_ALL);
+                if (newGroups.includes(groupId)) {
+                    newGroups = newGroups.filter(g => g !== groupId);
+                } else {
+                    newGroups.push(groupId);
+                }
+                return newGroups;
+            });
         }
     };
 
@@ -376,18 +510,37 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         if (!resolvedGroupId || resolvedGroupId === GROUP_ID_ALL) {
             return;
         }
-        setActiveGroups((prev) => {
+        onActiveGroupsChange((prev) => {
             const withoutAll = prev.filter((id) => id !== GROUP_ID_ALL);
             if (withoutAll.includes(resolvedGroupId)) {
                 return withoutAll;
             }
             return [...withoutAll, resolvedGroupId];
         });
-    }, []);
+    }, [onActiveGroupsChange]);
+
+    const handleApplyRecipe = useCallback((recipe: GroupRecipe) => {
+        onActiveGroupsChange([...recipe.groups]);
+        setSatelliteColorMode(recipe.colorMode);
+        setAllOrbitsEnabled(false);
+    }, [onActiveGroupsChange]);
 
     useEffect(() => {
         onEnableGroupReady?.(handleShowInGroup);
     }, [handleShowInGroup, onEnableGroupReady]);
+
+    useEffect(() => {
+        if (didNotifyMapReady.current) {
+            return;
+        }
+        if (!isSceneReady) {
+            onLoadingPhaseChange?.('scene');
+            return;
+        }
+        if (listStatus === 'loading') {
+            onLoadingPhaseChange?.('catalog');
+        }
+    }, [isSceneReady, listStatus, onLoadingPhaseChange]);
 
     useEffect(() => {
         if (didNotifyMapReady.current) {
@@ -400,29 +553,37 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         onMapReady?.();
     }, [isSceneReady, listStatus, onMapReady]);
 
+    const showCoordChip = Boolean(
+        observer
+        && !isToolHudOpen
+        && !selectedSatellite,
+    );
+
     return (
         <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#000' }}>
             <div ref={sceneContext.containerRef} style={{ width: '100%', height: '100%' }} />
 
-            <div
-                aria-hidden="true"
-                style={{
-                    position: 'absolute',
-                    top: `${HUD_WATERMARK_TOP_PX}px`,
-                    left: `${HUD_WATERMARK_LEFT_PX}px`,
-                    zIndex: HUD_WATERMARK_Z_INDEX,
-                    pointerEvents: 'none',
-                    userSelect: 'none',
-                    color: 'rgba(255, 255, 255, 0.45)',
-                    fontFamily: 'Inter, system-ui, sans-serif',
-                    fontWeight: 300,
-                    letterSpacing: '2px',
-                    fontSize: '0.9rem',
-                    textTransform: 'uppercase',
-                }}
-            >
-                ToolenMap
-            </div>
+            {!selectedSatellite && (
+                <div
+                    aria-hidden="true"
+                    style={{
+                        position: 'absolute',
+                        top: `${HUD_WATERMARK_TOP_PX}px`,
+                        left: `${HUD_WATERMARK_LEFT_PX}px`,
+                        zIndex: HUD_STACK.WATERMARK_Z_INDEX,
+                        pointerEvents: 'none',
+                        userSelect: 'none',
+                        color: WATERMARK_COLOR,
+                        fontFamily: HUD_FONT.FAMILY,
+                        fontWeight: 300,
+                        letterSpacing: `${WATERMARK_LETTER_SPACING_PX}px`,
+                        fontSize: `${WATERMARK_SIZE_REM}rem`,
+                        textTransform: 'uppercase',
+                    }}
+                >
+                    ToolenMap
+                </div>
+            )}
 
             <MapToolbar
                 earthLayer={earthLayer}
@@ -432,6 +593,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 onBorderModeChange={setBorderMode}
                 onWireframeChange={setWireframeEnabled}
                 onResetCamera={handleResetCamera}
+                onFocusHome={handleFocusHome}
+                isHomePending={locationStatus === 'pending' && !observer}
                 onSearchClick={onSearchClick}
                 isSearchOpen={isSearchOpen}
                 isFollowing={isFollowing}
@@ -444,36 +607,36 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     if (!selectedSatellite || !isSelectedInVisibleSet) {
                         return;
                     }
-                    setRadarAnchor({ kind: 'satellite', noradId: selectedSatellite.noradId });
+                    bindSatelliteOrigin(selectedSatellite.noradId);
                     onFollowingChange(true);
                 }}
                 allOrbitsEnabled={allOrbitsEnabled}
                 onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}
-                isRadarEnabled={isRadarEnabled}
-                onRadarToggle={() => {
-                    if (isRadarEnabled) {
-                        setIsRadarEnabled(false);
-                        return;
-                    }
-                    if (!radarAnchor) {
-                        if (selectedSatellite && isSelectedInVisibleSet) {
-                            setRadarAnchor({ kind: 'satellite', noradId: selectedSatellite.noradId });
-                        } else if (clickedCoords) {
-                            setRadarAnchor({
-                                kind: 'location',
-                                lat: clickedCoords.lat,
-                                lng: clickedCoords.lng,
-                            });
-                        }
-                    }
-                    setIsRadarEnabled(true);
+                activeToolId={activeToolId}
+                isToolHudOpen={isToolHudOpen}
+                onToolSelect={(toolId) => {
+                    activateTool(toolId, {
+                        selectedNoradId: selectedSatellite?.noradId ?? null,
+                        isSelectedVisible: isSelectedInVisibleSet,
+                    });
                 }}
                 colorMode={satelliteColorMode}
                 onColorModeChange={setSatelliteColorMode}
             />
 
-            {isRadarEnabled && (
-                <RadarHud originLabel={radarOriginLabel} nearby={radarNearby} />
+            {activeToolId === 'radar' && (
+                <RadarHud
+                    originLabel={radarOriginLabel}
+                    nearby={radarNearby}
+                    selectedNoradId={selectedSatellite?.noradId ?? null}
+                    onNearbyClick={handleRadarNearbyClick}
+                    onUseMyLocation={() => {
+                        void handleUseMyLocation();
+                    }}
+                    locationStatus={locationStatus}
+                    passHint={stationsPassHint}
+                    onPassHintClick={handleRadarNearbyClick}
+                />
             )}
 
             <SatelliteGroupSidebar
@@ -485,43 +648,28 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 groups={satelliteGroups}
                 groupsStatus={groupsStatus}
                 onRetryGroups={() => setGroupsFetchNonce((nonce) => nonce + 1)}
+                onApplyRecipe={handleApplyRecipe}
             />
 
-            {clickedCoords && (
+            {showCoordChip && observer && (
                 <div style={{
+                    ...hudStripStyle(true),
                     position: 'absolute',
-                    bottom: `${HUD_COORD_CHIP_BOTTOM_PX}px`,
-                    right: `${HUD_COORD_CHIP_RIGHT_PX}px`,
+                    bottom: `${hudCoordChipBottomPx()}px`,
+                    right: `${TOOLBAR.LEFT_OFFSET}px`,
                     pointerEvents: 'none',
-                    background: 'rgba(0, 0, 0, 0.8)',
-                    backdropFilter: 'blur(8px)',
-                    padding: '6px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
-                    color: 'white',
-                    fontFamily: 'monospace',
-                    fontSize: '12px',
-                    zIndex: 1000,
+                    padding: `${HUD_CHIP.PADDING_Y_PX}px ${HUD_CHIP.PADDING_X_PX}px`,
+                    color: HUD_COLORS.TEXT,
+                    fontFamily: HUD_FONT.NUMERIC,
+                    fontSize: `${HUD_CHIP.FONT_SIZE_PX}px`,
+                    fontVariantNumeric: 'tabular-nums',
+                    zIndex: HUD_STACK.CLOCK_Z_INDEX,
                     whiteSpace: 'nowrap',
                 }}>
-                    LAT: {clickedCoords.lat.toFixed(HUD_COORD_DECIMALS)}° | LNG: {clickedCoords.lng.toFixed(HUD_COORD_DECIMALS)}°
+                    LAT: {observer.lat.toFixed(HUD_COORD_DECIMALS)}° | LNG: {observer.lng.toFixed(HUD_COORD_DECIMALS)}°
                 </div>
             )}
-
-            {hoveredSat && tooltipPos && (
-                <div style={{
-                    position: 'absolute', left: tooltipPos.x + 20, top: tooltipPos.y - 20,
-                    pointerEvents: 'none', background: 'rgba(0, 0, 0, 0.75)', backdropFilter: 'blur(4px)',
-                    padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.2)',
-                    color: 'white', fontFamily: 'system-ui, sans-serif', fontSize: '12px',
-                    boxShadow: '0 4px 6px rgba(0,0,0,0.3)', transform: 'translate(0, -50%)',
-                    whiteSpace: 'nowrap', zIndex: 1000
-                }}>
-                    <div style={{ fontWeight: 'bold', color: '#4db2ff' }}>{hoveredSat.name}</div>
-                    <div style={{ fontSize: '10px', color: '#aaa' }}>NORAD: {hoveredSat.noradId}</div>
-                    <div style={{ fontSize: '10px', color: '#aaa' }}>TYPE: {hoveredSat.classification || 'Unknown'}</div>
-                </div>
-            )}
+            <Clock time={sceneTime} />
         </div>
     );
 };

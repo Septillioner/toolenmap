@@ -6,14 +6,21 @@ import {
     SATELLITE_GROUP_CELESTRAK_NAMES,
     type SatelliteGroupId,
 } from '../../types/earth';
+import {
+    DROPUP,
+    HUD_COLORS,
+    HUD_FONT,
+    HUD_INFO,
+    HUD_STACK,
+    TOOLBAR,
+    hudStripStyle,
+} from '../Map/ThreeScene/ui/toolbarStyles';
 
 const CELESTRAK_GROUP_STARLINK = SATELLITE_GROUP_CELESTRAK_NAMES.starlink;
 const CELESTRAK_GROUP_STATIONS = SATELLITE_GROUP_CELESTRAK_NAMES.iss;
 const CELESTRAK_GROUP_GPS = SATELLITE_GROUP_CELESTRAK_NAMES.gps;
 const CELESTRAK_GROUP_NOAA = SATELLITE_GROUP_CELESTRAK_NAMES.noaa;
 
-const SATELLITE_INFO_TOP_PX = 16;
-const SATELLITE_INFO_LEFT_PX = 20;
 const MISSING_VALUE = '--';
 const LAT_LNG_DECIMALS = 4;
 const ALTITUDE_DECIMALS = 1;
@@ -33,16 +40,20 @@ const NAME_TOKEN_SPLIT_PATTERN = /[^A-Z0-9]+/;
 
 const SHOW_IN_GROUP_LABEL = 'Show in group';
 const UNKNOWN_GROUP_LABEL = 'Unknown group';
+const COPY_VIEW_LABEL = 'Copy view';
+const COPIED_VIEW_LABEL = 'Copied';
+const COPY_VIEW_FAILED_LABEL = 'Copy failed';
+const COPY_FEEDBACK_MS = 2000;
 const SHOW_IN_GROUP_BUTTON_MARGIN_TOP_PX = 10;
-const SHOW_IN_GROUP_BUTTON_FONT_SIZE_REM = 0.75;
-const FOLLOW_LABEL = 'Follow';
-const FOLLOW_TOGGLE_MARGIN_TOP_PX = 14;
-const FOLLOW_TOGGLE_PADDING_Y_PX = 8;
-const FOLLOW_TOGGLE_FONT_SIZE_REM = 0.8;
-const FOLLOW_TOGGLE_BORDER_RADIUS_PX = 8;
-const TLE_TOGGLE_MARGIN_TOP_PX = 14;
-const TLE_TOGGLE_FONT_SIZE_REM = 0.85;
+const SHOW_IN_GROUP_BUTTON_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
+const TLE_TOGGLE_MARGIN_TOP_PX = 10;
+const TLE_TOGGLE_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
 const TLE_SECTION_MARGIN_TOP_PX = 8;
+const HEADER_GAP_PX = 10;
+const PRIMARY_GAP_PX = 4;
+const SECONDARY_GAP_PX = 4;
+const CLOSE_OPACITY = 0.6;
+const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 interface SatelliteGroupFields {
     groupName?: string;
@@ -55,8 +66,7 @@ interface SatelliteInfoProps {
     isInVisibleGroup?: boolean;
     onShowInGroup?: (groupId: string) => void;
     liveTrack?: SatelliteLiveTrack | null;
-    isFollowing?: boolean;
-    onFollowChange?: (following: boolean) => void;
+    viewHref?: string;
 }
 
 function readDeclaredGroupName(satellite: Satellite): string | undefined {
@@ -157,66 +167,87 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     isInVisibleGroup = true,
     onShowInGroup,
     liveTrack = null,
-    isFollowing = false,
-    onFollowChange,
+    viewHref,
 }) => {
     const [isTleOpen, setIsTleOpen] = useState(false);
+    const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
     useEffect(() => {
         setIsTleOpen(false);
+        setCopyStatus('idle');
     }, [satellite?.noradId]);
+
+    useEffect(() => {
+        if (copyStatus === 'idle') {
+            return;
+        }
+        const timeoutId = window.setTimeout(() => {
+            setCopyStatus('idle');
+        }, COPY_FEEDBACK_MS);
+        return () => {
+            window.clearTimeout(timeoutId);
+        };
+    }, [copyStatus]);
 
     if (!satellite) return null;
 
     const resolvedGroupId = resolveSatelliteGroupId(satellite);
     const canShowInGroup = Boolean(resolvedGroupId && onShowInGroup);
-    const canEnableFollow = isInVisibleGroup;
-    const canToggleFollow = Boolean(onFollowChange) && (isFollowing || canEnableFollow);
 
     return (
         <div style={{
+            ...hudStripStyle(true),
             position: 'absolute',
-            top: `${SATELLITE_INFO_TOP_PX}px`,
-            left: `${SATELLITE_INFO_LEFT_PX}px`,
-            backgroundColor: 'rgba(0, 0, 0, 0.85)',
-            backdropFilter: 'blur(10px)',
-            padding: '20px',
-            borderRadius: '12px',
-            color: '#fff',
-            fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-            border: '1px solid rgba(253, 112, 0, 0.3)',
-            minWidth: '320px',
-            maxWidth: '400px',
-            zIndex: 1000,
-            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)'
+            top: `${HUD_INFO.TOP_PX}px`,
+            left: `${TOOLBAR.LEFT_OFFSET}px`,
+            flexDirection: 'column',
+            alignItems: 'stretch',
+            padding: `${HUD_INFO.PADDING_PX}px`,
+            minWidth: `${HUD_INFO.MIN_WIDTH_PX}px`,
+            maxWidth: `${HUD_INFO.MAX_WIDTH_PX}px`,
+            maxHeight: `${HUD_INFO.MAX_HEIGHT_VH}vh`,
+            overflowY: 'auto',
+            zIndex: HUD_STACK.INFO_Z_INDEX,
+            color: HUD_COLORS.TEXT,
+            pointerEvents: 'auto',
         }}>
-            {/* Header */}
             <div style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'flex-start',
-                marginBottom: '16px',
-                borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-                paddingBottom: '12px'
+                marginBottom: `${HEADER_GAP_PX}px`,
+                borderBottom: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+                paddingBottom: `${DROPUP.PADDING_PX + 4}px`,
             }}>
                 <div>
                     <h3 style={{
                         margin: 0,
-                        fontSize: '1.1rem',
-                        fontWeight: '600',
-                        color: '#fd7000',
-                        marginBottom: '4px'
+                        fontSize: `${HUD_INFO.HEADER_SIZE_PX}px`,
+                        fontWeight: 600,
+                        color: HUD_COLORS.ACCENT,
+                        marginBottom: `${PRIMARY_GAP_PX}px`,
                     }}>
                         {satellite.name}
                     </h3>
-                    <div style={{ fontSize: '0.85rem', color: '#aaa' }}>
+                    <div style={{
+                        fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
+                        color: HUD_COLORS.TEXT_MUTED,
+                        fontVariantNumeric: 'tabular-nums',
+                        fontFamily: HUD_FONT.NUMERIC,
+                    }}>
                         NORAD ID: {satellite.noradId}
                     </div>
                     {!isInVisibleGroup && (
-                        <div style={{ fontSize: '0.75rem', color: '#aaa', marginTop: '8px', maxWidth: '260px' }}>
+                        <div style={{
+                            fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
+                            color: HUD_COLORS.TEXT_MUTED,
+                            marginTop: `${DROPUP.GAP_PX * 2}px`,
+                            maxWidth: `${HUD_INFO.MIN_WIDTH_PX}px`,
+                        }}>
                             Not in the active group set. Orbit is shown from TLE; camera focus skipped.
                             <button
                                 type="button"
+                                className={HUD_FOCUSABLE_CLASS}
                                 disabled={!canShowInGroup}
                                 onClick={() => {
                                     if (!resolvedGroupId || !onShowInGroup) {
@@ -227,14 +258,15 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                                 style={{
                                     display: 'block',
                                     marginTop: `${SHOW_IN_GROUP_BUTTON_MARGIN_TOP_PX}px`,
-                                    padding: '6px 12px',
-                                    background: canShowInGroup ? 'rgba(253, 112, 0, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                                    border: `1px solid ${canShowInGroup ? 'rgba(253, 112, 0, 0.5)' : 'rgba(255, 255, 255, 0.15)'}`,
-                                    borderRadius: '6px',
-                                    color: canShowInGroup ? '#fd7000' : '#888',
+                                    padding: `${DROPUP.GAP_PX + 2}px ${DROPUP.BUTTON_PADDING_X_PX + 4}px`,
+                                    background: canShowInGroup ? HUD_COLORS.ACCENT_FILL : HUD_COLORS.HEADER_FILL,
+                                    border: `1px solid ${canShowInGroup ? HUD_COLORS.ACCENT : HUD_COLORS.BORDER}`,
+                                    borderRadius: `${DROPUP.BUTTON_RADIUS_PX}px`,
+                                    color: canShowInGroup ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT_DIM,
                                     cursor: canShowInGroup ? 'pointer' : 'not-allowed',
-                                    fontSize: `${SHOW_IN_GROUP_BUTTON_FONT_SIZE_REM}rem`,
+                                    fontSize: `${SHOW_IN_GROUP_BUTTON_FONT_SIZE_PX}px`,
                                     fontFamily: 'inherit',
+                                    outline: 'none',
                                 }}
                             >
                                 {resolvedGroupId ? SHOW_IN_GROUP_LABEL : UNKNOWN_GROUP_LABEL}
@@ -243,27 +275,33 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                     )}
                 </div>
                 <button
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
                     onClick={onClose}
+                    aria-label="Close satellite info"
                     style={{
                         background: 'transparent',
                         border: 'none',
-                        color: '#fff',
-                        fontSize: '1.5rem',
+                        color: HUD_COLORS.TEXT,
+                        fontSize: `${HUD_INFO.CLOSE_SIZE_PX}px`,
                         cursor: 'pointer',
                         padding: '0',
                         lineHeight: '1',
-                        opacity: 0.6,
-                        transition: 'opacity 0.2s'
+                        opacity: CLOSE_OPACITY,
+                        outline: 'none',
                     }}
-                    onMouseEnter={(e) => e.currentTarget.style.opacity = '1'}
-                    onMouseLeave={(e) => e.currentTarget.style.opacity = '0.6'}
+                    onMouseEnter={(event) => {
+                        event.currentTarget.style.opacity = '1';
+                    }}
+                    onMouseLeave={(event) => {
+                        event.currentTarget.style.opacity = String(CLOSE_OPACITY);
+                    }}
                 >
                     ×
                 </button>
             </div>
 
-            {/* Live operator fields */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: `${PRIMARY_GAP_PX}px` }}>
                 <InfoRow
                     label="Latitude"
                     value={liveTrack ? formatSignedDegrees(liveTrack.latitudeDeg) : MISSING_VALUE}
@@ -276,7 +314,19 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                     label="Altitude"
                     value={liveTrack ? formatAltitudeKm(liveTrack.altitudeKm) : MISSING_VALUE}
                 />
-                <InfoRow
+            </div>
+
+            <div
+                style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: `${SECONDARY_GAP_PX}px`,
+                    marginTop: `${DROPUP.GAP_PX * 2}px`,
+                    fontSize: `${HUD_FONT.TITLE_SIZE_PX}px`,
+                    color: HUD_COLORS.TEXT_MUTED,
+                }}
+            >
+                <SecondaryRow
                     label="Speed"
                     value={
                         liveTrack && liveTrack.speedKmS !== null && Number.isFinite(liveTrack.speedKmS)
@@ -284,61 +334,72 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                             : MISSING_VALUE
                     }
                 />
-                <InfoRow label="Period" value={formatPeriodMinutes(satellite.meanMotion)} />
-                <InfoRow label="Epoch age" value={formatEpochAge(satellite.epoch, Date.now())} />
+                <SecondaryRow label="Period" value={formatPeriodMinutes(satellite.meanMotion)} />
+                <SecondaryRow label="Epoch age" value={formatEpochAge(satellite.epoch, Date.now())} />
             </div>
 
-            {onFollowChange && (
+            {viewHref && (
                 <button
                     type="button"
-                    disabled={!canToggleFollow}
-                    aria-pressed={isFollowing}
-                    onClick={() => {
-                        if (!canToggleFollow) {
-                            return;
+                    className={HUD_FOCUSABLE_CLASS}
+                    onClick={async () => {
+                        try {
+                            await navigator.clipboard.writeText(viewHref);
+                            setCopyStatus('copied');
+                        } catch {
+                            setCopyStatus('failed');
                         }
-                        onFollowChange(!isFollowing);
                     }}
                     style={{
-                        display: 'block',
-                        width: '100%',
-                        marginTop: `${FOLLOW_TOGGLE_MARGIN_TOP_PX}px`,
-                        padding: `${FOLLOW_TOGGLE_PADDING_Y_PX}px 12px`,
-                        background: isFollowing ? 'rgba(253, 112, 0, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                        border: `1px solid ${isFollowing ? 'rgba(253, 112, 0, 0.5)' : 'rgba(255, 255, 255, 0.15)'}`,
-                        borderRadius: `${FOLLOW_TOGGLE_BORDER_RADIUS_PX}px`,
-                        color: isFollowing ? '#fd7000' : '#e0e0e0',
-                        cursor: canToggleFollow ? 'pointer' : 'not-allowed',
+                        marginTop: `${SHOW_IN_GROUP_BUTTON_MARGIN_TOP_PX}px`,
+                        padding: '0',
+                        background: 'transparent',
+                        border: 'none',
+                        color: HUD_COLORS.ACCENT,
+                        cursor: 'pointer',
                         fontFamily: 'inherit',
-                        fontSize: `${FOLLOW_TOGGLE_FONT_SIZE_REM}rem`,
+                        fontSize: `${TLE_TOGGLE_FONT_SIZE_PX}px`,
                         fontWeight: 600,
+                        textAlign: 'left',
+                        outline: 'none',
                     }}
                 >
-                    {FOLLOW_LABEL}
+                    {copyStatus === 'copied'
+                        ? COPIED_VIEW_LABEL
+                        : copyStatus === 'failed'
+                            ? COPY_VIEW_FAILED_LABEL
+                            : COPY_VIEW_LABEL}
                 </button>
             )}
 
             <button
                 type="button"
+                className={HUD_FOCUSABLE_CLASS}
                 onClick={() => setIsTleOpen((open) => !open)}
                 style={{
                     marginTop: `${TLE_TOGGLE_MARGIN_TOP_PX}px`,
                     padding: '0',
                     background: 'transparent',
                     border: 'none',
-                    color: '#fd7000',
+                    color: HUD_COLORS.ACCENT,
                     cursor: 'pointer',
                     fontFamily: 'inherit',
-                    fontSize: `${TLE_TOGGLE_FONT_SIZE_REM}rem`,
+                    fontSize: `${TLE_TOGGLE_FONT_SIZE_PX}px`,
                     fontWeight: 600,
                     textAlign: 'left',
+                    outline: 'none',
                 }}
             >
                 {isTleOpen ? 'TLE -' : 'TLE +'}
             </button>
 
             {isTleOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: `${TLE_SECTION_MARGIN_TOP_PX}px` }}>
+                <div style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: `${PRIMARY_GAP_PX}px`,
+                    marginTop: `${TLE_SECTION_MARGIN_TOP_PX}px`,
+                }}>
                     <InfoRow label="Object ID" value={satellite.id} />
                     <InfoRow label="Classification" value={satellite.classification} />
                     <InfoRow label="Inclination" value={`${satellite.inclination.toFixed(4)}°`} />
@@ -354,16 +415,34 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     );
 };
 
+const numericValueStyle: React.CSSProperties = {
+    color: HUD_COLORS.TEXT,
+    fontFamily: HUD_FONT.NUMERIC,
+    fontVariantNumeric: 'tabular-nums',
+};
+
 const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
     <div style={{
         display: 'flex',
         justifyContent: 'space-between',
-        fontSize: '0.9rem',
-        padding: '6px 0',
-        borderBottom: '1px solid rgba(255, 255, 255, 0.05)'
+        fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
+        padding: `${PRIMARY_GAP_PX}px 0`,
+        borderBottom: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+        gap: `${DROPUP.GAP_PX}px`,
     }}>
-        <span style={{ color: '#999', fontWeight: '500' }}>{label}:</span>
-        <span style={{ color: '#e0e0e0', fontFamily: "'Courier New', monospace" }}>{value}</span>
+        <span style={{ color: HUD_COLORS.TEXT_MUTED, fontWeight: 500 }}>{label}</span>
+        <span style={numericValueStyle}>{value}</span>
+    </div>
+);
+
+const SecondaryRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+    <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        gap: `${DROPUP.GAP_PX}px`,
+    }}>
+        <span>{label}</span>
+        <span style={{ ...numericValueStyle, color: HUD_COLORS.TEXT_MUTED }}>{value}</span>
     </div>
 );
 
