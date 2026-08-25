@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 // @ts-ignore
 import { WebGPURenderer } from 'three/webgpu';
@@ -17,7 +17,7 @@ export const useThreeScene = () => {
     const controlsRef = useRef<any | null>(null);
     const earthUpdateRef = useRef<((date: Date) => void) | null>(null);
     const setEarthSettingsRef = useRef<((settings: EarthSettings) => void) | null>(null);
-
+    const [isSceneReady, setIsSceneReady] = useState(false);
 
     // Guard against rapid mounting
     const isMountedRef = useRef(false);
@@ -64,6 +64,7 @@ export const useThreeScene = () => {
             if (containerRef.current) {
                 containerRef.current.innerHTML = '<div style="color:white; padding:20px">WebGPU not supported or disabled.</div>';
             }
+            setIsSceneReady(true);
             return;
         }
 
@@ -101,10 +102,12 @@ export const useThreeScene = () => {
             renderer.setSize(window.innerWidth, window.innerHeight);
         };
         window.addEventListener('resize', onWindowResize);
+        setIsSceneReady(true);
 
         // Cleanup
         return () => {
             isMountedRef.current = false;
+            setIsSceneReady(false);
             window.removeEventListener('resize', onWindowResize);
 
             if (controls) controls.dispose();
@@ -133,6 +136,7 @@ export const useThreeScene = () => {
         rendererRef,
         controlsRef,
         earthUpdateRef,
-        setEarthSettingsRef
+        setEarthSettingsRef,
+        isSceneReady,
     };
 };

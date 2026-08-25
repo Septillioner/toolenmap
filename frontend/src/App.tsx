@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import ThreeScene from './components/Map/ThreeScene';
 import DraggablePanel from './components/UI/DraggablePanel';
 import Clock from './components/UI/Clock';
+import LoadingScreen, { APP_LOADING_ELEMENT_ID } from './components/UI/LoadingScreen';
 import SatelliteInfo from './components/UI/SatelliteInfo';
 import { searchSatellites } from './services/api';
 import { mapSatelliteData } from './types/satellite';
@@ -30,6 +31,11 @@ function App() {
   const [enableSatelliteGroup, setEnableSatelliteGroup] = useState<
     ((groupId: string) => void) | undefined
   >(undefined);
+  const [isMapReady, setIsMapReady] = useState(false);
+
+  const handleMapReady = useCallback(() => {
+    setIsMapReady(true);
+  }, []);
 
   const handleEnableGroupReady = useCallback((handler: (groupId: string) => void) => {
     setEnableSatelliteGroup(() => handler);
@@ -49,6 +55,10 @@ function App() {
     setLoadedQuery('');
     setSearchRetryKey((key) => key + 1);
   };
+
+  React.useEffect(() => {
+    document.getElementById(APP_LOADING_ELEMENT_ID)?.remove();
+  }, []);
 
   React.useEffect(() => {
     const query = searchTerm.trim();
@@ -176,6 +186,7 @@ function App() {
         onLiveTrackChange={setLiveTrack}
         isFollowing={isFollowing}
         onFollowingChange={setIsFollowing}
+        onMapReady={handleMapReady}
       />
 
       <Clock />
@@ -215,6 +226,8 @@ function App() {
           {searchBody}
         </div>
       </DraggablePanel>
+
+      {!isMapReady && <LoadingScreen />}
 
     </div>
   );

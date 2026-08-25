@@ -51,6 +51,17 @@ export interface SatelliteLiveTrack {
     speedKmS: number | null;
 }
 
+export const SATELLITE_COLOR_MODES = ['default', 'inclination', 'altitude'] as const;
+export type SatelliteColorMode = (typeof SATELLITE_COLOR_MODES)[number];
+export const DEFAULT_SATELLITE_COLOR_MODE: SatelliteColorMode = 'default';
+export const SATELLITE_COLOR_SCALE_MODES = ['inclination', 'altitude'] as const;
+export type SatelliteColorScaleMode = (typeof SATELLITE_COLOR_SCALE_MODES)[number];
+
+export const isSatelliteColorScaleMode = (
+    mode: SatelliteColorMode,
+): mode is SatelliteColorScaleMode =>
+    mode === 'inclination' || mode === 'altitude';
+
 // Mapper: Ham veriyi temiz veriye dönüştürür
 export const mapSatelliteData = (raw: RawSatelliteData): Satellite => {
     return {

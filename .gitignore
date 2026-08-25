@@ -50,3 +50,4 @@ frontend/.env
 
 # Legacy PHP tree (not part of this repo)
 php-version-old/
+

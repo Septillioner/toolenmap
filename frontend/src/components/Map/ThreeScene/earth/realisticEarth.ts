@@ -8,6 +8,8 @@ import { CONFIG } from '../../../../config';
 import { applyBorderOverlay, BORDER_NONE } from './borderOverlay';
 import { BORDER_TEXTURES, EARTH_TEXTURE_SETS, type RealisticTextureMode } from './textureRegistry';
 
+const skipRaycast: THREE.Mesh['raycast'] = () => {};
+
 const createPlaceholderTexture = (): THREE.DataTexture => {
     const data = new Uint8Array([32, 32, 32, 255]);
     const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
@@ -122,6 +124,7 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
 
     const atmosphere = new THREE.Mesh(sphereGeometry, atmosphereMaterial);
     atmosphere.scale.setScalar(CONFIG.EARTH.ATMOSPHERE_SCALE);
+    atmosphere.raycast = skipRaycast;
     group.add(atmosphere);
 
     const assignTexture = (

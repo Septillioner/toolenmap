@@ -27,6 +27,8 @@ export const useCameraAnimation = (
 ) => {
     const orbitLineRef = useRef<THREE.Line | null>(null);
     const prevFocusRequestIdRef = useRef(focusRequestId);
+    const prevSelectedNoradIdRef = useRef<number | null>(null);
+    const prevIsSelectedInVisibleSetRef = useRef(isSelectedInVisibleSet);
     const isFollowingRef = useRef(isFollowing);
     isFollowingRef.current = isFollowing;
 
@@ -61,8 +63,25 @@ export const useCameraAnimation = (
         const isFocusRequest = prevFocusRequestIdRef.current !== focusRequestId;
         prevFocusRequestIdRef.current = focusRequestId;
 
+        const selectedNoradId = selectedSatellite?.noradId ?? null;
+        const sameSatellite = prevSelectedNoradIdRef.current === selectedNoradId;
+        const becameVisible = Boolean(
+            selectedSatellite
+            && sameSatellite
+            && !prevIsSelectedInVisibleSetRef.current
+            && isSelectedInVisibleSet,
+        );
+        prevSelectedNoradIdRef.current = selectedNoradId;
+        prevIsSelectedInVisibleSetRef.current = isSelectedInVisibleSet;
+
         // Follow owns continuous tracking; skip the selection fly unless a one-shot focus was requested.
         if (isFollowingRef.current && !isFocusRequest) {
+            return;
+        }
+
+        // Re-clicking the already selected sat (or hover) must not yank the camera.
+        // Fly on a new selection, explicit double-click focus, or the sat appearing in view.
+        if (sameSatellite && !isFocusRequest && !becameVisible) {
             return;
         }
 

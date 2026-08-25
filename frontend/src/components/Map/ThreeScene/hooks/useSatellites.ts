@@ -2,18 +2,37 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 // @ts-ignore
 import SatelliteWorker from '../../../../workers/satellite.worker?worker';
-import { createSatellites, type SatelliteEntry } from '../Satellites';
+import { createSatellites, disposeSatellites, type SatelliteEntry, type SatellitePoints } from '../Satellites';
 import { CONFIG } from '../../../../config';
-import type { Satellite } from '../../../../types/satellite';
+import {
+    DEFAULT_SATELLITE_COLOR_MODE,
+    type Satellite,
+    type SatelliteColorMode,
+} from '../../../../types/satellite';
+import {
+    SATELLITE_POSITION_COMPONENTS,
+    writeAltitudeSatelliteColors,
+    writeSatellitePointColors,
+} from '../satellitePointColor';
 
 const MAX_QUEUED_POSITION_BUFFERS = 2;
-const POSITION_COMPONENTS = 3;
+
+const applyPointColors = (
+    created: SatellitePoints,
+    colorMode: SatelliteColorMode,
+    satellites: Satellite[],
+): void => {
+    writeSatellitePointColors(created.colors, colorMode, satellites, created.positions);
+    created.instanceColors.needsUpdate = true;
+};
 
 export const useSatellites = (
     sceneRef: React.MutableRefObject<THREE.Scene | null>,
-    satellites: Satellite[]
+    satellites: Satellite[],
+    colorMode: SatelliteColorMode = DEFAULT_SATELLITE_COLOR_MODE,
 ) => {
     const satelliteMeshRef = useRef<THREE.Points | null>(null);
+    const satelliteSceneRef = useRef<SatellitePoints | null>(null);
     const satellitePositionsRef = useRef<Float32Array | null>(null);
     const satelliteDataRef = useRef<SatelliteEntry[]>([]);
 
@@ -26,9 +45,14 @@ export const useSatellites = (
     const positionQueueRef = useRef<Float32Array[]>([]);
     const lastAlphaRef = useRef<number>(-1);
     const workerIdleRef = useRef(true);
+    const colorModeRef = useRef(colorMode);
     const getInterpolatedScenePositionRef = useRef<(noradId: number) => { x: number; y: number; z: number } | null>(
         () => null,
     );
+
+    useEffect(() => {
+        colorModeRef.current = colorMode;
+    }, [colorMode]);
 
     const queueHasRoom = () =>
         positionQueueRef.current.length < MAX_QUEUED_POSITION_BUFFERS;
@@ -53,12 +77,9 @@ export const useSatellites = (
     useEffect(() => {
         if (!sceneRef.current) return;
 
-        if (satelliteMeshRef.current) {
-            sceneRef.current.remove(satelliteMeshRef.current);
-            satelliteMeshRef.current.geometry?.dispose();
-            const mat = satelliteMeshRef.current.material;
-            if (Array.isArray(mat)) mat.forEach(m => m.dispose());
-            else (mat as THREE.Material).dispose();
+        if (satelliteSceneRef.current) {
+            disposeSatellites(sceneRef.current, satelliteSceneRef.current);
+            satelliteSceneRef.current = null;
             satelliteMeshRef.current = null;
         }
 
@@ -95,18 +116,35 @@ export const useSatellites = (
             }
         };
 
-        const { points, positions, satelliteData } = createSatellites(satellites);
-        sceneRef.current.add(points);
-        satelliteMeshRef.current = points;
-        satellitePositionsRef.current = positions;
-        satelliteDataRef.current = satelliteData;
+        const created = createSatellites(satellites, colorModeRef.current);
+        sceneRef.current.add(created.group);
+        satelliteSceneRef.current = created;
+        satelliteMeshRef.current = created.points;
+        satellitePositionsRef.current = created.positions;
+        satelliteDataRef.current = created.satelliteData;
 
         workerRef.current.postMessage({ type: 'INIT', payload: satellites });
 
         return () => {
-            if (workerRef.current) workerRef.current.terminate();
+            if (workerRef.current) {
+                workerRef.current.terminate();
+                workerRef.current = null;
+            }
+            if (sceneRef.current && satelliteSceneRef.current) {
+                disposeSatellites(sceneRef.current, satelliteSceneRef.current);
+                satelliteSceneRef.current = null;
+                satelliteMeshRef.current = null;
+            }
         };
     }, [satellites, sceneRef]);
+
+    useEffect(() => {
+        const created = satelliteSceneRef.current;
+        if (!created) {
+            return;
+        }
+        applyPointColors(created, colorMode, satellites);
+    }, [colorMode, satellites]);
 
     const updateSatellites = () => {
         const points = satelliteMeshRef.current;
@@ -152,12 +190,12 @@ export const useSatellites = (
         }
         lastAlphaRef.current = alpha;
 
-        const count = writeBuffer.length / 3;
+        const count = writeBuffer.length / SATELLITE_POSITION_COMPONENTS;
         const curr = currentPositionsRef.current;
         const next = nextPositionsRef.current || curr;
 
         for (let i = 0; i < count; i++) {
-            const idx = i * 3;
+            const idx = i * SATELLITE_POSITION_COMPONENTS;
             writeBuffer[idx] = curr[idx] + (next[idx] - curr[idx]) * alpha;
             writeBuffer[idx + 1] = curr[idx + 1] + (next[idx + 1] - curr[idx + 1]) * alpha;
             writeBuffer[idx + 2] = curr[idx + 2] + (next[idx + 2] - curr[idx + 2]) * alpha;
@@ -165,6 +203,14 @@ export const useSatellites = (
 
         const positionAttr = points.geometry.getAttribute('position') as THREE.BufferAttribute;
         positionAttr.needsUpdate = true;
+        const created = satelliteSceneRef.current;
+        if (created?.instancePositions) {
+            created.instancePositions.needsUpdate = true;
+        }
+        if (created && colorModeRef.current === 'altitude') {
+            writeAltitudeSatelliteColors(created.colors, writeBuffer, count);
+            created.instanceColors.needsUpdate = true;
+        }
     };
 
     getInterpolatedScenePositionRef.current = (noradId: number) => {
@@ -176,7 +222,7 @@ export const useSatellites = (
         const index = data.findIndex((entry) => entry.noradId === noradId);
         if (index < 0) return null;
 
-        const idx = index * POSITION_COMPONENTS;
+        const idx = index * SATELLITE_POSITION_COMPONENTS;
         if (idx + 2 >= positions.length) return null;
 
         const x = positions[idx];

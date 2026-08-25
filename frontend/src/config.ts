@@ -48,6 +48,9 @@ export const CONFIG = {
         LAND_MASK_EDGE_MAX: 0.58,
         LAND_SHELL_SCALE: 1.0015,
         BORDER_SHELL_SCALE: 1.003,
+        COUNTRY_OUTLINE_RADIUS_SCALE: 1.0025,
+        COUNTRY_OUTLINE_OPACITY: 0.85,
+        COUNTRY_OUTLINE_RENDER_ORDER: 2,
         WIREFRAME_COLOR: '#3a3a3a',
         WIREFRAME_OPACITY: 0.6,
         GRID_LAT_STEP: 15,
@@ -73,22 +76,28 @@ export const CONFIG = {
     SATELLITE: {
         SIZE: 0.0010,
         COLOR: 0xffc266,
-        POINT_SIZE: 5,
-        POINT_MAP_SIZE: 64,
-        POINT_MAP_CORE_RATIO: 0.55,
-        POINT_ALPHA_TEST: 0.35,
-        SIZE_ATTENUATION: true,
+        // Visible instanced dots: CSS pixels (star-like). Not used for raycast.
+        POINT_SIZE: 2,
+        // Hidden THREE.Points material size in CSS pixels. Raycast ignores this; see HOVER/CLICK pick radii.
+        PICK_POINT_SIZE: 16,
+        SIZE_ATTENUATION: false,
         TONE_MAPPED: false,
         RENDER_ORDER: 999,
         HOVER_RING_COLOR: 0xc5d4e0,
-        HOVER_RING_INNER: 0.012,
-        HOVER_RING_OUTER: 0.02,
+        // CSS-pixel radii (same space as POINT_SIZE). Distance-scaled so the outline stays tight.
+        HOVER_RING_INNER: 3,
+        HOVER_RING_OUTER: 4,
+        HOVER_RING_SEGMENTS: 48,
         HOVER_RING_OPACITY: 0.9,
         HOVER_RING_RENDER_ORDER: 1000,
         UPDATE_INTERVAL_MS: 1000,
         MAX_VISIBLE_SATELLITES: 8000,
         OPACITY: 1,
-        PICK_THRESHOLD: 0.004,
+        // Raycaster Points.threshold is world units (Earth radius = 1). Convert these CSS-px
+        // radii at camera distance so zoom does not inflate the hit cylinder (old 0.02 world
+        // was larger than the previous 0.012 hover-ring hole and stole hits across the globe).
+        HOVER_PICK_RADIUS_PX: 4,
+        CLICK_PICK_RADIUS_PX: 8,
     },
 
     // Orbit Settings
@@ -99,6 +108,10 @@ export const CONFIG = {
         PREDICTION_MULTIPLIER: 1.0,
         RENDER_ORDER: 998,
         TONE_MAPPED: false,
+        // All-visible orbits: one LineSegments mesh, not MAX_VISIBLE_SATELLITES Line objects.
+        MAX_ALL_ORBITS: 500,
+        ALL_SEGMENTS: 72,
+        ALL_OPACITY: 0.28,
     },
 
     // Camera Controls
@@ -123,5 +136,19 @@ export const CONFIG = {
     FOLLOW: {
         DISTANCE: 0.35,
         LERP_FACTOR: 0.08,
-    }
+    },
+
+    RADAR: {
+        RANGE_KM: 2000,
+        MAX_RESULTS: 8,
+        COLOR: 0x4db2ff,
+        DISC_OPACITY: 0.12,
+        RING_OPACITY: 0.75,
+        RING_INNER_RATIO: 0.97,
+        RING_SEGMENTS: 64,
+        CENTER_RADIUS_RATIO: 0.015,
+        SURFACE_LIFT: 0.004,
+        RENDER_ORDER: 997,
+        LIST_REFRESH_MS: 250,
+    },
 };

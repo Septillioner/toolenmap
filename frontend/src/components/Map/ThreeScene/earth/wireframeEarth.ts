@@ -9,15 +9,17 @@ export interface WireframeEarth {
 
 const MERIDIAN_SEGMENTS = 64;
 const PARALLEL_SEGMENTS = 128;
+const skipRaycast: THREE.LineSegments['raycast'] = () => {};
 
 const geodeticToXYZ = (latDeg: number, lonDeg: number, radius: number): THREE.Vector3 => {
     const lat = THREE.MathUtils.degToRad(latDeg);
     const lon = THREE.MathUtils.degToRad(lonDeg);
     const horiz = radius * Math.cos(lat);
+    // Match Three.js SphereGeometry equirectangular: +X = 0°, -Z = 90°E.
     return new THREE.Vector3(
         horiz * Math.cos(lon),
         radius * Math.sin(lat),
-        horiz * Math.sin(lon),
+        -horiz * Math.sin(lon),
     );
 };
 
@@ -65,6 +67,7 @@ export function createWireframeEarth(_sphereGeometry?: THREE.SphereGeometry): Wi
     mesh.name = 'EarthLatLongGrid';
     mesh.visible = false;
     mesh.renderOrder = 3;
+    mesh.raycast = skipRaycast;
 
     return {
         mesh,

@@ -1,11 +1,18 @@
 import React from 'react';
-import { Globe, Grid3x3, Moon } from 'lucide-react';
+import { Ban, CircleDashed, Globe, Grid3x3, Map, Moon } from 'lucide-react';
 import {
     BORDER_OPTIONS,
     EARTH_LAYER_OPTIONS,
     type BorderMode,
     type EarthLayerMode,
 } from '../../../../types/earth';
+import {
+    DROPUP,
+    HUD_COLORS,
+    TOOLBAR,
+    dropupButtonStyle,
+    hudStripStyle,
+} from './toolbarStyles';
 
 interface LayerPanelProps {
     earthLayer: EarthLayerMode;
@@ -16,26 +23,47 @@ interface LayerPanelProps {
     onWireframeChange: (enabled: boolean) => void;
 }
 
-const sectionLabelStyle: React.CSSProperties = {
-    fontSize: '10px',
-    textTransform: 'uppercase',
-    color: '#888',
-    marginBottom: '6px',
-    letterSpacing: '1px',
+const BORDER_SHORT_LABEL: Record<BorderMode, string> = {
+    countrylines: 'Country',
+    outline: 'Outline',
+    none: 'None',
 };
 
-const optionButtonStyle = (isActive: boolean): React.CSSProperties => ({
-    padding: '7px 6px',
-    borderRadius: '8px',
-    background: isActive ? 'rgba(77, 178, 255, 0.2)' : 'rgba(255,255,255,0.05)',
-    border: `1px solid ${isActive ? '#4db2ff' : 'transparent'}`,
-    cursor: 'pointer',
-    textAlign: 'center',
-    fontSize: '11px',
-    color: 'white',
-});
+const WIREFRAME_LABEL = 'Lat/Long';
+const WIREFRAME_TITLE = 'Toggle latitude/longitude grid';
+const VIEWPORT_INSET_PX = TOOLBAR.LEFT_OFFSET * 2;
 
 const layerIcon = (id: EarthLayerMode) => (id === 'black' ? Moon : Globe);
+
+const borderIcon = (id: BorderMode) => {
+    if (id === 'none') {
+        return Ban;
+    }
+    if (id === 'outline') {
+        return CircleDashed;
+    }
+    return Map;
+};
+
+const groupStyle: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: `${DROPUP.GROUP_GAP_PX}px`,
+    flexShrink: 0,
+};
+
+const GroupDivider: React.FC = () => (
+    <div
+        aria-hidden
+        style={{
+            width: `${DROPUP.DIVIDER_WIDTH_PX}px`,
+            height: `${DROPUP.DIVIDER_HEIGHT_PX}px`,
+            background: HUD_COLORS.DIVIDER,
+            flexShrink: 0,
+        }}
+    />
+);
 
 const LayerPanel: React.FC<LayerPanelProps> = ({
     earthLayer,
@@ -46,27 +74,22 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
     onWireframeChange,
 }) => (
     <div
+        role="group"
+        aria-label="Map configuration"
         style={{
+            ...hudStripStyle(true),
             position: 'absolute',
-            bottom: '44px',
             left: 0,
-            width: '220px',
-            background: 'rgba(20, 20, 30, 0.9)',
-            backdropFilter: 'blur(16px)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            borderRadius: '12px',
-            padding: '12px',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-            color: 'white',
+            bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
+            gap: `${DROPUP.GAP_PX}px`,
+            padding: `${DROPUP.PADDING_PX}px`,
+            maxWidth: `calc(100vw - ${VIEWPORT_INSET_PX}px)`,
+            overflowX: 'auto',
+            color: HUD_COLORS.TEXT,
             fontFamily: 'system-ui, sans-serif',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '12px',
         }}
     >
-        <div style={sectionLabelStyle}>Map Configuration</div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+        <div style={groupStyle}>
             {EARTH_LAYER_OPTIONS.map((layer) => {
                 const isActive = earthLayer === layer.id;
                 const Icon = layerIcon(layer.id);
@@ -74,43 +97,52 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
                     <button
                         key={layer.id}
                         type="button"
+                        aria-pressed={isActive}
                         onClick={() => onEarthLayerChange(layer.id)}
                         title={layer.description}
-                        style={optionButtonStyle(isActive)}
+                        style={dropupButtonStyle(isActive)}
                     >
-                        <Icon size={14} style={{ display: 'block', margin: '0 auto 4px' }} />
+                        <Icon size={DROPUP.ICON_SIZE_PX} />
                         {layer.label}
                     </button>
                 );
             })}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+        <GroupDivider />
+
+        <div style={groupStyle}>
             {BORDER_OPTIONS.map((border) => {
                 const isActive = borderMode === border.id;
+                const Icon = borderIcon(border.id);
                 return (
                     <button
                         key={border.id}
                         type="button"
+                        aria-pressed={isActive}
                         onClick={() => onBorderModeChange(border.id)}
-                        title={border.description}
-                        style={optionButtonStyle(isActive)}
+                        title={border.description ?? border.label}
+                        style={dropupButtonStyle(isActive)}
                     >
-                        {border.label}
+                        <Icon size={DROPUP.ICON_SIZE_PX} />
+                        {BORDER_SHORT_LABEL[border.id]}
                     </button>
                 );
             })}
         </div>
 
-        <div>
+        <GroupDivider />
+
+        <div style={groupStyle}>
             <button
                 type="button"
+                aria-pressed={wireframeEnabled}
                 onClick={() => onWireframeChange(!wireframeEnabled)}
-                title="Toggle latitude/longitude grid"
-                style={optionButtonStyle(wireframeEnabled)}
+                title={WIREFRAME_TITLE}
+                style={dropupButtonStyle(wireframeEnabled)}
             >
-                <Grid3x3 size={14} style={{ display: 'block', margin: '0 auto 4px' }} />
-                Lat/Long
+                <Grid3x3 size={DROPUP.ICON_SIZE_PX} />
+                {WIREFRAME_LABEL}
             </button>
         </div>
     </div>
