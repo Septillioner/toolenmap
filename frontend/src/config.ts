@@ -3,7 +3,10 @@
 // DEFAULT_SELECTED_CELESTRAK_GROUPS, DEFAULT_GROUP_SIDEBAR_OPEN, PINNED_CELESTRAK_GROUPS.
 // Camera drag orbit: types/camera.ts — CameraOrbitMode (target | globe | pov), DEFAULT_CAMERA_ORBIT_MODE.
 
+import { isDeveloperToolsQueryEnabled, readDebugPixelRatio } from './debugQuery';
+
 const EARTH_RADIUS = 1;
+const SCENE_MAX_PIXEL_RATIO = 1.5;
 
 // Closest dolly: stay outside the crust. Atmosphere (ATMOSPHERE_SCALE) may still clip.
 const CONTROLS_MIN_DISTANCE_RADIUS_SCALE = 1.01;
@@ -44,11 +47,17 @@ const ANIMATION_FOCUS_DURATION_MS = 1500;
 const ANIMATION_GLOBE_ENTER_MIN_DISTANCE = INITIAL_CAMERA_DISTANCE;
 const ANIMATION_HOME_FOCUS_DISTANCE = 1.2;
 const ANIMATION_HOME_FOCUS_DURATION_MS = 1500;
-// POV: sit at the host, look at Earth origin. World +Y projected onto the view plane
-// so the globe is not sideways; fallback +Z when the look is aligned with +Y (poles).
+// POV: sit at the host, default look nadir (Earth origin). Left-drag yaws/pitches
+// around that local frame. World +Y projected onto the zenith plane so the globe
+// is not sideways; fallback +Z when zenith is aligned with +Y (poles).
 const ANIMATION_POV_WORLD_UP = { x: 0, y: 1, z: 0 };
 const ANIMATION_POV_UP_FALLBACK = { x: 0, y: 0, z: 1 };
 const ANIMATION_POV_UP_DEGENERATE_DOT = 0.98;
+const DEG_TO_RAD = Math.PI / 180;
+const ANIMATION_POV_PITCH_MIN = -Math.PI / 2;
+const ANIMATION_POV_PITCH_MAX_DEG = 89;
+const ANIMATION_POV_PITCH_MAX = ANIMATION_POV_PITCH_MAX_DEG * DEG_TO_RAD;
+const ANIMATION_POV_LOOK_SPEED = CONTROLS_ROTATE_SPEED_FAR;
 
 // Near plane must sit inside the min-zoom surface gap so close dolly does not clip the crust.
 const MIN_ZOOM_SURFACE_GAP = CONTROLS_MIN_DISTANCE - EARTH_RADIUS;
@@ -64,6 +73,8 @@ const RADAR_GUIDE_COLOR = 0x00cc44;
 const RADAR_GUIDE_SHOW_KM = 1000;
 const RADAR_MAX_GUIDE_LINES = 16;
 const RADAR_GUIDE_OPACITY = 0.85;
+// List safety cap after RANGE_KM cull, nearest-first. Not the HUD viewport.
+const RADAR_MAX_RESULTS = 512;
 const TOOLS_HUD_VISIBLE_ROWS = 8;
 const TOOLS_HUD_WIDTH_PX = 300;
 const TOOLS_LOOK_ANGLE_DECIMALS = 0;
@@ -95,6 +106,8 @@ const EARTH_BLACK_ATMOSPHERE_OPACITY = 0.55;
 export const CONFIG = {
     DEBUG: {
         PERF_LOG: import.meta.env.DEV,
+        // Developer Tools HUD (live rAF timings). DEV, or production via ?devtools=1.
+        DEVELOPER_TOOLS: import.meta.env.DEV || isDeveloperToolsQueryEnabled(),
     },
 
     // Scene Settings
@@ -103,7 +116,7 @@ export const CONFIG = {
         FOV: 25,
         NEAR: SCENE_CAMERA_NEAR,
         FAR: 5000,
-        MAX_PIXEL_RATIO: 1.5,
+        MAX_PIXEL_RATIO: readDebugPixelRatio() ?? SCENE_MAX_PIXEL_RATIO,
         ANTIALIAS: true,
         MSAA_SAMPLES: 4,
         ALPHA: false,
@@ -196,17 +209,14 @@ export const CONFIG = {
         // was larger than the previous 0.012 hover-ring hole and stole hits across the globe).
         HOVER_PICK_RADIUS_PX: 4,
         CLICK_PICK_RADIUS_PX: 8,
-        // Name preview: one screen-space FOV circle at viewport center (NDC 0,0).
-        // Radius is this fraction of min(canvas CSS width, height). Labels only for
-        // sats whose projection is inside the circle, and only when that count is
-        // <= FOV_NAME_MAX_IN_CIRCLE. Sprite pool size equals the cap (not 8000).
+        // Name preview: virtual screen-space circle at viewport center (NDC 0,0).
+        // Not drawn — math cull only. Radius is this fraction of min(canvas CSS
+        // width, height). Labels only for sats whose projection is inside, and
+        // only when that count is <= FOV_NAME_MAX_IN_CIRCLE. Sprite pool = cap.
         FOV_NAME_MAX_IN_CIRCLE: 40,
         FOV_NAME_RADIUS_VIEWPORT_FRACTION: 0.48,
         FOV_NAME_CENTER_NDC_X: 0,
         FOV_NAME_CENTER_NDC_Y: 0,
-        FOV_NAME_CIRCLE_STROKE_COLOR: '#ffffff',
-        FOV_NAME_CIRCLE_STROKE_OPACITY: 0.16,
-        FOV_NAME_CIRCLE_STROKE_WIDTH_PX: 1,
     },
 
     // Orbit Settings
@@ -261,6 +271,9 @@ export const CONFIG = {
         POV_UP_FALLBACK: ANIMATION_POV_UP_FALLBACK,
         POV_UP_DEGENERATE_DOT: ANIMATION_POV_UP_DEGENERATE_DOT,
         POV_MIN_EARTH_CLEARANCE: ANIMATION_POV_MIN_EARTH_CLEARANCE,
+        POV_PITCH_MIN: ANIMATION_POV_PITCH_MIN,
+        POV_PITCH_MAX: ANIMATION_POV_PITCH_MAX,
+        POV_LOOK_SPEED: ANIMATION_POV_LOOK_SPEED,
     },
 
     // LERP_FACTOR stays below CONTROLS.DAMPING_FACTOR so tracking does not fight orbit damping.
@@ -277,9 +290,10 @@ export const CONFIG = {
     RADAR: {
         // Closed THREE.Line circles on the globe. WebGPURenderer rejects LineLoop (incl. WebGL2 fallback).
         // RANGE_KM is the outer ring (list cull). GUIDE_SHOW_KM gates origin→sat lines. Not a HUD map.
+        // MAX_RESULTS is nearest-first after RANGE_KM; HUD_VISIBLE_ROWS is the scroll viewport only.
         RING_RADII_KM: RADAR_RING_RADII_KM,
         RANGE_KM: RADAR_RING_RADII_KM[RADAR_RING_RADII_KM.length - 1],
-        MAX_RESULTS: TOOLS_HUD_VISIBLE_ROWS,
+        MAX_RESULTS: RADAR_MAX_RESULTS,
         MAX_GUIDE_LINES: RADAR_MAX_GUIDE_LINES,
         RING_COLOR: RADAR_RING_COLOR,
         GUIDE_COLOR: RADAR_GUIDE_COLOR,

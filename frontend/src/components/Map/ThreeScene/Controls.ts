@@ -10,8 +10,109 @@ const povEye = new THREE.Vector3();
 const povLookDir = new THREE.Vector3();
 const povUp = new THREE.Vector3();
 const povWorldUp = new THREE.Vector3();
+const povZenith = new THREE.Vector3();
+const povNorth = new THREE.Vector3();
+const povEast = new THREE.Vector3();
+const povHorizon = new THREE.Vector3();
+const povAim = new THREE.Vector3();
 const { INITIAL_CAMERA_TARGET } = CONFIG.SCENE;
 const GLOBE_RADIAL_FALLBACK = { x: 0, y: 0, z: 1 };
+const POINTER_PRIMARY_BUTTON = 0;
+const MIN_VIEWPORT_HEIGHT_PX = 1;
+const POV_LOOK_FULL_TURN_RAD = Math.PI * 2;
+
+export type PovLookAngles = {
+    yaw: number;
+    pitch: number;
+};
+
+export const createPovLookAngles = (): PovLookAngles => ({
+    yaw: 0,
+    pitch: CONFIG.ANIMATION.POV_PITCH_MIN,
+});
+
+export const resetPovLookAngles = (look: PovLookAngles): void => {
+    look.yaw = 0;
+    look.pitch = CONFIG.ANIMATION.POV_PITCH_MIN;
+};
+
+export const applyPovLookPointerDelta = (
+    look: PovLookAngles,
+    movementX: number,
+    movementY: number,
+    viewportHeightPx: number,
+): void => {
+    const { POV_LOOK_SPEED, POV_PITCH_MIN, POV_PITCH_MAX } = CONFIG.ANIMATION;
+    const height = Math.max(viewportHeightPx, MIN_VIEWPORT_HEIGHT_PX);
+    const radiansPerPixel = (POV_LOOK_FULL_TURN_RAD * POV_LOOK_SPEED) / height;
+    look.yaw += radiansPerPixel * movementX;
+    look.pitch -= radiansPerPixel * movementY;
+    look.pitch = THREE.MathUtils.clamp(look.pitch, POV_PITCH_MIN, POV_PITCH_MAX);
+};
+
+export const bindPovLookPointer = (
+    domElement: HTMLElement,
+    look: PovLookAngles,
+): (() => void) => {
+    let isDragging = false;
+    let lastClientX = 0;
+    let lastClientY = 0;
+    let activePointerId: number | null = null;
+
+    const onPointerDown = (event: PointerEvent) => {
+        if (event.button !== POINTER_PRIMARY_BUTTON) {
+            return;
+        }
+        isDragging = true;
+        lastClientX = event.clientX;
+        lastClientY = event.clientY;
+        activePointerId = event.pointerId;
+        event.preventDefault();
+        domElement.setPointerCapture(event.pointerId);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+        if (!isDragging || event.pointerId !== activePointerId) {
+            return;
+        }
+        applyPovLookPointerDelta(
+            look,
+            event.clientX - lastClientX,
+            event.clientY - lastClientY,
+            domElement.clientHeight,
+        );
+        lastClientX = event.clientX;
+        lastClientY = event.clientY;
+    };
+
+    const endDrag = (event: PointerEvent) => {
+        if (event.pointerId !== activePointerId) {
+            return;
+        }
+        isDragging = false;
+        activePointerId = null;
+        if (domElement.hasPointerCapture(event.pointerId)) {
+            domElement.releasePointerCapture(event.pointerId);
+        }
+    };
+
+    domElement.addEventListener('pointerdown', onPointerDown);
+    domElement.addEventListener('pointermove', onPointerMove);
+    domElement.addEventListener('pointerup', endDrag);
+    domElement.addEventListener('pointercancel', endDrag);
+
+    return () => {
+        isDragging = false;
+        if (activePointerId !== null && domElement.hasPointerCapture(activePointerId)) {
+            domElement.releasePointerCapture(activePointerId);
+        }
+        activePointerId = null;
+        domElement.removeEventListener('pointerdown', onPointerDown);
+        domElement.removeEventListener('pointermove', onPointerMove);
+        domElement.removeEventListener('pointerup', endDrag);
+        domElement.removeEventListener('pointercancel', endDrag);
+    };
+};
 
 const copyEarthOrbitOrigin = (into: THREE.Vector3): THREE.Vector3 =>
     into.set(INITIAL_CAMERA_TARGET.x, INITIAL_CAMERA_TARGET.y, INITIAL_CAMERA_TARGET.z);
@@ -90,15 +191,17 @@ export const applyDefaultCameraUp = (camera: THREE.PerspectiveCamera): void => {
 };
 
 /**
- * First-person at hostWorld: look at Earth origin (nadir).
- * Up is world +Y projected onto the plane perpendicular to the look so the
- * globe is not sideways. When the look is aligned with +Y (poles), use +Z.
- * Call after controls.update() so OrbitControls cannot overwrite the lock.
+ * First-person at hostWorld. Default look (pitch = POV_PITCH_MIN, yaw = 0) is
+ * nadir. Left-drag offsets yaw around zenith and pitch toward the horizon /
+ * space. Up is world +Y projected onto the zenith plane so the globe is not
+ * sideways; poles use +Z. Call after controls.update() so OrbitControls cannot
+ * overwrite the lock.
  */
 export const applyPovCamera = (
     camera: THREE.PerspectiveCamera,
     controls: OrbitControls,
     hostWorld: THREE.Vector3,
+    look: PovLookAngles,
 ): void => {
     const {
         POV_MIN_EARTH_CLEARANCE,
@@ -106,7 +209,7 @@ export const applyPovCamera = (
         POV_UP_FALLBACK,
         POV_UP_DEGENERATE_DOT,
     } = CONFIG.ANIMATION;
-    const lookTarget = copyEarthOrbitOrigin(earthOrbitOrigin);
+    const earthOrigin = copyEarthOrbitOrigin(earthOrbitOrigin);
     const minRadius = CONFIG.EARTH.RADIUS + POV_MIN_EARTH_CLEARANCE;
 
     povEye.copy(hostWorld);
@@ -120,28 +223,54 @@ export const applyPovCamera = (
         povEye.setLength(minRadius);
     }
 
-    povLookDir.copy(lookTarget).sub(povEye);
+    povZenith.copy(povEye).sub(earthOrigin);
+    if (povZenith.lengthSq() === 0) {
+        return;
+    }
+    povZenith.normalize();
+
+    povWorldUp.set(POV_WORLD_UP.x, POV_WORLD_UP.y, POV_WORLD_UP.z);
+    if (Math.abs(povZenith.dot(povWorldUp)) > POV_UP_DEGENERATE_DOT) {
+        povWorldUp.set(POV_UP_FALLBACK.x, POV_UP_FALLBACK.y, POV_UP_FALLBACK.z);
+    }
+
+    povNorth.copy(povWorldUp).addScaledVector(povZenith, -povZenith.dot(povWorldUp));
+    if (povNorth.lengthSq() === 0) {
+        povNorth.set(POV_UP_FALLBACK.x, POV_UP_FALLBACK.y, POV_UP_FALLBACK.z);
+    } else {
+        povNorth.normalize();
+    }
+
+    povEast.crossVectors(povNorth, povZenith);
+    if (povEast.lengthSq() === 0) {
+        return;
+    }
+    povEast.normalize();
+
+    const cosPitch = Math.cos(look.pitch);
+    const sinPitch = Math.sin(look.pitch);
+    povHorizon.copy(povNorth).multiplyScalar(Math.cos(look.yaw)).addScaledVector(
+        povEast,
+        Math.sin(look.yaw),
+    );
+    povLookDir.copy(povHorizon).multiplyScalar(cosPitch).addScaledVector(povZenith, sinPitch);
     if (povLookDir.lengthSq() === 0) {
         return;
     }
     povLookDir.normalize();
 
-    povWorldUp.set(POV_WORLD_UP.x, POV_WORLD_UP.y, POV_WORLD_UP.z);
-    if (Math.abs(povLookDir.dot(povWorldUp)) > POV_UP_DEGENERATE_DOT) {
-        povWorldUp.set(POV_UP_FALLBACK.x, POV_UP_FALLBACK.y, POV_UP_FALLBACK.z);
-    }
-
-    povUp.copy(povWorldUp).addScaledVector(povLookDir, -povLookDir.dot(povWorldUp));
+    povUp.copy(povHorizon).multiplyScalar(-sinPitch).addScaledVector(povZenith, cosPitch);
     if (povUp.lengthSq() === 0) {
-        povUp.set(POV_UP_FALLBACK.x, POV_UP_FALLBACK.y, POV_UP_FALLBACK.z);
+        povUp.copy(povNorth);
     } else {
         povUp.normalize();
     }
 
+    povAim.copy(povEye).add(povLookDir);
     camera.position.copy(povEye);
     camera.up.copy(povUp);
-    camera.lookAt(lookTarget);
-    controls.target.copy(lookTarget);
+    camera.lookAt(povAim);
+    controls.target.copy(earthOrigin);
     controls.enabled = false;
 };
 

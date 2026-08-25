@@ -14,5 +14,13 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    proxy: {
+      '/api': {
+        target: BACKEND_DEV_ORIGIN,
+        changeOrigin: true,
+      },
+    },
+  },
 });
 

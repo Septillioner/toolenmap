@@ -29,13 +29,24 @@ import { useHoverNameLabel } from './hooks/useHoverNameLabel';
 import { useTools } from './tools/useTools';
 import type { ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
-import FovNamePreview from './ui/FovNamePreview';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
 import type { LocationStatus } from './ui/RadarHud';
 import SatelliteGroupSidebar, { type SatelliteListStatus } from './ui/SatelliteGroupSidebar';
 import Clock from '../../UI/Clock';
 import { CONFIG } from '../../../config';
+import { readDebugColorMode, readDebugEarthLayer } from '../../../debugQuery';
+import {
+    beginTimedFrame,
+    finishTimedFrame,
+    formatPerfSnapshotLog,
+    FrameStage,
+    markFrameStage,
+    PERF_SNAPSHOT_INTERVAL_MS,
+    readPerfSnapshot,
+    recordRendererStats,
+} from './perfSnapshot';
+import { requestGpuTimestampSample } from './gpuTimestamp';
 import { requestObserverCoordinates, type ObserverCoordinates } from '../../../utils/observerLocation';
 import { useStationsPassHint } from '../../../hooks/useStationsPassHint';
 import { propagateSelectedLiveTrack } from './Satellites';
@@ -67,6 +78,7 @@ const MIN_SPEED_SAMPLE_MS = 50;
 const MAX_SPEED_SAMPLE_MS = CONFIG.SATELLITE.UPDATE_INTERVAL_MS * 3;
 const MS_PER_SECOND = 1000;
 const SCENE_SPEED_EPSILON = 1e-12;
+const TIME_ANIMATION_STAGES = CONFIG.DEBUG.DEVELOPER_TOOLS;
 
 interface ThreeSceneProps {
     selectedSatellite?: Satellite | null;
@@ -121,7 +133,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     onSatelliteFocusReady,
     onSetRadarTargetReady,
 }) => {
-    const [earthLayer, setEarthLayer] = useState<EarthLayerMode>(DEFAULT_EARTH_LAYER);
+    const [earthLayer, setEarthLayer] = useState<EarthLayerMode>(
+        () => readDebugEarthLayer() ?? DEFAULT_EARTH_LAYER,
+    );
     const [borderMode, setBorderMode] = useState<BorderMode>(DEFAULT_BORDER_MODE);
     const [wireframeEnabled, setWireframeEnabled] = useState(false);
     const [visibleSatellites, setVisibleSatellites] = useState<Satellite[]>([]);
@@ -136,7 +150,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const [targetEnterRequestId, setTargetEnterRequestId] = useState(0);
     const [isEarthFocusActive, setIsEarthFocusActive] = useState(() => bootCameraPose == null);
     const [allOrbitsEnabled, setAllOrbitsEnabled] = useState(false);
-    const [satelliteColorMode, setSatelliteColorMode] = useState<SatelliteColorMode>(DEFAULT_SATELLITE_COLOR_MODE);
+    const [satelliteColorMode, setSatelliteColorMode] = useState<SatelliteColorMode>(
+        () => readDebugColorMode() ?? DEFAULT_SATELLITE_COLOR_MODE,
+    );
     const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
 
     useEffect(() => {
@@ -564,34 +580,81 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         let lastPerfLog = performance.now();
 
         const animate = () => {
+            const frameStart = TIME_ANIMATION_STAGES ? beginTimedFrame() : 0;
+            let stageStart = frameStart;
+
             updateSatellitesRef.current();
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.Satellites, stageStart);
+            }
 
             const now = new Date();
             syncSceneTime(now);
             if (sceneContext.earthUpdateRef?.current) {
                 sceneContext.earthUpdateRef.current(now);
             }
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.Earth, stageStart);
+            }
 
             updateFollowRef.current();
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.Follow, stageStart);
+            }
+
             applyOrbitPivotRef.current();
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.OrbitPivot, stageStart);
+            }
+
             updateRadarRef.current();
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.Radar, stageStart);
+            }
+
             updateSelectionRingRef.current(renderer.domElement.clientHeight);
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.SelectionRing, stageStart);
+            }
 
             controls.update();
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.Controls, stageStart);
+            }
+
             applyOrbitLookRef.current();
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.OrbitLook, stageStart);
+            }
+
             updateHoverNameLabelRef.current(
                 renderer.domElement.clientWidth,
                 renderer.domElement.clientHeight,
             );
-            renderer.render(scene, camera);
+            if (TIME_ANIMATION_STAGES) {
+                stageStart = markFrameStage(FrameStage.FovNames, stageStart);
+            }
 
-            if (CONFIG.DEBUG.PERF_LOG) {
+            renderer.render(scene, camera);
+            if (TIME_ANIMATION_STAGES) {
+                markFrameStage(FrameStage.Render, stageStart);
+                recordRendererStats({
+                    textures: renderer.info?.memory?.textures ?? 0,
+                    geometries: renderer.info?.memory?.geometries ?? 0,
+                    drawCalls: renderer.info?.render?.drawCalls ?? 0,
+                });
+                const published = finishTimedFrame(frameStart, satelliteCountRef.current);
+                if (published) {
+                    requestGpuTimestampSample(renderer);
+                    console.log('[perf]', formatPerfSnapshotLog(readPerfSnapshot()));
+                }
+            } else if (CONFIG.DEBUG.PERF_LOG) {
                 frames += 1;
-                const now = performance.now();
-                if (now - lastPerfLog >= 1000) {
+                const sampleAt = performance.now();
+                if (sampleAt - lastPerfLog >= PERF_SNAPSHOT_INTERVAL_MS) {
                     console.log('[perf] FPS:', frames, 'satellites:', satelliteCountRef.current);
                     frames = 0;
-                    lastPerfLog = now;
+                    lastPerfLog = sampleAt;
                 }
             }
         };
@@ -686,7 +749,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     return (
         <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#000' }}>
             <div ref={sceneContext.containerRef} style={{ width: '100%', height: '100%' }} />
-            <FovNamePreview />
 
             {!selectedSatellite && (
                 <div

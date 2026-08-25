@@ -10,6 +10,7 @@ import {
     HUD_COLORS,
     HUD_FONT,
     TOOL_HUD,
+    toolHudTableMaxHeightPx,
 } from './toolbarStyles';
 import {
     HUD_FOCUSABLE_CLASS,
@@ -31,6 +32,8 @@ export type { LocationStatus };
 const HINT_NO_ORIGIN = 'Press Home or Set radar target';
 const HINT_NONE_IN_RANGE = 'No satellites in range';
 const TITLE_LABEL = 'Radar';
+const RANGE_COUNT_SEPARATOR = ' · ';
+const HINT_LIST_CAPPED_PREFIX = 'Closest';
 const COLUMN_NAME_LABEL = 'Name';
 const COLUMN_AZIMUTH_LABEL = 'Az';
 const COLUMN_ELEVATION_LABEL = 'El';
@@ -82,8 +85,7 @@ const formatEarthCenterLine = (location: ObserverLocation): string =>
     `${LOCATION_LINE_PREFIX} ${EARTH_KIND_LABEL}${KIND_VALUE_SEPARATOR}${formatObserverCoordinates(location.lat, location.lng)}`;
 
 const formatSatellitePosition = (sat: RadarSatLocation | null): string => {
-    const hasCoords = sat != null && sat.lat != null && sat.lng != null;
-    const coords = hasCoords
+    const coords = sat != null && sat.lat != null && sat.lng != null
         ? formatObserverCoordinates(sat.lat, sat.lng)
         : EMPTY_CELL;
     if (sat?.name) {
@@ -126,10 +128,13 @@ const RadarHud: React.FC<RadarHudProps> = ({
     passHint,
     onPassHintClick,
 }) => {
-    const rangeLabel = `${CONFIG.RADAR.RANGE_KM} km`;
     const hasRadarOrigin = radarTarget != null;
+    const listedCount = nearby.length;
+    const rangeLabel = hasRadarOrigin
+        ? `${listedCount}${RANGE_COUNT_SEPARATOR}${CONFIG.RADAR.RANGE_KM} km`
+        : `${CONFIG.RADAR.RANGE_KM} km`;
     const locationLine = radarCenterLine(radarTarget, satLocation);
-    const visibleNearby = nearby.slice(0, TOOL_HUD.VISIBLE_ROWS);
+    const isListCapped = listedCount >= CONFIG.RADAR.MAX_RESULTS;
     const isLocating = locationStatus === 'pending';
     const passTitle = passHint
         ? new Date(passHint.aosMs).toUTCString()
@@ -204,6 +209,7 @@ const RadarHud: React.FC<RadarHudProps> = ({
                     flexDirection: 'column',
                     gap: `${DROPUP.GAP_PX}px`,
                     minHeight: 0,
+                    maxHeight: `${toolHudTableMaxHeightPx()}px`,
                     overflowY: 'auto',
                 }}
             >
@@ -213,7 +219,7 @@ const RadarHud: React.FC<RadarHudProps> = ({
                     </div>
                 )}
 
-                {visibleNearby.length > 0 && (
+                {listedCount > 0 && (
                     <div role="row" style={toolHudTableHeaderStyle}>
                         <span role="columnheader" style={{ fontFamily: HUD_FONT.FAMILY }}>
                             {COLUMN_NAME_LABEL}
@@ -230,7 +236,7 @@ const RadarHud: React.FC<RadarHudProps> = ({
                     </div>
                 )}
 
-                {visibleNearby.map((entry) => {
+                {nearby.map((entry) => {
                     const isSelected = entry.noradId === selectedNoradId;
                     const hasAzimuth = entry.azimuthDeg != null && Number.isFinite(entry.azimuthDeg);
                     const hasElevation = entry.elevationDeg != null && Number.isFinite(entry.elevationDeg);
@@ -270,6 +276,12 @@ const RadarHud: React.FC<RadarHudProps> = ({
                         </button>
                     );
                 })}
+
+                {isListCapped && (
+                    <div style={{ fontSize: `${TOOL_HUD.MUTED_SIZE_PX}px`, color: HUD_COLORS.TEXT_MUTED }}>
+                        {`${HINT_LIST_CAPPED_PREFIX} ${CONFIG.RADAR.MAX_RESULTS}`}
+                    </div>
+                )}
             </div>
         </ToolHud>
     );

@@ -9,6 +9,7 @@ import {
 } from '../types/camera';
 import { ACTIVE_TOOL_IDS, type ToolId } from '../components/Map/ThreeScene/tools/types';
 import { CONFIG } from '../config';
+import { copyDebugQueryParams } from '../debugQuery';
 
 export const VIEW_QUERY_SAT = 'sat';
 export const VIEW_QUERY_GROUPS = 'groups';
@@ -218,6 +219,9 @@ export const serializeShareableView = (state: ShareableViewState): string => {
     }
     if (state.cameraOrbitMode !== DEFAULT_CAMERA_ORBIT_MODE) {
         params.set(VIEW_QUERY_CAM, state.cameraOrbitMode);
+    }
+    if (typeof window !== 'undefined') {
+        copyDebugQueryParams(window.location.search, params);
     }
     const query = params.toString();
     return query.length > 0 ? `?${query}` : '';

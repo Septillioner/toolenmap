@@ -8,7 +8,13 @@ import {
     ndcToCanvasPx,
 } from '../fovNameCircle';
 import { EARTH_PICK_GROUP_NAME } from '../earth/createEarth';
-import { readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
+import {
+    addFovNameSubstageMs,
+    addWorldPositionSubstageMs,
+    FovNameSubstage,
+    WorldPositionSubstage,
+} from '../perfSnapshot';
+import { readSatellitePosition, readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import { HUD_FONT } from '../ui/toolbarStyles';
 
 const FADE_MS = 180;
@@ -35,6 +41,16 @@ const UNASSIGNED_INDEX = -1;
 const EARTH_OCCLUSION_RADIUS = CONFIG.EARTH.RADIUS;
 const QUADRATIC_A = 1;
 const RAY_T_EPSILON = 1e-6;
+const TIME_FOV_NAME_SUBSTAGES = CONFIG.DEBUG.DEVELOPER_TOOLS;
+const FOV_NAME_SUBSTAGE_BATCH_SIZE = 32;
+const SAT_SKIPPED = 0;
+const SAT_ALIVE = 1;
+const fovNameAliveFlags = new Uint8Array(CONFIG.SATELLITE.MAX_VISIBLE_SATELLITES);
+const fovNameWorldBatch = new Float32Array(FOV_NAME_SUBSTAGE_BATCH_SIZE * POSITION_COMPONENTS);
+const fovNameEarthGroupBatch: Array<THREE.Object3D | null> = Array.from(
+    { length: FOV_NAME_SUBSTAGE_BATCH_SIZE },
+    () => null,
+);
 
 interface SceneContext {
     sceneRef: React.MutableRefObject<THREE.Scene | null>;
@@ -221,6 +237,79 @@ const readLocalSat = (
     return true;
 };
 
+const writeWorldPositionsBatch = (
+    scene: THREE.Scene,
+    positions: Float32Array,
+    batchStart: number,
+    batchEnd: number,
+    worldScratch: THREE.Vector3,
+    timeSubstages: boolean,
+): void => {
+    let substageAt = timeSubstages ? performance.now() : 0;
+    for (let i = batchStart; i < batchEnd; i++) {
+        const slot = i - batchStart;
+        if (fovNameAliveFlags[i] !== SAT_ALIVE) {
+            fovNameEarthGroupBatch[slot] = null;
+            continue;
+        }
+        fovNameEarthGroupBatch[slot] = scene.getObjectByName(EARTH_PICK_GROUP_NAME) ?? null;
+    }
+    if (timeSubstages) {
+        addWorldPositionSubstageMs(
+            WorldPositionSubstage.GetObjectByName,
+            performance.now() - substageAt,
+        );
+    }
+
+    substageAt = timeSubstages ? performance.now() : 0;
+    for (let i = batchStart; i < batchEnd; i++) {
+        if (fovNameAliveFlags[i] !== SAT_ALIVE) {
+            continue;
+        }
+        const earthGroup = fovNameEarthGroupBatch[i - batchStart];
+        if (!earthGroup) {
+            continue;
+        }
+        earthGroup.updateMatrixWorld();
+    }
+    if (timeSubstages) {
+        addWorldPositionSubstageMs(
+            WorldPositionSubstage.UpdateMatrixWorld,
+            performance.now() - substageAt,
+        );
+    }
+
+    substageAt = timeSubstages ? performance.now() : 0;
+    for (let i = batchStart; i < batchEnd; i++) {
+        if (fovNameAliveFlags[i] !== SAT_ALIVE) {
+            continue;
+        }
+        readSatellitePosition(positions, i, worldScratch);
+        const earthGroup = fovNameEarthGroupBatch[i - batchStart];
+        if (earthGroup) {
+            earthGroup.localToWorld(worldScratch);
+        }
+        if (
+            !Number.isFinite(worldScratch.x)
+            || !Number.isFinite(worldScratch.y)
+            || !Number.isFinite(worldScratch.z)
+        ) {
+            fovNameAliveFlags[i] = SAT_SKIPPED;
+            continue;
+        }
+        const worldOffset = (i - batchStart) * POSITION_COMPONENTS;
+        fovNameWorldBatch[worldOffset] = worldScratch.x;
+        fovNameWorldBatch[worldOffset + 1] = worldScratch.y;
+        fovNameWorldBatch[worldOffset + 2] = worldScratch.z;
+    }
+    if (timeSubstages) {
+        addWorldPositionSubstageMs(
+            WorldPositionSubstage.LocalToWorld,
+            performance.now() - substageAt,
+        );
+    }
+};
+
 const resolveSlotIndex = (slot: LabelSlot, data: SatelliteEntry[]): number => {
     if (slot.noradId === null) {
         return UNASSIGNED_INDEX;
@@ -299,6 +388,7 @@ const collectFovNameLabels = (
     ndcScratch: THREE.Vector3,
     canvasPoint: { x: number; y: number },
     desired: Map<number, DesiredLabel>,
+    timeSubstages: boolean,
 ): void => {
     desired.clear();
     const radiusPx = fovNameCircleRadiusPx(canvasWidthPx, canvasHeightPx);
@@ -307,46 +397,85 @@ const collectFovNameLabels = (
     }
     const center = fovNameCircleCenterPx(canvasWidthPx, canvasHeightPx);
     const densityCap = CONFIG.SATELLITE.FOV_NAME_MAX_IN_CIRCLE;
-    const count = Math.min(data.length, Math.floor(positions.length / POSITION_COMPONENTS));
+    const count = Math.min(
+        data.length,
+        Math.floor(positions.length / POSITION_COMPONENTS),
+        fovNameAliveFlags.length,
+    );
     let inCircleCount = 0;
 
     cameraLocalFromWorld(scene, camera, cameraLocal);
 
-    for (let i = 0; i < count; i++) {
-        const name = data[i].name;
-        if (!name) {
-            continue;
+    // Batches keep performance.now() off the per-sat path. Density-cap abort
+    // still runs in catalog order; leftover sats in the current batch may still
+    // get a world-position read (at most BATCH_SIZE - 1 extra).
+    for (let batchStart = 0; batchStart < count; batchStart += FOV_NAME_SUBSTAGE_BATCH_SIZE) {
+        const batchEnd = Math.min(batchStart + FOV_NAME_SUBSTAGE_BATCH_SIZE, count);
+
+        let substageAt = timeSubstages ? performance.now() : 0;
+        for (let i = batchStart; i < batchEnd; i++) {
+            fovNameAliveFlags[i] = SAT_SKIPPED;
+            if (!data[i].name) {
+                continue;
+            }
+            if (!readLocalSat(positions, i, satLocal)) {
+                continue;
+            }
+            if (isOccludedByEarth(cameraLocal, satLocal, rayScratch)) {
+                continue;
+            }
+            fovNameAliveFlags[i] = SAT_ALIVE;
         }
-        if (!readLocalSat(positions, i, satLocal)) {
-            continue;
-        }
-        if (isOccludedByEarth(cameraLocal, satLocal, rayScratch)) {
-            continue;
+        if (timeSubstages) {
+            addFovNameSubstageMs(FovNameSubstage.Occlusion, performance.now() - substageAt);
         }
 
-        const worldPosition = readSatelliteWorldPosition(scene, positions, i, worldScratch);
-        if (!Number.isFinite(worldPosition.x) || !Number.isFinite(worldPosition.y) || !Number.isFinite(worldPosition.z)) {
-            continue;
-        }
-        if (!isInFrontOfCamera(worldPosition, camera, viewScratch)) {
-            continue;
+        const worldPassAt = timeSubstages ? performance.now() : 0;
+        writeWorldPositionsBatch(scene, positions, batchStart, batchEnd, worldScratch, timeSubstages);
+        if (timeSubstages) {
+            addFovNameSubstageMs(FovNameSubstage.WorldPositions, performance.now() - worldPassAt);
         }
 
-        ndcScratch.copy(worldPosition).project(camera);
-        if (!Number.isFinite(ndcScratch.x) || !Number.isFinite(ndcScratch.y)) {
-            continue;
-        }
-        ndcToCanvasPx(ndcScratch.x, ndcScratch.y, canvasWidthPx, canvasHeightPx, canvasPoint);
-        if (!isCanvasPointInsideFovCircle(canvasPoint.x, canvasPoint.y, center.x, center.y, radiusPx)) {
-            continue;
-        }
+        substageAt = timeSubstages ? performance.now() : 0;
+        for (let i = batchStart; i < batchEnd; i++) {
+            if (fovNameAliveFlags[i] !== SAT_ALIVE) {
+                continue;
+            }
+            const worldOffset = (i - batchStart) * POSITION_COMPONENTS;
+            worldScratch.set(
+                fovNameWorldBatch[worldOffset],
+                fovNameWorldBatch[worldOffset + 1],
+                fovNameWorldBatch[worldOffset + 2],
+            );
+            if (!isInFrontOfCamera(worldScratch, camera, viewScratch)) {
+                continue;
+            }
 
-        inCircleCount += 1;
-        if (inCircleCount > densityCap) {
-            desired.clear();
-            return;
+            ndcScratch.copy(worldScratch).project(camera);
+            if (!Number.isFinite(ndcScratch.x) || !Number.isFinite(ndcScratch.y)) {
+                continue;
+            }
+            ndcToCanvasPx(ndcScratch.x, ndcScratch.y, canvasWidthPx, canvasHeightPx, canvasPoint);
+            if (!isCanvasPointInsideFovCircle(canvasPoint.x, canvasPoint.y, center.x, center.y, radiusPx)) {
+                continue;
+            }
+
+            inCircleCount += 1;
+            if (inCircleCount > densityCap) {
+                desired.clear();
+                if (timeSubstages) {
+                    addFovNameSubstageMs(
+                        FovNameSubstage.ProjectAndCull,
+                        performance.now() - substageAt,
+                    );
+                }
+                return;
+            }
+            desired.set(data[i].noradId, { index: i, name: data[i].name });
         }
-        desired.set(data[i].noradId, { index: i, name });
+        if (timeSubstages) {
+            addFovNameSubstageMs(FovNameSubstage.ProjectAndCull, performance.now() - substageAt);
+        }
     }
 };
 
@@ -435,9 +564,11 @@ export const useHoverNameLabel = (
                 ndcScratch.current,
                 canvasPointScratch.current,
                 desired,
+                TIME_FOV_NAME_SUBSTAGES,
             );
         }
 
+        const labelWriteAt = TIME_FOV_NAME_SUBSTAGES ? performance.now() : 0;
         const assignedNorads = new Set<number>();
         for (const slot of slots) {
             if (slot.noradId !== null && desired.has(slot.noradId)) {
@@ -514,6 +645,9 @@ export const useHoverNameLabel = (
             }
 
             poseNameSprite(sprite, worldPosition, camera, cameraUpScratch.current, canvasHeightPx);
+        }
+        if (TIME_FOV_NAME_SUBSTAGES) {
+            addFovNameSubstageMs(FovNameSubstage.LabelWrite, performance.now() - labelWriteAt);
         }
     }, [cameraRef, sceneRef, satelliteDataRef, satellitePositionsRef]);
 

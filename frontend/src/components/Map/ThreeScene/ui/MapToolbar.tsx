@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Crosshair, Eye, Globe, House, Layers, LocateFixed, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
+import { CodeXml, Crosshair, Eye, Globe, House, Layers, LocateFixed, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
 import LayerPanel from './LayerPanel';
 import ColorModeDropup from './ColorModeDropup';
 import ColorScaleLegend from './ColorScaleLegend';
+import DeveloperToolsHud from './DeveloperToolsHud';
 import ShortcutsPopover from './ShortcutsPopover';
 import ToolsDropup from '../tools/ToolsDropup';
+import { CONFIG } from '../../../../config';
+import { isDeveloperToolsQueryEnabled } from '../../../../debugQuery';
 import {
     DROPUP,
     HUD_COLORS,
+    HUD_STACK,
+    TOOL_HUD,
     TOOLBAR,
     dropupAboveTriggerStyle,
     hudStripStyle,
@@ -37,6 +42,7 @@ const SHOW_ALL_ORBITS_TITLE = 'Show orbits';
 const HIDE_ALL_ORBITS_TITLE = 'Hide orbits';
 const SATELLITE_COLOR_TITLE = 'Satellite color';
 const TOOLS_TITLE = 'Tools';
+const DEVELOPER_TOOLS_TITLE = 'Developer Tools';
 const SHORTCUTS_TOGGLE_KEY = '?';
 const SHORTCUTS_SHIFT_KEY = '/';
 const ESCAPE_KEY = 'Escape';
@@ -161,12 +167,17 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
     const [isColorOpen, setIsColorOpen] = useState(false);
     const [isToolsOpen, setIsToolsOpen] = useState(false);
+    const [isDeveloperToolsOpen, setIsDeveloperToolsOpen] = useState(
+        () => isDeveloperToolsQueryEnabled(),
+    );
+    const showDeveloperTools = CONFIG.DEBUG.DEVELOPER_TOOLS;
 
     const closeMenus = () => {
         setIsLayersOpen(false);
         setIsShortcutsOpen(false);
         setIsColorOpen(false);
         setIsToolsOpen(false);
+        setIsDeveloperToolsOpen(false);
     };
 
     const toggleLayers = () => {
@@ -190,6 +201,14 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         setIsColorOpen(false);
     };
 
+    const toggleDeveloperTools = () => {
+        setIsDeveloperToolsOpen((open) => !open);
+        setIsLayersOpen(false);
+        setIsShortcutsOpen(false);
+        setIsColorOpen(false);
+        setIsToolsOpen(false);
+    };
+
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (isTypingTarget(event.target)) {
@@ -209,6 +228,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
             setIsLayersOpen(false);
             setIsColorOpen(false);
             setIsToolsOpen(false);
+            setIsDeveloperToolsOpen(false);
         };
         window.addEventListener('keydown', onKeyDown);
         return () => {
@@ -219,6 +239,9 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     const showFollow = (canFollow || isFollowing) && cameraOrbitMode !== CameraOrbitMode.Pov;
     const hudStackOffsetPx = toolHudStackOffsetPx(isToolHudOpen);
     const isToolActive = activeToolId !== 'none';
+    const developerToolsLeftPx = isToolHudOpen
+        ? TOOL_HUD.WIDTH_PX + HUD_STACK.GAP_PX
+        : 0;
 
     return (
         <div
@@ -402,6 +425,30 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
 
             {isShortcutsOpen && (
                 <ShortcutsPopover stackOffsetPx={hudStackOffsetPx} />
+            )}
+
+            {showDeveloperTools && (
+                <>
+                    <ToolbarDivider />
+                    <ToolbarIconButton
+                        title={DEVELOPER_TOOLS_TITLE}
+                        ariaLabel={DEVELOPER_TOOLS_TITLE}
+                        ariaPressed={isDeveloperToolsOpen}
+                        ariaExpanded={isDeveloperToolsOpen}
+                        ariaHasPopup="dialog"
+                        active={isDeveloperToolsOpen}
+                        onClick={toggleDeveloperTools}
+                    >
+                        <CodeXml size={TOOLBAR.ICON_SIZE} />
+                    </ToolbarIconButton>
+                </>
+            )}
+
+            {showDeveloperTools && isDeveloperToolsOpen && (
+                <DeveloperToolsHud
+                    onClose={() => setIsDeveloperToolsOpen(false)}
+                    leftOffsetPx={developerToolsLeftPx}
+                />
             )}
             </div>
         </div>

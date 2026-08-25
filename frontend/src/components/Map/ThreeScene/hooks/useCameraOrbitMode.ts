@@ -1,10 +1,13 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import {
     applyCameraOrbitLook,
     applyCameraOrbitPivot,
     applyDefaultCameraUp,
     applyPovCamera,
+    bindPovLookPointer,
+    createPovLookAngles,
+    resetPovLookAngles,
 } from '../Controls';
 import { readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import { earthPickGroupLatLngToWorld } from '../earth/createEarth';
@@ -34,6 +37,10 @@ const ORBIT_AIM = {
 } as const;
 
 type OrbitAimKind = (typeof ORBIT_AIM)[keyof typeof ORBIT_AIM];
+
+const POV_HOST_KEY_OBSERVER = 'observer';
+
+const satellitePovHostKey = (noradId: number): string => `sat:${noradId}`;
 
 interface OrbitControlsLimits {
     enablePan: boolean;
@@ -79,8 +86,24 @@ export const useCameraOrbitMode = (
     const povSatIndexRef = useRef(-1);
     const aimWorldScratch = useRef(new THREE.Vector3());
     const povHostScratch = useRef(new THREE.Vector3());
+    const povLookRef = useRef(createPovLookAngles());
+    const povHostKeyRef = useRef<string | null>(null);
+    const unbindPovLookRef = useRef<(() => void) | null>(null);
     const skipThisFrameRef = useRef(false);
     const preferObserverAimRef = useRef(false);
+
+    const releasePovLook = useCallback(() => {
+        if (unbindPovLookRef.current) {
+            unbindPovLookRef.current();
+            unbindPovLookRef.current = null;
+        }
+        resetPovLookAngles(povLookRef.current);
+        povHostKeyRef.current = null;
+    }, []);
+
+    useEffect(() => () => {
+        releasePovLook();
+    }, [releasePovLook]);
 
     const markHomeAsOrbitTarget = useCallback(() => {
         preferObserverAimRef.current = true;
@@ -139,7 +162,7 @@ export const useCameraOrbitMode = (
     }, [sceneRef, satellitePositionsRef, satelliteDataRef]);
 
     // POV host is the selected sat (not orbit-aim), else the Home/radar observer.
-    const resolvePovHost = useCallback((): boolean => {
+    const resolvePovHost = useCallback((): string | null => {
         const scene = sceneRef.current;
         const positions = satellitePositionsRef.current;
         const data = satelliteDataRef.current;
@@ -155,7 +178,7 @@ export const useCameraOrbitMode = (
             if (index >= 0) {
                 readSatelliteWorldPosition(scene, positions, index, host);
                 if (Number.isFinite(host.x) && Number.isFinite(host.y) && Number.isFinite(host.z)) {
-                    return true;
+                    return satellitePovHostKey(noradId);
                 }
             }
         }
@@ -169,11 +192,11 @@ export const useCameraOrbitMode = (
                 host,
             );
             if (placed) {
-                return true;
+                return POV_HOST_KEY_OBSERVER;
             }
         }
 
-        return false;
+        return null;
     }, [sceneRef, satellitePositionsRef, satelliteDataRef]);
 
     const applyOrbitPivot = useCallback(() => {
@@ -187,14 +210,32 @@ export const useCameraOrbitMode = (
             if (skipThisFrameRef.current) {
                 return;
             }
-            if (!resolvePovHost()) {
+            const hostKey = resolvePovHost();
+            if (!hostKey) {
                 skipThisFrameRef.current = true;
+                if (unbindPovLookRef.current) {
+                    releasePovLook();
+                }
                 controls.enabled = true;
                 return;
             }
+            if (povHostKeyRef.current !== hostKey) {
+                povHostKeyRef.current = hostKey;
+                resetPovLookAngles(povLookRef.current);
+            }
+            if (!unbindPovLookRef.current) {
+                unbindPovLookRef.current = bindPovLookPointer(
+                    controls.domElement,
+                    povLookRef.current,
+                );
+            }
+            controls.enabled = false;
             return;
         }
 
+        if (unbindPovLookRef.current) {
+            releasePovLook();
+        }
         if (controls) {
             controls.enabled = true;
         }
@@ -210,7 +251,7 @@ export const useCameraOrbitMode = (
         const aimWorld = aimKind === ORBIT_AIM.Earth ? null : aimWorldScratch.current;
         applyCameraOrbitPivot(controls, modeRef.current, aimWorld);
         applyOrbitLimits(controls, modeRef.current, aimKind);
-    }, [controlsRef, focusFlightUntilMsRef, resolveOrbitAim, resolvePovHost]);
+    }, [controlsRef, focusFlightUntilMsRef, releasePovLook, resolveOrbitAim, resolvePovHost]);
 
     const applyOrbitLook = useCallback(() => {
         if (skipThisFrameRef.current) {
@@ -225,7 +266,7 @@ export const useCameraOrbitMode = (
             if (!controls) {
                 return;
             }
-            applyPovCamera(camera, controls, povHostScratch.current);
+            applyPovCamera(camera, controls, povHostScratch.current, povLookRef.current);
             return;
         }
         applyDefaultCameraUp(camera);

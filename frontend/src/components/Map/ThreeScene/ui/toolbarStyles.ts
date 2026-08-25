@@ -42,7 +42,6 @@ export const HUD_STACK = {
     CLOCK_Z_INDEX: 1000,
     INFO_Z_INDEX: 1000,
     WATERMARK_Z_INDEX: 500,
-    FOV_NAME_CIRCLE_Z_INDEX: 200,
     DOCK_Z_INDEX: 900,
     DROPUP_Z_INDEX: 1,
 } as const;
@@ -159,6 +158,33 @@ export const HUD_DOCK = {
     CLOSE_ICON_SIZE_PX: 14,
 } as const;
 
+const DEV_TOOLS_MS_COL_PX = 56;
+const DEV_TOOLS_PCT_COL_PX = 52;
+const DEV_TOOLS_TREE_TOGGLE_SIZE_PX = 14;
+const DEV_TOOLS_TREE_INDENT_PX = 14;
+const DEV_TOOLS_TREE_GUIDE_WIDTH_PX = 1;
+const DEV_TOOLS_TREE_GUIDE_INSET_PX = 6;
+const DEV_TOOLS_TREE_GUIDE_ARM_PX = 6;
+const DEV_TOOLS_TREE_TOGGLE_GAP_PX = 4;
+
+export const DEV_TOOLS_HUD = {
+    WIDTH_PX: 440,
+    MAX_HEIGHT_PX: 640,
+    VIEWPORT_INSET_PX: TOOLBAR.LEFT_OFFSET * 2,
+    TITLE_LETTER_SPACING_PX: TOOL_HUD.TITLE_LETTER_SPACING_PX,
+    CELL_PADDING_Y_PX: 5,
+    CELL_PADDING_X_PX: 8,
+    LINE_HEIGHT: 1.35,
+    MS_COL_PX: DEV_TOOLS_MS_COL_PX,
+    PCT_COL_PX: DEV_TOOLS_PCT_COL_PX,
+    TREE_TOGGLE_SIZE_PX: DEV_TOOLS_TREE_TOGGLE_SIZE_PX,
+    TREE_INDENT_PX: DEV_TOOLS_TREE_INDENT_PX,
+    TREE_GUIDE_WIDTH_PX: DEV_TOOLS_TREE_GUIDE_WIDTH_PX,
+    TREE_GUIDE_INSET_PX: DEV_TOOLS_TREE_GUIDE_INSET_PX,
+    TREE_GUIDE_ARM_PX: DEV_TOOLS_TREE_GUIDE_ARM_PX,
+    TREE_TOGGLE_GAP_PX: DEV_TOOLS_TREE_TOGGLE_GAP_PX,
+} as const;
+
 export const HUD_INFO = {
     TOP_PX: 16,
     PADDING_PX: 12,
@@ -212,6 +238,13 @@ export const toolHudMaxHeightPx = (): number => {
         + (rowCount - 1) * DROPUP.GAP_PX
         + handleExtraPx
     );
+};
+
+const TOOL_HUD_TABLE_HEADER_ROWS = 1;
+
+export const toolHudTableMaxHeightPx = (): number => {
+    const tableRows = TOOL_HUD_TABLE_HEADER_ROWS + TOOL_HUD.VISIBLE_ROWS;
+    return tableRows * TOOL_HUD.ROW_SIZE_PX + (tableRows - 1) * DROPUP.GAP_PX;
 };
 
 export const hudAboveStripBottomPx = (): number =>

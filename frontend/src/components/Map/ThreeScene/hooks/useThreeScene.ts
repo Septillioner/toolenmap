@@ -140,6 +140,7 @@ export const useThreeScene = (
                 alpha: CONFIG.SCENE.ALPHA,
                 forceWebGL: preferWebGlBackend,
                 powerPreference: CONFIG.SCENE.POWER_PREFERENCE,
+                trackTimestamp: CONFIG.DEBUG.DEVELOPER_TOOLS,
             });
             applyRendererSize(renderer, camera);
             rendererRef.current = renderer;
