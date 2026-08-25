@@ -7,7 +7,14 @@ import { isDeveloperToolsQueryEnabled, readDebugPixelRatio } from './debugQuery'
 import sharedConstants from '@shared/constants.json';
 
 const EARTH_RADIUS = 1;
+const EARTH_SEGMENTS = 96;
 const SCENE_MAX_PIXEL_RATIO = 1.5;
+const EARTH_LAND_SHELL_SCALE = 1.0015;
+const EARTH_BORDER_SHELL_SCALE = 1.003;
+const EARTH_COUNTRY_OUTLINE_RADIUS_SCALE = 1.0025;
+const EARTH_CITY_LIGHTS_SHELL_SCALE = 1.002;
+const EARTH_NEON_LINE_HALO_SCALE = 1.004;
+const EARTH_GRID_RADIUS_SCALE = 1.001;
 
 // Closest dolly: stay outside the crust. Atmosphere (ATMOSPHERE_SCALE) may still clip.
 const CONTROLS_MIN_DISTANCE_RADIUS_SCALE = 1.01;
@@ -63,14 +70,50 @@ const ANIMATION_POV_OBSERVER_PITCH_MIN = 0;
 const ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG = 55;
 const ANIMATION_POV_OBSERVER_DEFAULT_PITCH =
     ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG * DEG_TO_RAD;
-const ANIMATION_POV_OBSERVER_FOV = 60;
+const ANIMATION_POV_OBSERVER_FOV = 80;
 const ANIMATION_POV_LOOK_SPEED = CONTROLS_ROTATE_SPEED_FAR;
+
+// Observer-sky POV az/el graticule (topocentric, nothing below the horizon).
+const SKY_GRID_AZIMUTH_STEP_DEG = 30;
+const SKY_GRID_ELEVATION_STEP_DEG = 15;
+const SKY_GRID_RADIUS_KM = 1500;
+const SKY_GRID_MERIDIAN_SEGMENTS = 16;
+const SKY_GRID_PARALLEL_SEGMENTS = 64;
+const SKY_GRID_COLOR = 0x8aa4b8;
+const SKY_GRID_OPACITY = 0.32;
+const SKY_GRID_HORIZON_COLOR = 0xc5d4e0;
+const SKY_GRID_HORIZON_OPACITY = 0.72;
+const SKY_GRID_LABEL_COLOR = 0xc5d4e0;
+const SKY_GRID_RENDER_ORDER = 6;
+const SKY_GRID_ELEVATION_LABEL_DEGS = [30, 60] as const;
 
 // Near plane must sit inside the min-zoom surface gap so close dolly does not clip the crust.
 const MIN_ZOOM_SURFACE_GAP = CONTROLS_MIN_DISTANCE - EARTH_RADIUS;
 const SCENE_CAMERA_NEAR = MIN_ZOOM_SURFACE_GAP * 0.5;
-// Must stay > SCENE.NEAR so a surface observer does not near-clip the crust.
+// Sat-hosted POV: stay outside the crust. Observer-sky uses POV_OBSERVER_EYE_CLEARANCE.
 const ANIMATION_POV_MIN_EARTH_CLEARANCE = MIN_ZOOM_SURFACE_GAP;
+
+// 96-segment SphereGeometry chord sits this far inside the sphere (equator).
+const EARTH_TESSELLATION_HALF_ANGLE = Math.PI / EARTH_SEGMENTS;
+const EARTH_TESSELLATION_SAGITTA =
+    EARTH_RADIUS * (1 - Math.cos(EARTH_TESSELLATION_HALF_ANGLE));
+const EARTH_SURFACE_SHELL_SCALES = [
+    EARTH_LAND_SHELL_SCALE,
+    EARTH_BORDER_SHELL_SCALE,
+    EARTH_COUNTRY_OUTLINE_RADIUS_SCALE,
+    EARTH_CITY_LIGHTS_SHELL_SCALE,
+    EARTH_NEON_LINE_HALO_SCALE,
+    EARTH_GRID_RADIUS_SCALE,
+] as const;
+const EARTH_MAX_SURFACE_SHELL_SCALE = Math.max(...EARTH_SURFACE_SHELL_SCALES);
+// Observer-sky POV: outside lifted shells + tessellation so the globe is not a
+// faceted wall and we are not inside land/outline/neon meshes. ~29 km — not 2 m.
+const ANIMATION_POV_OBSERVER_EYE_CLEARANCE =
+    EARTH_RADIUS * (EARTH_MAX_SURFACE_SHELL_SCALE - 1) + EARTH_TESSELLATION_SAGITTA;
+// Near plane must sit inside the eye-to-shell gap (tessellation sagitta).
+const ANIMATION_POV_OBSERVER_NEAR_GAP_FRACTION = 0.5;
+const ANIMATION_POV_OBSERVER_NEAR =
+    EARTH_TESSELLATION_SAGITTA * ANIMATION_POV_OBSERVER_NEAR_GAP_FRACTION;
 
 const RADAR_RING_RADII_KM = [100, 500, 1000, 2000] as const;
 const RADAR_RING_SEGMENTS = 64;
@@ -169,7 +212,7 @@ export const CONFIG = {
     // Earth Settings
     EARTH: {
         RADIUS: EARTH_RADIUS,
-        SEGMENTS: 96,
+        SEGMENTS: EARTH_SEGMENTS,
         BUMP_SCALE: 0.08,
         ROUGHNESS_LOW: 0.16,
         ROUGHNESS_HIGH: 0.42,
@@ -188,16 +231,16 @@ export const CONFIG = {
         FLAT_LAND_COLOR: EARTH_FLAT_LAND_COLOR,
         LAND_MASK_EDGE_MIN: 0.18,
         LAND_MASK_EDGE_MAX: 0.58,
-        LAND_SHELL_SCALE: 1.0015,
-        BORDER_SHELL_SCALE: 1.003,
-        COUNTRY_OUTLINE_RADIUS_SCALE: 1.0025,
+        LAND_SHELL_SCALE: EARTH_LAND_SHELL_SCALE,
+        BORDER_SHELL_SCALE: EARTH_BORDER_SHELL_SCALE,
+        COUNTRY_OUTLINE_RADIUS_SCALE: EARTH_COUNTRY_OUTLINE_RADIUS_SCALE,
         COUNTRY_OUTLINE_OPACITY: 0.25,
         COUNTRY_OUTLINE_RENDER_ORDER: 2,
         WIREFRAME_COLOR: '#3a3a3a',
         WIREFRAME_OPACITY: 0.6,
         GRID_LAT_STEP: 15,
         GRID_LON_STEP: 15,
-        GRID_RADIUS_SCALE: 1.001,
+        GRID_RADIUS_SCALE: EARTH_GRID_RADIUS_SCALE,
         GRID_RENDER_ORDER: 3,
         ATMOSPHERE_SCALE: 1.055,
         ATMOSPHERE_RENDER_ORDER: 4,
@@ -220,7 +263,7 @@ export const CONFIG = {
         CITY_LIGHTS_INTENSITY: 0.42,
         CITY_LIGHTS_NIGHT_FADE_MIN: -0.15,
         CITY_LIGHTS_NIGHT_FADE_MAX: 0.05,
-        CITY_LIGHTS_SHELL_SCALE: 1.002,
+        CITY_LIGHTS_SHELL_SCALE: EARTH_CITY_LIGHTS_SHELL_SCALE,
         CITY_LIGHTS_RENDER_ORDER: 2,
         // Neon layer: reuses the black ocean/land shells with these colors plus
         // additive glowing outlines. Fake glow = core pass + a slightly lifted
@@ -230,7 +273,7 @@ export const CONFIG = {
         NEON_LINE_COLOR: '#4db2ff',
         NEON_LINE_CORE_OPACITY: 0.95,
         NEON_LINE_HALO_OPACITY: 0.4,
-        NEON_LINE_HALO_SCALE: 1.004,
+        NEON_LINE_HALO_SCALE: EARTH_NEON_LINE_HALO_SCALE,
     },
 
     // Satellite Settings
@@ -333,12 +376,31 @@ export const CONFIG = {
         POV_UP_FALLBACK: ANIMATION_POV_UP_FALLBACK,
         POV_UP_DEGENERATE_DOT: ANIMATION_POV_UP_DEGENERATE_DOT,
         POV_MIN_EARTH_CLEARANCE: ANIMATION_POV_MIN_EARTH_CLEARANCE,
+        POV_OBSERVER_EYE_CLEARANCE: ANIMATION_POV_OBSERVER_EYE_CLEARANCE,
+        POV_OBSERVER_NEAR: ANIMATION_POV_OBSERVER_NEAR,
         POV_PITCH_MIN: ANIMATION_POV_PITCH_MIN,
         POV_PITCH_MAX: ANIMATION_POV_PITCH_MAX,
         POV_OBSERVER_PITCH_MIN: ANIMATION_POV_OBSERVER_PITCH_MIN,
         POV_OBSERVER_DEFAULT_PITCH: ANIMATION_POV_OBSERVER_DEFAULT_PITCH,
         POV_OBSERVER_FOV: ANIMATION_POV_OBSERVER_FOV,
         POV_LOOK_SPEED: ANIMATION_POV_LOOK_SPEED,
+    },
+
+    // Local az/el dome at the geographic observer while skyInteriorView is on.
+    // Azimuth from north toward east; elevation from the horizon; el < 0 omitted.
+    SKY_GRID: {
+        AZIMUTH_STEP_DEG: SKY_GRID_AZIMUTH_STEP_DEG,
+        ELEVATION_STEP_DEG: SKY_GRID_ELEVATION_STEP_DEG,
+        RADIUS_KM: SKY_GRID_RADIUS_KM,
+        MERIDIAN_SEGMENTS: SKY_GRID_MERIDIAN_SEGMENTS,
+        PARALLEL_SEGMENTS: SKY_GRID_PARALLEL_SEGMENTS,
+        COLOR: SKY_GRID_COLOR,
+        OPACITY: SKY_GRID_OPACITY,
+        HORIZON_COLOR: SKY_GRID_HORIZON_COLOR,
+        HORIZON_OPACITY: SKY_GRID_HORIZON_OPACITY,
+        LABEL_COLOR: SKY_GRID_LABEL_COLOR,
+        RENDER_ORDER: SKY_GRID_RENDER_ORDER,
+        ELEVATION_LABEL_DEGS: SKY_GRID_ELEVATION_LABEL_DEGS,
     },
 
     // LERP_FACTOR stays below CONTROLS.DAMPING_FACTOR so tracking does not fight orbit damping.

@@ -114,6 +114,7 @@ export const useRadar = (
     origin: ToolOrigin | null,
     overlayHostRef: React.MutableRefObject<THREE.Group | null>,
     isSceneReady: boolean,
+    skyInteriorViewRef: React.MutableRefObject<boolean>,
 ) => {
     const meshRef = useRef<THREE.Group | null>(null);
     const lastListAtMsRef = useRef(0);
@@ -215,8 +216,9 @@ export const useRadar = (
             return;
         }
 
+        const hideSceneOverlays = skyInteriorViewRef.current;
         const camera = cameraRef.current;
-        if (camera) {
+        if (camera && !hideSceneOverlays) {
             applyRadarRingVisualScale(mesh, radarRingVisualScale(camera.position.length()));
         }
 
@@ -306,8 +308,10 @@ export const useRadar = (
             }
             mesh.lookAt(0, 0, 0);
         }
-        mesh.visible = true;
-        mesh.updateMatrixWorld(true);
+        mesh.visible = !hideSceneOverlays;
+        if (!hideSceneOverlays) {
+            mesh.updateMatrixWorld(true);
+        }
 
         if (!positions || data.length === 0) {
             writeRadarGuideLines(mesh, [], 0);
@@ -361,20 +365,24 @@ export const useRadar = (
         const ranked = scanHits.slice(0, hitCount);
         ranked.sort((left, right) => left.distanceKm - right.distanceKm);
 
-        const showKm = CONFIG.RADAR.GUIDE_SHOW_KM;
-        const maxGuides = CONFIG.RADAR.MAX_GUIDE_LINES;
-        let guideCount = 0;
-        const guideWorld = guideWorldScratch.current;
-        for (let i = 0; i < ranked.length && guideCount < maxGuides; i++) {
-            if (ranked[i].distanceKm >= showKm) {
-                break;
+        if (hideSceneOverlays) {
+            writeRadarGuideLines(mesh, [], 0);
+        } else {
+            const showKm = CONFIG.RADAR.GUIDE_SHOW_KM;
+            const maxGuides = CONFIG.RADAR.MAX_GUIDE_LINES;
+            let guideCount = 0;
+            const guideWorld = guideWorldScratch.current;
+            for (let i = 0; i < ranked.length && guideCount < maxGuides; i++) {
+                if (ranked[i].distanceKm >= showKm) {
+                    break;
+                }
+                earthPickGroupLocalToWorld(scene, ranked[i].earthLocal, guideWorld);
+                ranked[i].local.copy(guideWorld);
+                mesh.worldToLocal(ranked[i].local);
+                guideCount += 1;
             }
-            earthPickGroupLocalToWorld(scene, ranked[i].earthLocal, guideWorld);
-            ranked[i].local.copy(guideWorld);
-            mesh.worldToLocal(ranked[i].local);
-            guideCount += 1;
+            writeRadarGuideLines(mesh, ranked, guideCount);
         }
-        writeRadarGuideLines(mesh, ranked, guideCount);
 
         const now = performance.now();
         const listIsFresh = lastFingerprintRef.current !== '';
@@ -406,6 +414,7 @@ export const useRadar = (
         sceneRef,
         cameraRef,
         overlayHostRef,
+        skyInteriorViewRef,
         satellitePositionsRef,
         satelliteDataRef,
         hideRadar,

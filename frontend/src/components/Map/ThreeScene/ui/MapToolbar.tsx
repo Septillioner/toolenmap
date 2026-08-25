@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CodeXml, Crosshair, Eye, Globe, House, Layers, LocateFixed, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
+import { CodeXml, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
 import LayerPanel from './LayerPanel';
 import ColorModeDropup from './ColorModeDropup';
 import ColorScaleLegend from './ColorScaleLegend';
@@ -32,6 +32,8 @@ import type { ColorScaleLegendRow } from '../satellitePointColor';
 
 const FOLLOW_BUTTON_TITLE = 'Follow satellite (camera chases)';
 const STOP_FOLLOW_TITLE = 'Stop following';
+const LOCK_POV_TITLE = 'Lock POV';
+const UNLOCK_POV_TITLE = 'Unlock POV';
 const ORBIT_TARGET_TITLE = 'Target-oriented (orbit around selection)';
 const ORBIT_GLOBE_TITLE = 'Globe-oriented (orbit around Earth)';
 const ORBIT_POV_TITLE = 'POV (sky from Home, nadir from satellite)';
@@ -67,6 +69,10 @@ interface MapToolbarProps {
     isFollowing: boolean;
     canFollow: boolean;
     onFollowToggle: () => void;
+    isSkyInteriorView: boolean;
+    isPovLookLocked: boolean;
+    canLockPov: boolean;
+    onPovLookLockToggle: () => void;
     allOrbitsEnabled: boolean;
     onAllOrbitsToggle: () => void;
     activeToolId: ToolId;
@@ -157,6 +163,10 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     isFollowing,
     canFollow,
     onFollowToggle,
+    isSkyInteriorView,
+    isPovLookLocked,
+    canLockPov,
+    onPovLookLockToggle,
     allOrbitsEnabled,
     onAllOrbitsToggle,
     activeToolId,
@@ -240,6 +250,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     }, []);
 
     const showFollow = (canFollow || isFollowing) && cameraOrbitMode !== CameraOrbitMode.Pov;
+    const showLockPov = isSkyInteriorView && (canLockPov || isPovLookLocked);
     const hudStackOffsetPx = toolHudStackOffsetPx(isToolHudOpen);
     const isToolActive = activeToolId !== 'none';
     const developerToolsLeftPx = isToolHudOpen
@@ -315,6 +326,18 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     onClick={onFollowToggle}
                 >
                     <LocateFixed size={TOOLBAR.ICON_SIZE} />
+                </ToolbarIconButton>
+            )}
+
+            {showLockPov && (
+                <ToolbarIconButton
+                    title={isPovLookLocked ? UNLOCK_POV_TITLE : LOCK_POV_TITLE}
+                    ariaLabel={LOCK_POV_TITLE}
+                    ariaPressed={isPovLookLocked}
+                    active={isPovLookLocked}
+                    onClick={onPovLookLockToggle}
+                >
+                    <Lock size={TOOLBAR.ICON_SIZE} />
                 </ToolbarIconButton>
             )}
 

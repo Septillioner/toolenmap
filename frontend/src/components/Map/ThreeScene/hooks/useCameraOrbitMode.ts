@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
     applyCameraOrbitLook,
@@ -10,11 +10,14 @@ import {
     createPovLookAngles,
     PovHostKind,
     resetPovLookAngles,
+    setPovLookFromAzimuthElevation,
 } from '../Controls';
-import { readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
+import { readSatellitePosition, readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import { earthPickGroupLatLngToWorld } from '../earth/createEarth';
+import { lookAnglesFromEarthPickLocal } from '../../../../utils/lookAngles';
 import { CONFIG } from '../../../../config';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
+import type { ObserverLocation } from '../tools/types';
 
 interface SceneContext {
     sceneRef: React.MutableRefObject<THREE.Scene | null>;
@@ -95,6 +98,40 @@ export const useCameraOrbitMode = (
     const skipThisFrameRef = useRef(false);
     const preferObserverAimRef = useRef(false);
     const skyInteriorViewRef = useRef(false);
+    const [isSkyInteriorView, setIsSkyInteriorView] = useState(false);
+    const povLookLockedRef = useRef(false);
+    const [isPovLookLocked, setIsPovLookLocked] = useState(false);
+    const povLockSatLocalScratch = useRef(new THREE.Vector3());
+    const povLockObserverScratch = useRef<ObserverLocation>({
+        lat: 0,
+        lng: 0,
+        altM: CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
+    });
+
+    const clearPovLookLock = useCallback(() => {
+        if (!povLookLockedRef.current) {
+            return;
+        }
+        povLookLockedRef.current = false;
+        setIsPovLookLocked(false);
+    }, []);
+
+    const setPovLookLocked = useCallback((locked: boolean) => {
+        if (locked) {
+            if (!skyInteriorViewRef.current || selectedNoradIdRef.current === null) {
+                return;
+            }
+        }
+        if (povLookLockedRef.current === locked) {
+            return;
+        }
+        povLookLockedRef.current = locked;
+        setIsPovLookLocked(locked);
+    }, []);
+
+    const unlockPovLookOnDrag = useCallback(() => {
+        clearPovLookLock();
+    }, [clearPovLookLock]);
 
     const syncSkyInteriorView = useCallback((enabled: boolean) => {
         if (skyInteriorViewRef.current === enabled) {
@@ -102,7 +139,11 @@ export const useCameraOrbitMode = (
         }
         skyInteriorViewRef.current = enabled;
         setSkyInteriorViewRef.current?.(enabled);
-    }, [setSkyInteriorViewRef]);
+        setIsSkyInteriorView(enabled);
+        if (!enabled) {
+            clearPovLookLock();
+        }
+    }, [setSkyInteriorViewRef, clearPovLookLock]);
 
     const releasePovLook = useCallback(() => {
         if (unbindPovLookRef.current) {
@@ -226,6 +267,52 @@ export const useCameraOrbitMode = (
         return null;
     }, [sceneRef, satellitePositionsRef, satelliteDataRef]);
 
+    const applyLockedObserverPovLook = useCallback(() => {
+        if (!povLookLockedRef.current) {
+            return;
+        }
+        if (povLookRef.current.kind !== PovHostKind.Observer) {
+            clearPovLookLock();
+            return;
+        }
+        const station = observerRef.current;
+        const noradId = selectedNoradIdRef.current;
+        const positions = satellitePositionsRef.current;
+        const data = satelliteDataRef.current;
+        if (!station || noradId === null || !positions || data.length === 0) {
+            clearPovLookLock();
+            return;
+        }
+        let index = povSatIndexRef.current;
+        if (index < 0 || data[index]?.noradId !== noradId) {
+            index = data.findIndex((entry) => entry.noradId === noradId);
+            povSatIndexRef.current = index;
+        }
+        if (index < 0) {
+            clearPovLookLock();
+            return;
+        }
+        const satLocal = readSatellitePosition(positions, index, povLockSatLocalScratch.current);
+        if (!Number.isFinite(satLocal.x) || !Number.isFinite(satLocal.y) || !Number.isFinite(satLocal.z)) {
+            clearPovLookLock();
+            return;
+        }
+        const observer = povLockObserverScratch.current;
+        observer.lat = station.lat;
+        observer.lng = station.lng;
+        observer.altM = CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M;
+        const look = lookAnglesFromEarthPickLocal(observer, satLocal);
+        if (!look) {
+            clearPovLookLock();
+            return;
+        }
+        setPovLookFromAzimuthElevation(
+            povLookRef.current,
+            THREE.MathUtils.degToRad(look.azimuthDeg),
+            THREE.MathUtils.degToRad(look.elevationDeg),
+        );
+    }, [clearPovLookLock, satelliteDataRef, satellitePositionsRef]);
+
     const applyOrbitPivot = useCallback(() => {
         const now = performance.now();
         const controls = controlsRef.current;
@@ -235,6 +322,10 @@ export const useCameraOrbitMode = (
         if (isPov) {
             skipThisFrameRef.current = Boolean(flying || !controls);
             if (skipThisFrameRef.current) {
+                const hostKey = resolvePovHost();
+                if (hostKey) {
+                    syncSkyInteriorView(hostKey === POV_HOST_KEY_OBSERVER);
+                }
                 return;
             }
             const hostKey = resolvePovHost();
@@ -252,12 +343,14 @@ export const useCameraOrbitMode = (
                         ? PovHostKind.Observer
                         : PovHostKind.Satellite,
                 );
+                clearPovLookLock();
             }
             syncSkyInteriorView(hostKey === POV_HOST_KEY_OBSERVER);
             if (!unbindPovLookRef.current) {
                 unbindPovLookRef.current = bindPovLookPointer(
                     controls.domElement,
                     povLookRef.current,
+                    unlockPovLookOnDrag,
                 );
             }
             controls.enabled = false;
@@ -289,6 +382,8 @@ export const useCameraOrbitMode = (
         resolveOrbitAim,
         resolvePovHost,
         syncSkyInteriorView,
+        clearPovLookLock,
+        unlockPovLookOnDrag,
     ]);
 
     const applyOrbitLook = useCallback(() => {
@@ -304,13 +399,20 @@ export const useCameraOrbitMode = (
             if (!controls) {
                 return;
             }
+            applyLockedObserverPovLook();
             applyPovCamera(camera, controls, povHostScratch.current, povLookRef.current);
             return;
         }
         applyDefaultCameraUp(camera);
         applySceneCameraFov(camera);
         applyCameraOrbitLook(camera, modeRef.current);
-    }, [cameraRef, controlsRef]);
+    }, [applyLockedObserverPovLook, cameraRef, controlsRef]);
+
+    useEffect(() => {
+        if (selectedNoradId === null) {
+            clearPovLookLock();
+        }
+    }, [selectedNoradId, clearPovLookLock]);
 
     const copyOrbitAimWorld = useCallback((into: THREE.Vector3): boolean => {
         const aimKind = resolveOrbitAim();
@@ -328,5 +430,9 @@ export const useCameraOrbitMode = (
         markHomeAsOrbitTarget,
         markEarthAsOrbitTarget,
         markSatelliteAsOrbitTarget,
+        skyInteriorViewRef,
+        isSkyInteriorView,
+        isPovLookLocked,
+        setPovLookLocked,
     };
 };

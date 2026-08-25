@@ -109,32 +109,41 @@ export const applyPovLookPointerDelta = (
 };
 
 export const applySceneCameraFov = (camera: THREE.PerspectiveCamera): void => {
-    if (camera.fov === CONFIG.SCENE.FOV) {
+    const fovMatches = camera.fov === CONFIG.SCENE.FOV;
+    const nearMatches = camera.near === CONFIG.SCENE.NEAR;
+    if (fovMatches && nearMatches) {
         return;
     }
     camera.fov = CONFIG.SCENE.FOV;
+    camera.near = CONFIG.SCENE.NEAR;
     camera.updateProjectionMatrix();
 };
 
-const applyPovCameraFov = (camera: THREE.PerspectiveCamera, kind: PovHostKind): void => {
+const applyPovCameraLens = (camera: THREE.PerspectiveCamera, kind: PovHostKind): void => {
     const wantedFov = kind === PovHostKind.Observer
         ? CONFIG.ANIMATION.POV_OBSERVER_FOV
         : CONFIG.SCENE.FOV;
-    if (camera.fov === wantedFov) {
+    const wantedNear = kind === PovHostKind.Observer
+        ? CONFIG.ANIMATION.POV_OBSERVER_NEAR
+        : CONFIG.SCENE.NEAR;
+    if (camera.fov === wantedFov && camera.near === wantedNear) {
         return;
     }
     camera.fov = wantedFov;
+    camera.near = wantedNear;
     camera.updateProjectionMatrix();
 };
 
 export const bindPovLookPointer = (
     domElement: HTMLElement,
     look: PovLookAngles,
+    onLookDragStart?: () => void,
 ): (() => void) => {
     let isDragging = false;
     let lastClientX = 0;
     let lastClientY = 0;
     let activePointerId: number | null = null;
+    let didNotifyLookDrag = false;
 
     const onPointerDown = (event: PointerEvent) => {
         if (event.button !== POINTER_PRIMARY_BUTTON) {
@@ -143,6 +152,7 @@ export const bindPovLookPointer = (
         isDragging = true;
         lastClientX = event.clientX;
         lastClientY = event.clientY;
+        didNotifyLookDrag = false;
         activePointerId = event.pointerId;
         event.preventDefault();
         domElement.setPointerCapture(event.pointerId);
@@ -152,10 +162,19 @@ export const bindPovLookPointer = (
         if (!isDragging || event.pointerId !== activePointerId) {
             return;
         }
+        const movementX = event.clientX - lastClientX;
+        const movementY = event.clientY - lastClientY;
+        if (movementX === 0 && movementY === 0) {
+            return;
+        }
+        if (!didNotifyLookDrag) {
+            didNotifyLookDrag = true;
+            onLookDragStart?.();
+        }
         applyPovLookPointerDelta(
             look,
-            event.clientX - lastClientX,
-            event.clientY - lastClientY,
+            movementX,
+            movementY,
             domElement.clientHeight,
         );
         lastClientX = event.clientX;
@@ -283,14 +302,18 @@ export const applyPovCamera = (
 ): void => {
     const {
         POV_MIN_EARTH_CLEARANCE,
+        POV_OBSERVER_EYE_CLEARANCE,
         POV_WORLD_UP,
         POV_UP_FALLBACK,
         POV_UP_DEGENERATE_DOT,
     } = CONFIG.ANIMATION;
     const earthOrigin = copyEarthOrbitOrigin(earthOrbitOrigin);
-    const minRadius = CONFIG.EARTH.RADIUS + POV_MIN_EARTH_CLEARANCE;
+    const eyeClearance = look.kind === PovHostKind.Observer
+        ? POV_OBSERVER_EYE_CLEARANCE
+        : POV_MIN_EARTH_CLEARANCE;
+    const minRadius = CONFIG.EARTH.RADIUS + eyeClearance;
 
-    applyPovCameraFov(camera, look.kind);
+    applyPovCameraLens(camera, look.kind);
 
     povEye.copy(hostWorld);
     if (povEye.lengthSq() === 0) {

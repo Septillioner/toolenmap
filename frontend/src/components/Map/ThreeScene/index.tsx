@@ -25,6 +25,7 @@ import { useFollowSatellite } from './hooks/useFollowSatellite';
 import { useCameraOrbitMode } from './hooks/useCameraOrbitMode';
 import { useAllOrbits } from './hooks/useAllOrbits';
 import { useRadar } from './hooks/useRadar';
+import { useSkyGrid } from './hooks/useSkyGrid';
 import { useSelectionRing } from './hooks/useSelectionRing';
 import { useSelectedFootprint } from './hooks/useSelectedFootprint';
 import { useSelectedTrail } from './hooks/useSelectedTrail';
@@ -349,6 +350,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         markHomeAsOrbitTarget,
         markEarthAsOrbitTarget,
         markSatelliteAsOrbitTarget,
+        skyInteriorViewRef,
+        isSkyInteriorView,
+        isPovLookLocked,
+        setPovLookLocked,
     } = useCameraOrbitMode(
         sceneContext,
         satelliteContext,
@@ -408,11 +413,22 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         radarTarget,
         overlayHostRef,
         isSceneReady,
+        skyInteriorViewRef,
     );
     const updateRadarRef = useRef(updateRadar);
     useEffect(() => {
         updateRadarRef.current = updateRadar;
     });
+
+    const { updateSkyGrid } = useSkyGrid(
+        sceneContext,
+        observer,
+        skyInteriorViewRef,
+        overlayHostRef,
+        isSceneReady,
+    );
+    const updateSkyGridRef = useRef(updateSkyGrid);
+    updateSkyGridRef.current = updateSkyGrid;
 
     const { visibility: overlayVisibility, toggleOverlay } = useSelectedOverlayVisibility();
     const overlayVisibilityRef = useRef(overlayVisibility);
@@ -717,6 +733,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             }
 
             updateRadarRef.current();
+            updateSkyGridRef.current();
             if (TIME_ANIMATION_STAGES) {
                 stageStart = markFrameStage(FrameStage.Radar, stageStart);
             }
@@ -918,6 +935,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     markSatelliteAsOrbitTarget(selectedSatellite.noradId);
                     cancelCameraFly();
                     onFollowingChange(true);
+                }}
+                isSkyInteriorView={isSkyInteriorView}
+                isPovLookLocked={isPovLookLocked}
+                canLockPov={Boolean(selectedSatellite && isSelectedInVisibleSet)}
+                onPovLookLockToggle={() => {
+                    setPovLookLocked(!isPovLookLocked);
                 }}
                 allOrbitsEnabled={allOrbitsEnabled}
                 onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}
