@@ -11,18 +11,25 @@ import {
 } from '../../../types/earth';
 import { getSatelliteGroups, getSatelliteList, type SatelliteGroupInfo } from '../../../services/api';
 import { DEFAULT_SATELLITE_COLOR_MODE, mapSatelliteData } from '../../../types/satellite';
+import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../types/camera';
+import type { ShareableCameraPose } from '../../../utils/viewUrl';
+import { useShareableCameraView } from '../../../hooks/useShareableCameraView';
 
 import { useThreeScene } from './hooks/useThreeScene';
+import { resetToOpeningCameraFraming } from './Controls';
 import { useSatellites } from './hooks/useSatellites';
 import { useInteraction } from './hooks/useInteraction';
 import { useCameraAnimation, type HomeFocusRequest } from './hooks/useCameraAnimation';
 import { useFollowSatellite } from './hooks/useFollowSatellite';
+import { useCameraOrbitMode } from './hooks/useCameraOrbitMode';
 import { useAllOrbits } from './hooks/useAllOrbits';
 import { useRadar } from './hooks/useRadar';
 import { useSelectionRing } from './hooks/useSelectionRing';
 import { useHoverNameLabel } from './hooks/useHoverNameLabel';
 import { useTools } from './tools/useTools';
 import type { ToolId } from './tools/types';
+import AttributionStrip from './ui/AttributionStrip';
+import FovNamePreview from './ui/FovNamePreview';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
 import type { LocationStatus } from './ui/RadarHud';
@@ -77,6 +84,15 @@ interface ThreeSceneProps {
     onActiveGroupsChange: React.Dispatch<React.SetStateAction<string[]>>;
     activeToolId: ToolId;
     onActiveToolIdChange: (toolId: ToolId) => void;
+    cameraOrbitMode: CameraOrbitModeId;
+    onCameraOrbitModeChange: (mode: CameraOrbitModeId) => void;
+    bootCameraPose: ShareableCameraPose | null;
+    bootCameraOrbitMode: CameraOrbitModeId;
+    inboundCameraPose: ShareableCameraPose | null;
+    inboundCameraOrbitMode: CameraOrbitModeId;
+    inboundGeneration: number;
+    onSatelliteFocusReady?: (focusSatellite: () => void) => void;
+    onSetRadarTargetReady?: (setRadarTarget: (noradId: number) => void) => void;
 }
 
 const ThreeScene: React.FC<ThreeSceneProps> = ({
@@ -95,6 +111,15 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     onActiveGroupsChange,
     activeToolId,
     onActiveToolIdChange,
+    cameraOrbitMode,
+    onCameraOrbitModeChange,
+    bootCameraPose,
+    bootCameraOrbitMode,
+    inboundCameraPose,
+    inboundCameraOrbitMode,
+    inboundGeneration,
+    onSatelliteFocusReady,
+    onSetRadarTargetReady,
 }) => {
     const [earthLayer, setEarthLayer] = useState<EarthLayerMode>(DEFAULT_EARTH_LAYER);
     const [borderMode, setBorderMode] = useState<BorderMode>(DEFAULT_BORDER_MODE);
@@ -107,9 +132,19 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const [groupsFetchNonce, setGroupsFetchNonce] = useState(0);
     const [focusRequestId, setFocusRequestId] = useState(0);
     const [homeFocusRequest, setHomeFocusRequest] = useState<HomeFocusRequest | null>(null);
+    const [globeEnterRequestId, setGlobeEnterRequestId] = useState(0);
+    const [targetEnterRequestId, setTargetEnterRequestId] = useState(0);
+    const [isEarthFocusActive, setIsEarthFocusActive] = useState(() => bootCameraPose == null);
     const [allOrbitsEnabled, setAllOrbitsEnabled] = useState(false);
     const [satelliteColorMode, setSatelliteColorMode] = useState<SatelliteColorMode>(DEFAULT_SATELLITE_COLOR_MODE);
     const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
+
+    useEffect(() => {
+        if (inboundGeneration === 0) {
+            return;
+        }
+        setIsEarthFocusActive(inboundCameraPose == null);
+    }, [inboundGeneration, inboundCameraPose]);
 
     useEffect(() => {
         if (activeGroups.length === 0) {
@@ -190,18 +225,19 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         onSelectedInVisibleSetChange?.(isSelectedInVisibleSet);
     }, [isSelectedInVisibleSet, onSelectedInVisibleSetChange]);
 
-    const sceneContext = useThreeScene();
+    const sceneContext = useThreeScene(bootCameraPose, bootCameraOrbitMode);
     const { sceneRef, rendererRef, controlsRef, cameraRef, isSceneReady } = sceneContext;
     const didNotifyMapReady = useRef(false);
     const {
-        origin: toolOrigin,
+        radarTarget,
         observer,
         sceneTime,
         overlayHostRef,
         isToolHudOpen,
         activateTool,
-        bindSatelliteOrigin,
-        bindObserverOrigin,
+        setRadarTargetToSatellite,
+        setRadarTargetToObserver,
+        setRadarTargetToObserverIfUnset,
         setObserverFromClick,
         setObserverLocation,
         syncSceneTime,
@@ -223,17 +259,75 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         isFollowing,
         focusRequestId,
         focusFlightUntilMsRef,
+        cameraOrbitMode,
     );
     const updateFollowRef = useRef(updateFollow);
     updateFollowRef.current = updateFollow;
 
-    const { nearby: radarNearby, originLabel: radarOriginLabel, updateRadar } = useRadar(
+    const {
+        applyOrbitPivot,
+        applyOrbitLook,
+        copyOrbitAimWorld,
+        markHomeAsOrbitTarget,
+        markEarthAsOrbitTarget,
+        markSatelliteAsOrbitTarget,
+    } = useCameraOrbitMode(
+        sceneContext,
+        satelliteContext,
+        observer,
+        cameraOrbitMode,
+        isFollowing,
+        focusFlightUntilMsRef,
+        selectedSatellite?.noradId ?? null,
+    );
+    const applyOrbitPivotRef = useRef(applyOrbitPivot);
+    applyOrbitPivotRef.current = applyOrbitPivot;
+    const applyOrbitLookRef = useRef(applyOrbitLook);
+    applyOrbitLookRef.current = applyOrbitLook;
+
+    const prevOrbitModeRef = useRef(cameraOrbitMode);
+    const inboundGenForOrbitRef = useRef(inboundGeneration);
+    useEffect(() => {
+        const inboundChanged = inboundGenForOrbitRef.current !== inboundGeneration;
+        inboundGenForOrbitRef.current = inboundGeneration;
+        const previousMode = prevOrbitModeRef.current;
+        prevOrbitModeRef.current = cameraOrbitMode;
+        if (previousMode === cameraOrbitMode) {
+            return;
+        }
+        if (inboundChanged && inboundGeneration > 0) {
+            return;
+        }
+        if (isFollowing) {
+            return;
+        }
+        if (cameraOrbitMode === CameraOrbitMode.Globe) {
+            setGlobeEnterRequestId((id) => id + 1);
+            return;
+        }
+        if (
+            cameraOrbitMode === CameraOrbitMode.Target
+            && previousMode === CameraOrbitMode.Pov
+        ) {
+            setTargetEnterRequestId((id) => id + 1);
+        }
+    }, [cameraOrbitMode, isFollowing, inboundGeneration]);
+
+    useShareableCameraView(
+        sceneContext,
+        isSceneReady,
+        cameraOrbitMode,
+        inboundCameraPose,
+        inboundCameraOrbitMode,
+        inboundGeneration,
+    );
+
+    const { nearby: radarNearby, satLocation: radarSatLocation, updateRadar } = useRadar(
         sceneContext,
         satelliteContext,
         filteredSatellites,
         activeToolId === 'radar',
-        toolOrigin,
-        observer,
+        radarTarget,
         overlayHostRef,
         isSceneReady,
     );
@@ -252,7 +346,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         updateSelectionRingRef.current = updateSelectionRing;
     });
 
-    const { setHoveredSatellite, updateHoverNameLabel } = useHoverNameLabel(
+    const { updateHoverNameLabel } = useHoverNameLabel(
         sceneContext,
         satelliteContext,
     );
@@ -261,44 +355,65 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         updateHoverNameLabelRef.current = updateHoverNameLabel;
     });
 
-    useEffect(() => {
-        if (!isFollowing || !selectedSatellite) {
-            return;
-        }
-        bindSatelliteOrigin(selectedSatellite.noradId);
-    }, [isFollowing, selectedSatellite, bindSatelliteOrigin]);
+    const { cancelCameraFly } = useCameraAnimation(
+        sceneContext,
+        satelliteContext,
+        selectedSatellite || null,
+        focusRequestId,
+        cameraOrbitMode,
+        focusFlightUntilMsRef,
+        homeFocusRequest,
+        globeEnterRequestId,
+        targetEnterRequestId,
+        copyOrbitAimWorld,
+    );
 
-    useEffect(() => {
-        if (activeToolId === 'none' || toolOrigin || !selectedSatellite) {
-            return;
+    const handleCameraOrbitModeChange = useCallback((mode: CameraOrbitModeId) => {
+        if (mode === CameraOrbitMode.Pov) {
+            const hasVisibleSat = Boolean(selectedSatellite && isSelectedInVisibleSet);
+            if (!hasVisibleSat && !observer) {
+                return;
+            }
         }
-        bindSatelliteOrigin(selectedSatellite.noradId);
-    }, [activeToolId, toolOrigin, selectedSatellite, bindSatelliteOrigin]);
+        onCameraOrbitModeChange(mode);
+    }, [selectedSatellite, isSelectedInVisibleSet, observer, onCameraOrbitModeChange]);
 
     const handleResetCamera = useCallback(() => {
+        cancelCameraFly();
         stopFollowImmediately();
         onFollowingChange(false);
-        if (controlsRef.current) {
-            controlsRef.current.reset();
+        markEarthAsOrbitTarget();
+        setIsEarthFocusActive(true);
+        const camera = cameraRef.current;
+        const controls = controlsRef.current;
+        if (camera && controls) {
+            resetToOpeningCameraFraming(camera, controls);
         }
-    }, [stopFollowImmediately, onFollowingChange, controlsRef]);
+    }, [
+        cancelCameraFly,
+        stopFollowImmediately,
+        onFollowingChange,
+        markEarthAsOrbitTarget,
+        cameraRef,
+        controlsRef,
+    ]);
 
     const handleSatelliteClick = useCallback((sat: Satellite) => {
         if (onSatelliteClick) onSatelliteClick(sat);
-        bindSatelliteOrigin(sat.noradId);
-    }, [onSatelliteClick, bindSatelliteOrigin]);
+    }, [onSatelliteClick]);
 
-    const handleDoubleClickSatellite = useCallback((sat: Satellite) => {
-        handleSatelliteClick(sat);
+    const handleFocusSelectedSatellite = useCallback(() => {
+        if (!selectedSatellite || !isSelectedInVisibleSet) {
+            return;
+        }
+        setIsEarthFocusActive(false);
+        markSatelliteAsOrbitTarget(selectedSatellite.noradId);
         setFocusRequestId((id) => id + 1);
-    }, [handleSatelliteClick]);
+    }, [selectedSatellite, isSelectedInVisibleSet, markSatelliteAsOrbitTarget]);
 
     const handleEarthClick = useCallback((coords: { lat: number; lng: number }) => {
         setObserverFromClick(coords.lat, coords.lng);
-        if (!isFollowing) {
-            bindObserverOrigin();
-        }
-    }, [isFollowing, setObserverFromClick, bindObserverOrigin]);
+    }, [setObserverFromClick]);
 
     const handleRadarNearbyClick = useCallback((noradId: number) => {
         const satelliteMatch = filteredSatellites.find((entry) => entry.noradId === noradId);
@@ -316,25 +431,26 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             return null;
         }
         setObserverLocation(coordinates.lat, coordinates.lng, coordinates.source, coordinates.altM);
-        if (!isFollowing) {
-            bindObserverOrigin();
-        }
+        setRadarTargetToObserverIfUnset(coordinates);
         setLocationStatus('idle');
         return coordinates;
-    }, [bindObserverOrigin, isFollowing, setObserverLocation]);
+    }, [setObserverLocation, setRadarTargetToObserverIfUnset]);
 
     const flyCameraToObserver = useCallback((lat: number, lng: number) => {
+        setIsEarthFocusActive(false);
         stopFollowImmediately();
         onFollowingChange(false);
+        markHomeAsOrbitTarget();
         setHomeFocusRequest((previous) => ({
             id: (previous?.id ?? 0) + 1,
             lat,
             lng,
         }));
-    }, [stopFollowImmediately, onFollowingChange]);
+    }, [stopFollowImmediately, onFollowingChange, markHomeAsOrbitTarget]);
 
     const handleFocusHome = useCallback(async () => {
         if (observer) {
+            setRadarTargetToObserver(observer);
             flyCameraToObserver(observer.lat, observer.lng);
             return;
         }
@@ -345,13 +461,21 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         if (!coordinates) {
             return;
         }
+        setRadarTargetToObserver(coordinates);
         flyCameraToObserver(coordinates.lat, coordinates.lng);
-    }, [observer, locationStatus, handleUseMyLocation, flyCameraToObserver]);
+    }, [
+        observer,
+        locationStatus,
+        handleUseMyLocation,
+        flyCameraToObserver,
+        setRadarTargetToObserver,
+    ]);
 
+    const radarPassObserver = radarTarget?.kind === 'observer' ? radarTarget : null;
     const stationsPassHint = useStationsPassHint(
         filteredSatellites,
         activeGroups,
-        observer,
+        radarPassObserver,
         activeToolId === 'radar',
     );
 
@@ -360,23 +484,18 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         satelliteContext,
         filteredSatellites,
         handleSatelliteClick,
-        setHoveredSatellite,
+        undefined,
         handleEarthClick,
-        handleDoubleClickSatellite,
-        handleResetCamera,
         selectedSatellite?.noradId ?? null,
     );
 
-    useCameraAnimation(
-        sceneContext,
-        satelliteContext,
-        selectedSatellite || null,
-        isSelectedInVisibleSet,
-        focusRequestId,
-        isFollowing,
-        focusFlightUntilMsRef,
-        homeFocusRequest,
-    );
+    useEffect(() => {
+        onSatelliteFocusReady?.(handleFocusSelectedSatellite);
+    }, [handleFocusSelectedSatellite, onSatelliteFocusReady]);
+
+    useEffect(() => {
+        onSetRadarTargetReady?.(setRadarTargetToSatellite);
+    }, [setRadarTargetToSatellite, onSetRadarTargetReady]);
 
     useEffect(() => {
         if (!selectedSatellite) {
@@ -454,11 +573,16 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             }
 
             updateFollowRef.current();
+            applyOrbitPivotRef.current();
             updateRadarRef.current();
             updateSelectionRingRef.current(renderer.domElement.clientHeight);
 
             controls.update();
-            updateHoverNameLabelRef.current(renderer.domElement.clientHeight);
+            applyOrbitLookRef.current();
+            updateHoverNameLabelRef.current(
+                renderer.domElement.clientWidth,
+                renderer.domElement.clientHeight,
+            );
             renderer.render(scene, camera);
 
             if (CONFIG.DEBUG.PERF_LOG) {
@@ -562,6 +686,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     return (
         <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#000' }}>
             <div ref={sceneContext.containerRef} style={{ width: '100%', height: '100%' }} />
+            <FovNamePreview />
 
             {!selectedSatellite && (
                 <div
@@ -585,6 +710,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 </div>
             )}
 
+            <AttributionStrip />
+
             <MapToolbar
                 earthLayer={earthLayer}
                 borderMode={borderMode}
@@ -593,8 +720,11 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 onBorderModeChange={setBorderMode}
                 onWireframeChange={setWireframeEnabled}
                 onResetCamera={handleResetCamera}
+                isEarthFocusActive={isEarthFocusActive}
                 onFocusHome={handleFocusHome}
                 isHomePending={locationStatus === 'pending' && !observer}
+                cameraOrbitMode={cameraOrbitMode}
+                onCameraOrbitModeChange={handleCameraOrbitModeChange}
                 onSearchClick={onSearchClick}
                 isSearchOpen={isSearchOpen}
                 isFollowing={isFollowing}
@@ -607,7 +737,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     if (!selectedSatellite || !isSelectedInVisibleSet) {
                         return;
                     }
-                    bindSatelliteOrigin(selectedSatellite.noradId);
+                    setIsEarthFocusActive(false);
+                    markSatelliteAsOrbitTarget(selectedSatellite.noradId);
+                    cancelCameraFly();
                     onFollowingChange(true);
                 }}
                 allOrbitsEnabled={allOrbitsEnabled}
@@ -615,10 +747,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 activeToolId={activeToolId}
                 isToolHudOpen={isToolHudOpen}
                 onToolSelect={(toolId) => {
-                    activateTool(toolId, {
-                        selectedNoradId: selectedSatellite?.noradId ?? null,
-                        isSelectedVisible: isSelectedInVisibleSet,
-                    });
+                    activateTool(toolId);
                 }}
                 colorMode={satelliteColorMode}
                 onColorModeChange={setSatelliteColorMode}
@@ -626,7 +755,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
             {activeToolId === 'radar' && (
                 <RadarHud
-                    originLabel={radarOriginLabel}
+                    radarTarget={radarTarget}
+                    satLocation={radarSatLocation}
                     nearby={radarNearby}
                     selectedNoradId={selectedSatellite?.noradId ?? null}
                     onNearbyClick={handleRadarNearbyClick}

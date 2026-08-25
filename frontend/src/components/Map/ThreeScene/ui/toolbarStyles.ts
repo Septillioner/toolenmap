@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { CONFIG } from '../../../../config';
 
 export const TOOLBAR = {
     BUTTON_SIZE: 36,
@@ -13,8 +14,11 @@ export const TOOLBAR = {
     STRIP_BLUR_PX: 16,
 } as const;
 
+const DROPUP_OFFSET_PX = 8;
+
 export const DROPUP = {
-    OFFSET_PX: 8,
+    OFFSET_PX: DROPUP_OFFSET_PX,
+    VIEWPORT_CLAMP_PADDING_PX: DROPUP_OFFSET_PX,
     PADDING_PX: 4,
     GAP_PX: 4,
     GROUP_GAP_PX: 4,
@@ -38,7 +42,9 @@ export const HUD_STACK = {
     CLOCK_Z_INDEX: 1000,
     INFO_Z_INDEX: 1000,
     WATERMARK_Z_INDEX: 500,
+    FOV_NAME_CIRCLE_Z_INDEX: 200,
     DOCK_Z_INDEX: 900,
+    DROPUP_Z_INDEX: 1,
 } as const;
 
 export const HUD_FONT = {
@@ -77,9 +83,14 @@ export const HUD_SCROLLBAR = {
     SIZE_PX: 5,
 } as const;
 
+const TOOL_HUD_TABLE_AZ_COL_PX = 36;
+const TOOL_HUD_TABLE_EL_COL_PX = 42;
+const TOOL_HUD_TABLE_RANGE_COL_PX = 44;
+const TOOL_HUD_TABLE_COL_GAP_PX = 6;
+
 export const TOOL_HUD = {
-    WIDTH_PX: 220,
-    VISIBLE_ROWS: 5,
+    WIDTH_PX: CONFIG.TOOLS.HUD_WIDTH_PX,
+    VISIBLE_ROWS: CONFIG.TOOLS.HUD_VISIBLE_ROWS,
     TITLE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
     TITLE_LETTER_SPACING_PX: 1,
     ROW_SIZE_PX: HUD_FONT.BODY_SIZE_PX,
@@ -87,11 +98,22 @@ export const TOOL_HUD = {
     DISTANCE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
     PADDING_Y_PX: 8,
     PADDING_X_PX: 12,
-    HEADER_ROW_COUNT: 2,
+    HEADER_ROW_COUNT: 4,
     ACTION_ROW_COUNT: 2,
-    NAME_MAX_WIDTH_PX: 140,
-    LOOK_NAME_MAX_WIDTH_PX: 72,
+    TABLE_AZ_COL_PX: TOOL_HUD_TABLE_AZ_COL_PX,
+    TABLE_EL_COL_PX: TOOL_HUD_TABLE_EL_COL_PX,
+    TABLE_RANGE_COL_PX: TOOL_HUD_TABLE_RANGE_COL_PX,
+    TABLE_COL_GAP_PX: TOOL_HUD_TABLE_COL_GAP_PX,
+    TABLE_GRID_COLUMNS: `minmax(0, 1fr) ${TOOL_HUD_TABLE_AZ_COL_PX}px ${TOOL_HUD_TABLE_EL_COL_PX}px ${TOOL_HUD_TABLE_RANGE_COL_PX}px`,
     ACTION_BUTTON_HEIGHT_PX: 24,
+    LOOK_ANGLE_DECIMALS: CONFIG.TOOLS.LOOK_ANGLE_DECIMALS,
+} as const;
+
+export const TOOL_HUD_DRAG = {
+    HANDLE_HEIGHT_PX: DROPUP.BUTTON_HEIGHT_PX,
+    DEFAULT_LEFT_PX: TOOLBAR.LEFT_OFFSET,
+    CLAMP_PADDING_PX: DROPUP.VIEWPORT_CLAMP_PADDING_PX,
+    MIN_VISIBLE_WIDTH_PX: TOOLBAR.BUTTON_SIZE,
 } as const;
 
 export const HUD_CLOCK = {
@@ -154,6 +176,17 @@ export const HUD_SEARCH = {
     NORAD_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
 } as const;
 
+export const HUD_CREDIT = {
+    TOP_PX: HUD_SEARCH.TOP_PX,
+    RIGHT_PX: TOOLBAR.LEFT_OFFSET,
+    PADDING_Y_PX: 6,
+    PADDING_X_PX: 10,
+    ROW_GAP_PX: 2,
+    FONT_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
+    FONT_WEIGHT: 500,
+    LINE_HEIGHT: 1.3,
+} as const;
+
 export const HUD_LOADING = {
     BRAND_SIZE: '1rem',
     BRAND_OPACITY: 0.7,
@@ -172,10 +205,12 @@ export const toolbarStripHeightPx = (): number =>
 
 export const toolHudMaxHeightPx = (): number => {
     const rowCount = TOOL_HUD.HEADER_ROW_COUNT + TOOL_HUD.ACTION_ROW_COUNT + TOOL_HUD.VISIBLE_ROWS;
+    const handleExtraPx = TOOL_HUD_DRAG.HANDLE_HEIGHT_PX - TOOL_HUD.ROW_SIZE_PX;
     return (
         TOOL_HUD.PADDING_Y_PX * 2
         + rowCount * TOOL_HUD.ROW_SIZE_PX
         + (rowCount - 1) * DROPUP.GAP_PX
+        + handleExtraPx
     );
 };
 
@@ -186,6 +221,30 @@ export const toolHudStackOffsetPx = (isToolHudOpen: boolean): number =>
     isToolHudOpen
         ? toolHudMaxHeightPx() + HUD_STACK.GAP_PX
         : 0;
+
+export const dropupAboveStripBottomPx = (stackOffsetPx = 0): number =>
+    toolbarStripHeightPx() + DROPUP.OFFSET_PX + stackOffsetPx;
+
+export const dropupAboveTriggerBottomPx = (stackOffsetPx = 0): number =>
+    TOOLBAR.BUTTON_SIZE + DROPUP.OFFSET_PX + stackOffsetPx;
+
+export const dropupAboveStripStyle = (stackOffsetPx = 0): CSSProperties => ({
+    position: 'absolute',
+    left: 0,
+    right: 'auto',
+    top: 'auto',
+    bottom: `${dropupAboveStripBottomPx(stackOffsetPx)}px`,
+    zIndex: HUD_STACK.DROPUP_Z_INDEX,
+});
+
+export const dropupAboveTriggerStyle = (stackOffsetPx = 0): CSSProperties => ({
+    position: 'absolute',
+    left: 0,
+    right: 'auto',
+    top: 'auto',
+    bottom: `${dropupAboveTriggerBottomPx(stackOffsetPx)}px`,
+    zIndex: HUD_STACK.DROPUP_Z_INDEX,
+});
 
 export const hudClockHeightPx = (): number =>
     HUD_CLOCK.PADDING_Y_PX * 2 + HUD_CLOCK.TIME_SIZE_PX;

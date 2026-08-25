@@ -1,15 +1,60 @@
 // Map boot (layer, country lines, which Celestrak groups load, groups dock open/closed):
 // types/earth.ts — DEFAULT_EARTH_LAYER, DEFAULT_BORDER_MODE,
 // DEFAULT_SELECTED_CELESTRAK_GROUPS, DEFAULT_GROUP_SIDEBAR_OPEN, PINNED_CELESTRAK_GROUPS.
+// Camera drag orbit: types/camera.ts — CameraOrbitMode (target | globe | pov), DEFAULT_CAMERA_ORBIT_MODE.
 
-const CONTROLS_MIN_DISTANCE = 1.1;
+const EARTH_RADIUS = 1;
+
+// Closest dolly: stay outside the crust. Atmosphere (ATMOSPHERE_SCALE) may still clip.
+const CONTROLS_MIN_DISTANCE_RADIUS_SCALE = 1.01;
+const CONTROLS_MIN_DISTANCE = EARTH_RADIUS * CONTROLS_MIN_DISTANCE_RADIUS_SCALE;
 const CONTROLS_MAX_DISTANCE = 50;
+// Target-mode sat pivot: stay below FOCUS_DISTANCE so a focused sat is not pushed out.
+const CONTROLS_TARGET_PIVOT_MIN_DISTANCE = 0.05;
 const CONTROLS_ROTATE_SPEED_NEAR = 0.2;
 const CONTROLS_ROTATE_SPEED_FAR = 1;
 const CONTROLS_PAN_SPEED_NEAR = 0.2;
 const CONTROLS_PAN_SPEED_FAR = 1;
-// Distance to Earth origin at which rotate/pan reach FAR (default framing is ~5.8).
+// Distance to Earth origin at which rotate/pan reach FAR (opening shot is INITIAL_CAMERA_DISTANCE).
 const CONTROLS_SPEED_FAR_DISTANCE = 6;
+
+// Opening shot: outside the globe, 3/4 view (elevated, not pole-on or along an axis).
+const INITIAL_CAMERA_DISTANCE_RADIUS_SCALE = 3.5;
+const INITIAL_CAMERA_DISTANCE = EARTH_RADIUS * INITIAL_CAMERA_DISTANCE_RADIUS_SCALE;
+const INITIAL_CAMERA_HEADING_X = 4.5;
+const INITIAL_CAMERA_HEADING_Y = 2;
+const INITIAL_CAMERA_HEADING_Z = 3;
+const INITIAL_CAMERA_HEADING_LENGTH = Math.hypot(
+    INITIAL_CAMERA_HEADING_X,
+    INITIAL_CAMERA_HEADING_Y,
+    INITIAL_CAMERA_HEADING_Z,
+);
+const INITIAL_CAMERA_POSITION = {
+    x: (INITIAL_CAMERA_HEADING_X / INITIAL_CAMERA_HEADING_LENGTH) * INITIAL_CAMERA_DISTANCE,
+    y: (INITIAL_CAMERA_HEADING_Y / INITIAL_CAMERA_HEADING_LENGTH) * INITIAL_CAMERA_DISTANCE,
+    z: (INITIAL_CAMERA_HEADING_Z / INITIAL_CAMERA_HEADING_LENGTH) * INITIAL_CAMERA_DISTANCE,
+};
+const INITIAL_CAMERA_TARGET = { x: 0, y: 0, z: 0 };
+
+// Target Focus: camera offset from the sat. Globe Focus: min extra radius past the sat.
+const ANIMATION_FOCUS_DISTANCE = 0.3;
+const ANIMATION_GLOBE_FOCUS_CLEARANCE = ANIMATION_FOCUS_DISTANCE;
+const ANIMATION_FOCUS_DURATION_MS = 1500;
+// Switching Target→Globe from a close sat/observer pivot: pull out to opening globe radius.
+const ANIMATION_GLOBE_ENTER_MIN_DISTANCE = INITIAL_CAMERA_DISTANCE;
+const ANIMATION_HOME_FOCUS_DISTANCE = 1.2;
+const ANIMATION_HOME_FOCUS_DURATION_MS = 1500;
+// POV: sit at the host, look at Earth origin. World +Y projected onto the view plane
+// so the globe is not sideways; fallback +Z when the look is aligned with +Y (poles).
+const ANIMATION_POV_WORLD_UP = { x: 0, y: 1, z: 0 };
+const ANIMATION_POV_UP_FALLBACK = { x: 0, y: 0, z: 1 };
+const ANIMATION_POV_UP_DEGENERATE_DOT = 0.98;
+
+// Near plane must sit inside the min-zoom surface gap so close dolly does not clip the crust.
+const MIN_ZOOM_SURFACE_GAP = CONTROLS_MIN_DISTANCE - EARTH_RADIUS;
+const SCENE_CAMERA_NEAR = MIN_ZOOM_SURFACE_GAP * 0.5;
+// Must stay > SCENE.NEAR so a surface observer does not near-clip the crust.
+const ANIMATION_POV_MIN_EARTH_CLEARANCE = MIN_ZOOM_SURFACE_GAP;
 
 const RADAR_RING_RADII_KM = [100, 500, 1000, 2000] as const;
 const RADAR_RING_SEGMENTS = 64;
@@ -19,9 +64,12 @@ const RADAR_GUIDE_COLOR = 0x00cc44;
 const RADAR_GUIDE_SHOW_KM = 1000;
 const RADAR_MAX_GUIDE_LINES = 16;
 const RADAR_GUIDE_OPACITY = 0.85;
+const TOOLS_HUD_VISIBLE_ROWS = 8;
+const TOOLS_HUD_WIDTH_PX = 300;
+const TOOLS_LOOK_ANGLE_DECIMALS = 0;
 
 // Unlit black globe (default layer): no albedo / land / limb channel may exceed this.
-const EARTH_BLACK_CHANNEL_MAX = 0x20;
+const EARTH_BLACK_CHANNEL_MAX = 0x12;
 const RGB_CHANNEL_HEX_WIDTH = 2;
 
 const clampEarthBlackChannel = (channel: number): number =>
@@ -53,14 +101,16 @@ export const CONFIG = {
     SCENE: {
         BACKGROUND_COLOR: '#000000',
         FOV: 25,
-        NEAR: 0.1,
+        NEAR: SCENE_CAMERA_NEAR,
         FAR: 5000,
         MAX_PIXEL_RATIO: 1.5,
         ANTIALIAS: true,
         MSAA_SAMPLES: 4,
         ALPHA: false,
         POWER_PREFERENCE: 'high-performance' as const,
-        INITIAL_CAMERA_POSITION: { x: 4.5, y: 2, z: 3 }
+        INITIAL_CAMERA_DISTANCE,
+        INITIAL_CAMERA_POSITION,
+        INITIAL_CAMERA_TARGET,
     },
 
     SUN: {
@@ -70,7 +120,7 @@ export const CONFIG = {
 
     // Earth Settings
     EARTH: {
-        RADIUS: 1, // Normalized radius
+        RADIUS: EARTH_RADIUS,
         SEGMENTS: 96,
         BUMP_SCALE: 0.08,
         ROUGHNESS_LOW: 0.16,
@@ -93,7 +143,7 @@ export const CONFIG = {
         LAND_SHELL_SCALE: 1.0015,
         BORDER_SHELL_SCALE: 1.003,
         COUNTRY_OUTLINE_RADIUS_SCALE: 1.0025,
-        COUNTRY_OUTLINE_OPACITY: 0.85,
+        COUNTRY_OUTLINE_OPACITY: 0.25,
         COUNTRY_OUTLINE_RENDER_ORDER: 2,
         WIREFRAME_COLOR: '#3a3a3a',
         WIREFRAME_OPACITY: 0.6,
@@ -146,6 +196,17 @@ export const CONFIG = {
         // was larger than the previous 0.012 hover-ring hole and stole hits across the globe).
         HOVER_PICK_RADIUS_PX: 4,
         CLICK_PICK_RADIUS_PX: 8,
+        // Name preview: one screen-space FOV circle at viewport center (NDC 0,0).
+        // Radius is this fraction of min(canvas CSS width, height). Labels only for
+        // sats whose projection is inside the circle, and only when that count is
+        // <= FOV_NAME_MAX_IN_CIRCLE. Sprite pool size equals the cap (not 8000).
+        FOV_NAME_MAX_IN_CIRCLE: 40,
+        FOV_NAME_RADIUS_VIEWPORT_FRACTION: 0.48,
+        FOV_NAME_CENTER_NDC_X: 0,
+        FOV_NAME_CENTER_NDC_Y: 0,
+        FOV_NAME_CIRCLE_STROKE_COLOR: '#ffffff',
+        FOV_NAME_CIRCLE_STROKE_OPACITY: 0.16,
+        FOV_NAME_CIRCLE_STROKE_WIDTH_PX: 1,
     },
 
     // Orbit Settings
@@ -184,15 +245,22 @@ export const CONFIG = {
         PAN_SPEED_FAR: CONTROLS_PAN_SPEED_FAR,
         SPEED_NEAR_DISTANCE: CONTROLS_MIN_DISTANCE,
         SPEED_FAR_DISTANCE: CONTROLS_SPEED_FAR_DISTANCE,
+        TARGET_PIVOT_MIN_DISTANCE: CONTROLS_TARGET_PIVOT_MIN_DISTANCE,
     },
 
     // Animation / Interaction
     ANIMATION: {
-        FOCUS_DURATION: 1500, // ms for camera to fly to satellite
-        FOCUS_DISTANCE: 0.3, // Distance from satellite when focused
+        FOCUS_DURATION: ANIMATION_FOCUS_DURATION_MS,
+        FOCUS_DISTANCE: ANIMATION_FOCUS_DISTANCE,
+        GLOBE_FOCUS_CLEARANCE: ANIMATION_GLOBE_FOCUS_CLEARANCE,
+        GLOBE_ENTER_MIN_DISTANCE: ANIMATION_GLOBE_ENTER_MIN_DISTANCE,
         // Home: fly to the geographic observer (EarthPickGroup lat/lng), not planet center.
-        HOME_FOCUS_DURATION: 1500,
-        HOME_FOCUS_DISTANCE: 1.2,
+        HOME_FOCUS_DURATION: ANIMATION_HOME_FOCUS_DURATION_MS,
+        HOME_FOCUS_DISTANCE: ANIMATION_HOME_FOCUS_DISTANCE,
+        POV_WORLD_UP: ANIMATION_POV_WORLD_UP,
+        POV_UP_FALLBACK: ANIMATION_POV_UP_FALLBACK,
+        POV_UP_DEGENERATE_DOT: ANIMATION_POV_UP_DEGENERATE_DOT,
+        POV_MIN_EARTH_CLEARANCE: ANIMATION_POV_MIN_EARTH_CLEARANCE,
     },
 
     // LERP_FACTOR stays below CONTROLS.DAMPING_FACTOR so tracking does not fight orbit damping.
@@ -211,7 +279,7 @@ export const CONFIG = {
         // RANGE_KM is the outer ring (list cull). GUIDE_SHOW_KM gates origin→sat lines. Not a HUD map.
         RING_RADII_KM: RADAR_RING_RADII_KM,
         RANGE_KM: RADAR_RING_RADII_KM[RADAR_RING_RADII_KM.length - 1],
-        MAX_RESULTS: 8,
+        MAX_RESULTS: TOOLS_HUD_VISIBLE_ROWS,
         MAX_GUIDE_LINES: RADAR_MAX_GUIDE_LINES,
         RING_COLOR: RADAR_RING_COLOR,
         GUIDE_COLOR: RADAR_GUIDE_COLOR,
@@ -228,6 +296,9 @@ export const CONFIG = {
     TOOLS: {
         DEFAULT_ID: 'none' as const,
         DEFAULT_OBSERVER_ALT_M: 0,
+        HUD_VISIBLE_ROWS: TOOLS_HUD_VISIBLE_ROWS,
+        HUD_WIDTH_PX: TOOLS_HUD_WIDTH_PX,
+        LOOK_ANGLE_DECIMALS: TOOLS_LOOK_ANGLE_DECIMALS,
         SCENE_TIME_TICK_MS: 1000,
         GEOLOCATION_TIMEOUT_MS: 8000,
         GEOLOCATION_MAXIMUM_AGE_MS: 300000,

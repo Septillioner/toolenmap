@@ -43,9 +43,16 @@ const UNKNOWN_GROUP_LABEL = 'Unknown group';
 const COPY_VIEW_LABEL = 'Copy view';
 const COPIED_VIEW_LABEL = 'Copied';
 const COPY_VIEW_FAILED_LABEL = 'Copy failed';
+const FOCUS_ACTION_LABEL = 'Focus';
+const SET_RADAR_TARGET_LABEL = 'Set radar target';
 const COPY_FEEDBACK_MS = 2000;
 const SHOW_IN_GROUP_BUTTON_MARGIN_TOP_PX = 10;
 const SHOW_IN_GROUP_BUTTON_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
+const ACTIONS_MARGIN_TOP_PX = 10;
+const ACTION_BUTTON_PADDING_Y_PX = DROPUP.GAP_PX + 2;
+const ACTION_BUTTON_PADDING_X_PX = DROPUP.BUTTON_PADDING_X_PX + 4;
+const ACTION_BUTTON_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
+const ACTIONS_GAP_PX = DROPUP.GAP_PX;
 const TLE_TOGGLE_MARGIN_TOP_PX = 10;
 const TLE_TOGGLE_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
 const TLE_SECTION_MARGIN_TOP_PX = 8;
@@ -67,6 +74,8 @@ interface SatelliteInfoProps {
     onShowInGroup?: (groupId: string) => void;
     liveTrack?: SatelliteLiveTrack | null;
     viewHref?: string;
+    onFocus?: () => void;
+    onSetRadarTarget?: (noradId: number) => void;
 }
 
 function readDeclaredGroupName(satellite: Satellite): string | undefined {
@@ -168,6 +177,8 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     onShowInGroup,
     liveTrack = null,
     viewHref,
+    onFocus,
+    onSetRadarTarget,
 }) => {
     const [isTleOpen, setIsTleOpen] = useState(false);
     const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -193,6 +204,8 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
 
     const resolvedGroupId = resolveSatelliteGroupId(satellite);
     const canShowInGroup = Boolean(resolvedGroupId && onShowInGroup);
+    const canFocus = Boolean(onFocus) && isInVisibleGroup;
+    const canSetRadarTarget = Boolean(onSetRadarTarget);
 
     return (
         <div style={{
@@ -319,6 +332,25 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
             <div
                 style={{
                     display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: `${ACTIONS_GAP_PX}px`,
+                    marginTop: `${ACTIONS_MARGIN_TOP_PX}px`,
+                }}
+            >
+                <CardActionButton disabled={!canFocus} onClick={() => onFocus?.()}>
+                    {FOCUS_ACTION_LABEL}
+                </CardActionButton>
+                <CardActionButton
+                    disabled={!canSetRadarTarget}
+                    onClick={() => onSetRadarTarget?.(satellite.noradId)}
+                >
+                    {SET_RADAR_TARGET_LABEL}
+                </CardActionButton>
+            </div>
+
+            <div
+                style={{
+                    display: 'flex',
                     flexDirection: 'column',
                     gap: `${SECONDARY_GAP_PX}px`,
                     marginTop: `${DROPUP.GAP_PX * 2}px`,
@@ -414,6 +446,34 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
         </div>
     );
 };
+
+const CardActionButton: React.FC<{
+    disabled: boolean;
+    onClick: () => void;
+    children: string;
+}> = ({ disabled, onClick, children }) => (
+    <button
+        type="button"
+        className={HUD_FOCUSABLE_CLASS}
+        disabled={disabled}
+        onClick={onClick}
+        style={{
+            padding: `${ACTION_BUTTON_PADDING_Y_PX}px ${ACTION_BUTTON_PADDING_X_PX}px`,
+            background: disabled ? HUD_COLORS.HEADER_FILL : HUD_COLORS.ACCENT_FILL,
+            border: `1px solid ${disabled ? HUD_COLORS.BORDER : HUD_COLORS.ACCENT}`,
+            borderRadius: `${DROPUP.BUTTON_RADIUS_PX}px`,
+            color: disabled ? HUD_COLORS.TEXT_DIM : HUD_COLORS.ACCENT,
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            fontSize: `${ACTION_BUTTON_FONT_SIZE_PX}px`,
+            fontFamily: 'inherit',
+            fontWeight: 600,
+            outline: 'none',
+            whiteSpace: 'nowrap',
+        }}
+    >
+        {children}
+    </button>
+);
 
 const numericValueStyle: React.CSSProperties = {
     color: HUD_COLORS.TEXT,

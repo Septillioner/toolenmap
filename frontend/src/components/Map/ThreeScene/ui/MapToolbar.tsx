@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { House, Layers, LocateFixed, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
+import { Crosshair, Eye, Globe, House, Layers, LocateFixed, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
 import LayerPanel from './LayerPanel';
 import ColorModeDropup from './ColorModeDropup';
 import ColorScaleLegend from './ColorScaleLegend';
@@ -9,12 +9,14 @@ import {
     DROPUP,
     HUD_COLORS,
     TOOLBAR,
+    dropupAboveTriggerStyle,
     hudStripStyle,
     stripButtonStyle,
     toolbarDividerStyle,
     toolHudStackOffsetPx,
 } from './toolbarStyles';
 import type { BorderMode, EarthLayerMode } from '../../../../types/earth';
+import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
 import {
     DEFAULT_SATELLITE_COLOR_MODE,
     isSatelliteColorScaleMode,
@@ -22,8 +24,11 @@ import {
 } from '../../../../types/satellite';
 import type { ActiveToolId, ToolId } from '../tools/types';
 
-const FOLLOW_BUTTON_TITLE = 'Follow satellite';
+const FOLLOW_BUTTON_TITLE = 'Follow satellite (camera chases)';
 const STOP_FOLLOW_TITLE = 'Stop following';
+const ORBIT_TARGET_TITLE = 'Target-oriented (orbit around selection)';
+const ORBIT_GLOBE_TITLE = 'Globe-oriented (orbit around Earth)';
+const ORBIT_POV_TITLE = 'POV';
 const LAYERS_TITLE = 'Map configuration';
 const HOME_TITLE = 'Home';
 const FOCUS_EARTH_TITLE = 'Focus Earth';
@@ -45,8 +50,11 @@ interface MapToolbarProps {
     onBorderModeChange: (mode: BorderMode) => void;
     onWireframeChange: (enabled: boolean) => void;
     onResetCamera: () => void;
+    isEarthFocusActive: boolean;
     onFocusHome: () => void;
     isHomePending: boolean;
+    cameraOrbitMode: CameraOrbitModeId;
+    onCameraOrbitModeChange: (mode: CameraOrbitModeId) => void;
     onSearchClick: () => void;
     isSearchOpen: boolean;
     isFollowing: boolean;
@@ -131,8 +139,11 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     onBorderModeChange,
     onWireframeChange,
     onResetCamera,
+    isEarthFocusActive,
     onFocusHome,
     isHomePending,
+    cameraOrbitMode,
+    onCameraOrbitModeChange,
     onSearchClick,
     isSearchOpen,
     isFollowing,
@@ -205,15 +216,13 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         };
     }, []);
 
-    const showFollow = canFollow || isFollowing;
+    const showFollow = (canFollow || isFollowing) && cameraOrbitMode !== CameraOrbitMode.Pov;
     const hudStackOffsetPx = toolHudStackOffsetPx(isToolHudOpen);
-    const colorDropupBottom = `calc(100% + ${DROPUP.OFFSET_PX}px)`;
     const isToolActive = activeToolId !== 'none';
 
     return (
         <div
             style={{
-                ...hudStripStyle(),
                 position: 'absolute',
                 bottom: `${TOOLBAR.BOTTOM_OFFSET}px`,
                 left: `${TOOLBAR.LEFT_OFFSET}px`,
@@ -222,6 +231,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
             aria-label="Map toolbar"
             aria-keyshortcuts={SHORTCUTS_TOGGLE_KEY}
         >
+            <div style={{ ...hudStripStyle(), position: 'relative', overflow: 'visible' }}>
             <ToolbarIconButton
                 title={HOME_TITLE}
                 ariaBusy={isHomePending}
@@ -231,8 +241,43 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 <House size={TOOLBAR.ICON_SIZE} />
             </ToolbarIconButton>
 
-            <ToolbarIconButton title={FOCUS_EARTH_TITLE} onClick={onResetCamera}>
+            <ToolbarIconButton
+                title={FOCUS_EARTH_TITLE}
+                ariaPressed={isEarthFocusActive}
+                active={isEarthFocusActive}
+                onClick={onResetCamera}
+            >
                 <Scan size={TOOLBAR.ICON_SIZE} />
+            </ToolbarIconButton>
+
+            <ToolbarIconButton
+                title={ORBIT_TARGET_TITLE}
+                ariaLabel={ORBIT_TARGET_TITLE}
+                ariaPressed={cameraOrbitMode === CameraOrbitMode.Target}
+                active={cameraOrbitMode === CameraOrbitMode.Target}
+                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Target)}
+            >
+                <Crosshair size={TOOLBAR.ICON_SIZE} />
+            </ToolbarIconButton>
+
+            <ToolbarIconButton
+                title={ORBIT_GLOBE_TITLE}
+                ariaLabel={ORBIT_GLOBE_TITLE}
+                ariaPressed={cameraOrbitMode === CameraOrbitMode.Globe}
+                active={cameraOrbitMode === CameraOrbitMode.Globe}
+                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Globe)}
+            >
+                <Globe size={TOOLBAR.ICON_SIZE} />
+            </ToolbarIconButton>
+
+            <ToolbarIconButton
+                title={ORBIT_POV_TITLE}
+                ariaLabel={ORBIT_POV_TITLE}
+                ariaPressed={cameraOrbitMode === CameraOrbitMode.Pov}
+                active={cameraOrbitMode === CameraOrbitMode.Pov}
+                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Pov)}
+            >
+                <Eye size={TOOLBAR.ICON_SIZE} />
             </ToolbarIconButton>
 
             {showFollow && (
@@ -269,7 +314,6 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                             onToolSelect(toolId);
                             setIsToolsOpen(false);
                         }}
-                        stackOffsetPx={hudStackOffsetPx}
                     />
                 )}
             </div>
@@ -324,9 +368,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 {(isColorOpen || isSatelliteColorScaleMode(colorMode)) && (
                     <div
                         style={{
-                            position: 'absolute',
-                            left: 0,
-                            bottom: colorDropupBottom,
+                            ...dropupAboveTriggerStyle(),
                             display: 'flex',
                             flexDirection: 'column-reverse',
                             alignItems: 'flex-start',
@@ -359,8 +401,9 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
             )}
 
             {isShortcutsOpen && (
-                <ShortcutsPopover bottomOffsetPx={DROPUP.OFFSET_PX + hudStackOffsetPx} />
+                <ShortcutsPopover stackOffsetPx={hudStackOffsetPx} />
             )}
+            </div>
         </div>
     );
 };

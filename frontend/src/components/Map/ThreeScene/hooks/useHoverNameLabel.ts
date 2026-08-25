@@ -1,27 +1,40 @@
 import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { CONFIG } from '../../../../config';
-import type { Satellite } from '../../../../types/satellite';
+import {
+    fovNameCircleCenterPx,
+    fovNameCircleRadiusPx,
+    isCanvasPointInsideFovCircle,
+    ndcToCanvasPx,
+} from '../fovNameCircle';
+import { EARTH_PICK_GROUP_NAME } from '../earth/createEarth';
 import { readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import { HUD_FONT } from '../ui/toolbarStyles';
 
 const FADE_MS = 180;
 const LABEL_COLOR_CSS = '#ffffff';
 const LABEL_COLOR = 0xffffff;
-const LABEL_NAME = 'HoverSatelliteName';
+const LABEL_GROUP_NAME = 'SatelliteNameLabels';
+const LABEL_SPRITE_NAME = 'SatelliteNameLabel';
 const LABEL_GAP_PX = 8;
 const LABEL_ABOVE_PX = CONFIG.SATELLITE.HOVER_RING_OUTER + LABEL_GAP_PX;
 const LABEL_PAD_X_PX = 4;
 const LABEL_PAD_Y_PX = 2;
 const LABEL_TEXTURE_MAX_PIXEL_RATIO = 2;
 const LABEL_RENDER_ORDER = CONFIG.SATELLITE.HOVER_RING_RENDER_ORDER + 1;
-const MIN_CANVAS_HEIGHT_PX = 1;
+const MIN_CANVAS_SIZE_PX = 1;
 const PERSPECTIVE_FRUSTUM_HEIGHT_FACTOR = 2;
 const HALF_FOV = 0.5;
 const OPACITY_VISIBLE_EPSILON = 0.001;
 const VIEW_SPACE_IN_FRONT_Z = 0;
 const WIDTH_CSS_KEY = 'labelWidthCss';
 const HEIGHT_CSS_KEY = 'labelHeightCss';
+const POSITION_COMPONENTS = 3;
+const SPRITE_COUNT = CONFIG.SATELLITE.FOV_NAME_MAX_IN_CIRCLE;
+const UNASSIGNED_INDEX = -1;
+const EARTH_OCCLUSION_RADIUS = CONFIG.EARTH.RADIUS;
+const QUADRATIC_A = 1;
+const RAY_T_EPSILON = 1e-6;
 
 interface SceneContext {
     sceneRef: React.MutableRefObject<THREE.Scene | null>;
@@ -33,6 +46,19 @@ interface SatelliteContext {
     satelliteDataRef: React.MutableRefObject<SatelliteEntry[]>;
 }
 
+interface LabelSlot {
+    sprite: THREE.Sprite;
+    noradId: number | null;
+    index: number;
+    paintedName: string;
+    opacity: number;
+}
+
+interface DesiredLabel {
+    index: number;
+    name: string;
+}
+
 const skipRaycast: THREE.Object3D['raycast'] = () => {};
 
 const worldSizeOfCssPixel = (
@@ -40,7 +66,7 @@ const worldSizeOfCssPixel = (
     distance: number,
     canvasHeightPx: number,
 ): number => {
-    const height = Math.max(canvasHeightPx, MIN_CANVAS_HEIGHT_PX);
+    const height = Math.max(canvasHeightPx, MIN_CANVAS_SIZE_PX);
     const halfFovRad = THREE.MathUtils.degToRad(camera.fov) * HALF_FOV;
     return (PERSPECTIVE_FRUSTUM_HEIGHT_FACTOR * Math.tan(halfFovRad) * distance) / height;
 };
@@ -113,70 +139,271 @@ const isInFrontOfCamera = (worldPosition: THREE.Vector3, camera: THREE.Perspecti
     return viewScratch.z < VIEW_SPACE_IN_FRONT_Z;
 };
 
+const createLabelSprite = (): THREE.Sprite => {
+    const placeholder = document.createElement('canvas');
+    placeholder.width = 1;
+    placeholder.height = 1;
+    const placeholderTexture = new THREE.CanvasTexture(placeholder);
+    const material = new THREE.SpriteMaterial({
+        map: placeholderTexture,
+        color: LABEL_COLOR,
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+        sizeAttenuation: true,
+        blending: THREE.NormalBlending,
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.name = LABEL_SPRITE_NAME;
+    sprite.visible = false;
+    sprite.renderOrder = LABEL_RENDER_ORDER;
+    sprite.frustumCulled = false;
+    sprite.raycast = skipRaycast;
+    sprite.center.set(0.5, 0);
+    return sprite;
+};
+
+const cameraLocalFromWorld = (
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    target: THREE.Vector3,
+): void => {
+    target.copy(camera.position);
+    const earthGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    if (!earthGroup) {
+        return;
+    }
+    earthGroup.updateMatrixWorld();
+    earthGroup.worldToLocal(target);
+};
+
+const isOccludedByEarth = (
+    cameraLocal: THREE.Vector3,
+    satLocal: THREE.Vector3,
+    rayScratch: THREE.Vector3,
+): boolean => {
+    rayScratch.copy(satLocal).sub(cameraLocal);
+    const distanceToSat = rayScratch.length();
+    if (distanceToSat <= RAY_T_EPSILON) {
+        return true;
+    }
+    // Sat dots depth-test against Earth. Counting through-globe projections
+    // would keep density > cap whenever the disk fills the FOV circle.
+    rayScratch.multiplyScalar(1 / distanceToSat);
+    const quadraticB = 2 * cameraLocal.dot(rayScratch);
+    const quadraticC = cameraLocal.lengthSq() - (EARTH_OCCLUSION_RADIUS * EARTH_OCCLUSION_RADIUS);
+    const discriminant = (quadraticB * quadraticB) - (4 * QUADRATIC_A * quadraticC);
+    if (discriminant <= 0) {
+        return false;
+    }
+    const sqrtDiscriminant = Math.sqrt(discriminant);
+    const hitNear = (-quadraticB - sqrtDiscriminant) / (2 * QUADRATIC_A);
+    const hitFar = (-quadraticB + sqrtDiscriminant) / (2 * QUADRATIC_A);
+    const firstPositiveHit = hitNear > RAY_T_EPSILON ? hitNear : hitFar;
+    return firstPositiveHit > RAY_T_EPSILON && firstPositiveHit < distanceToSat;
+};
+
+const readLocalSat = (
+    positions: Float32Array,
+    index: number,
+    target: THREE.Vector3,
+): boolean => {
+    const offset = index * POSITION_COMPONENTS;
+    const x = positions[offset];
+    const y = positions[offset + 1];
+    const z = positions[offset + 2];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+        return false;
+    }
+    target.set(x, y, z);
+    return true;
+};
+
+const resolveSlotIndex = (slot: LabelSlot, data: SatelliteEntry[]): number => {
+    if (slot.noradId === null) {
+        return UNASSIGNED_INDEX;
+    }
+    const cached = slot.index;
+    if (cached >= 0 && cached < data.length && data[cached].noradId === slot.noradId) {
+        return cached;
+    }
+    const found = data.findIndex((entry) => entry.noradId === slot.noradId);
+    slot.index = found;
+    return found;
+};
+
+const poseNameSprite = (
+    sprite: THREE.Sprite,
+    worldPosition: THREE.Vector3,
+    camera: THREE.PerspectiveCamera,
+    cameraUp: THREE.Vector3,
+    canvasHeightPx: number,
+): boolean => {
+    const widthCss = sprite.userData[WIDTH_CSS_KEY] as number | undefined;
+    const heightCss = sprite.userData[HEIGHT_CSS_KEY] as number | undefined;
+    if (!widthCss || !heightCss) {
+        sprite.visible = false;
+        return false;
+    }
+
+    cameraUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    const distance = camera.position.distanceTo(worldPosition);
+    const pixelSize = worldSizeOfCssPixel(camera, distance, canvasHeightPx);
+    worldPosition.addScaledVector(cameraUp, LABEL_ABOVE_PX * pixelSize);
+    sprite.position.copy(worldPosition);
+    sprite.scale.set(widthCss * pixelSize, heightCss * pixelSize, 1);
+    sprite.visible = true;
+    return true;
+};
+
+const fadeToward = (current: number, target: number, fadeStep: number): number => {
+    if (current < target) {
+        return Math.min(target, current + fadeStep);
+    }
+    if (current > target) {
+        return Math.max(target, current - fadeStep);
+    }
+    return current;
+};
+
+const findFreeLabelSlot = (slots: LabelSlot[], desired: Map<number, DesiredLabel>): LabelSlot | undefined => {
+    let stealSlot: LabelSlot | undefined;
+    for (const slot of slots) {
+        if (slot.noradId !== null && desired.has(slot.noradId)) {
+            continue;
+        }
+        if (slot.noradId === null || slot.opacity <= OPACITY_VISIBLE_EPSILON) {
+            return slot;
+        }
+        if (!stealSlot || slot.opacity < stealSlot.opacity) {
+            stealSlot = slot;
+        }
+    }
+    return stealSlot;
+};
+
+const collectFovNameLabels = (
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    positions: Float32Array,
+    data: SatelliteEntry[],
+    canvasWidthPx: number,
+    canvasHeightPx: number,
+    cameraLocal: THREE.Vector3,
+    satLocal: THREE.Vector3,
+    rayScratch: THREE.Vector3,
+    worldScratch: THREE.Vector3,
+    viewScratch: THREE.Vector3,
+    ndcScratch: THREE.Vector3,
+    canvasPoint: { x: number; y: number },
+    desired: Map<number, DesiredLabel>,
+): void => {
+    desired.clear();
+    const radiusPx = fovNameCircleRadiusPx(canvasWidthPx, canvasHeightPx);
+    if (radiusPx <= 0) {
+        return;
+    }
+    const center = fovNameCircleCenterPx(canvasWidthPx, canvasHeightPx);
+    const densityCap = CONFIG.SATELLITE.FOV_NAME_MAX_IN_CIRCLE;
+    const count = Math.min(data.length, Math.floor(positions.length / POSITION_COMPONENTS));
+    let inCircleCount = 0;
+
+    cameraLocalFromWorld(scene, camera, cameraLocal);
+
+    for (let i = 0; i < count; i++) {
+        const name = data[i].name;
+        if (!name) {
+            continue;
+        }
+        if (!readLocalSat(positions, i, satLocal)) {
+            continue;
+        }
+        if (isOccludedByEarth(cameraLocal, satLocal, rayScratch)) {
+            continue;
+        }
+
+        const worldPosition = readSatelliteWorldPosition(scene, positions, i, worldScratch);
+        if (!Number.isFinite(worldPosition.x) || !Number.isFinite(worldPosition.y) || !Number.isFinite(worldPosition.z)) {
+            continue;
+        }
+        if (!isInFrontOfCamera(worldPosition, camera, viewScratch)) {
+            continue;
+        }
+
+        ndcScratch.copy(worldPosition).project(camera);
+        if (!Number.isFinite(ndcScratch.x) || !Number.isFinite(ndcScratch.y)) {
+            continue;
+        }
+        ndcToCanvasPx(ndcScratch.x, ndcScratch.y, canvasWidthPx, canvasHeightPx, canvasPoint);
+        if (!isCanvasPointInsideFovCircle(canvasPoint.x, canvasPoint.y, center.x, center.y, radiusPx)) {
+            continue;
+        }
+
+        inCircleCount += 1;
+        if (inCircleCount > densityCap) {
+            desired.clear();
+            return;
+        }
+        desired.set(data[i].noradId, { index: i, name });
+    }
+};
+
 export const useHoverNameLabel = (
     { sceneRef, cameraRef }: SceneContext,
     { satellitePositionsRef, satelliteDataRef }: SatelliteContext,
 ) => {
-    const spriteRef = useRef<THREE.Sprite | null>(null);
-    const hoveredSatRef = useRef<Satellite | null>(null);
-    const trackedNoradIdRef = useRef<number | null>(null);
-    const paintedNameRef = useRef<string>('');
-    const opacityRef = useRef(0);
+    const slotsRef = useRef<LabelSlot[]>([]);
     const lastFadeAtMsRef = useRef<number | null>(null);
     const positionScratch = useRef(new THREE.Vector3());
     const cameraUpScratch = useRef(new THREE.Vector3());
     const viewScratch = useRef(new THREE.Vector3());
-
-    const setHoveredSatellite = useCallback((satellite: Satellite | null) => {
-        hoveredSatRef.current = satellite;
-    }, []);
+    const ndcScratch = useRef(new THREE.Vector3());
+    const cameraLocalScratch = useRef(new THREE.Vector3());
+    const satLocalScratch = useRef(new THREE.Vector3());
+    const rayScratch = useRef(new THREE.Vector3());
+    const canvasPointScratch = useRef({ x: 0, y: 0 });
+    const desiredRef = useRef<Map<number, DesiredLabel>>(new Map());
 
     useEffect(() => {
         if (!sceneRef.current) {
             return;
         }
 
-        const placeholder = document.createElement('canvas');
-        placeholder.width = 1;
-        placeholder.height = 1;
-        const placeholderTexture = new THREE.CanvasTexture(placeholder);
-        const material = new THREE.SpriteMaterial({
-            map: placeholderTexture,
-            color: LABEL_COLOR,
-            transparent: true,
-            opacity: 0,
-            depthTest: false,
-            depthWrite: false,
-            toneMapped: false,
-            sizeAttenuation: true,
-            blending: THREE.NormalBlending,
-        });
-        const sprite = new THREE.Sprite(material);
-        sprite.name = LABEL_NAME;
-        sprite.visible = false;
-        sprite.renderOrder = LABEL_RENDER_ORDER;
-        sprite.frustumCulled = false;
-        sprite.raycast = skipRaycast;
-        sprite.center.set(0.5, 0);
-
-        sceneRef.current.add(sprite);
-        spriteRef.current = sprite;
+        const group = new THREE.Group();
+        group.name = LABEL_GROUP_NAME;
+        const slots: LabelSlot[] = [];
+        for (let i = 0; i < SPRITE_COUNT; i++) {
+            const sprite = createLabelSprite();
+            group.add(sprite);
+            slots.push({
+                sprite,
+                noradId: null,
+                index: UNASSIGNED_INDEX,
+                paintedName: '',
+                opacity: 0,
+            });
+        }
+        sceneRef.current.add(group);
+        slotsRef.current = slots;
 
         return () => {
-            if (sceneRef.current && sprite) {
-                sceneRef.current.remove(sprite);
+            group.removeFromParent();
+            for (const slot of slots) {
+                const material = slot.sprite.material;
+                disposeSpriteMap(material);
+                material.dispose();
             }
-            disposeSpriteMap(material);
-            material.dispose();
-            spriteRef.current = null;
+            slotsRef.current = [];
         };
     }, [sceneRef]);
 
-    const updateHoverNameLabel = useCallback((canvasHeightPx: number) => {
+    const updateHoverNameLabel = useCallback((canvasWidthPx: number, canvasHeightPx: number) => {
         const scene = sceneRef.current;
-        const sprite = spriteRef.current;
         const camera = cameraRef.current;
-        if (!sprite || !camera || !scene) {
+        const slots = slotsRef.current;
+        if (!camera || !scene || slots.length === 0) {
             return;
         }
 
@@ -185,84 +412,110 @@ export const useHoverNameLabel = (
         lastFadeAtMsRef.current = nowMs;
         const fadeStep = (nowMs - lastFadeAtMs) / FADE_MS;
 
-        const hovered = hoveredSatRef.current;
-        const hoveredName = hovered?.name.trim() ?? '';
-        const targetOpacity = hovered && hoveredName.length > 0 ? 1 : 0;
-
-        if (hovered && hoveredName.length > 0) {
-            trackedNoradIdRef.current = hovered.noradId;
-            if (hoveredName !== paintedNameRef.current) {
-                if (applyNameTexture(sprite, hoveredName)) {
-                    paintedNameRef.current = hoveredName;
-                } else {
-                    trackedNoradIdRef.current = null;
-                    opacityRef.current = 0;
-                    sprite.visible = false;
-                    return;
-                }
-            }
-        }
-
-        if (opacityRef.current < targetOpacity) {
-            opacityRef.current = Math.min(targetOpacity, opacityRef.current + fadeStep);
-        } else if (opacityRef.current > targetOpacity) {
-            opacityRef.current = Math.max(targetOpacity, opacityRef.current - fadeStep);
-        }
-
-        const material = sprite.material;
-        material.opacity = opacityRef.current;
-
-        if (opacityRef.current <= OPACITY_VISIBLE_EPSILON) {
-            sprite.visible = false;
-            if (targetOpacity <= 0) {
-                trackedNoradIdRef.current = null;
-                paintedNameRef.current = '';
-            }
-            return;
-        }
-
-        // Instanced sat dots have no per-sat Object3D; copy world pose from the position buffer.
-        const noradId = trackedNoradIdRef.current;
         const positions = satellitePositionsRef.current;
         const data = satelliteDataRef.current;
-        if (noradId === null || !positions || data.length === 0) {
-            sprite.visible = false;
-            return;
-        }
-
-        const index = data.findIndex((entry) => entry.noradId === noradId);
-        if (index < 0) {
-            sprite.visible = false;
-            return;
-        }
-
-        const position = readSatelliteWorldPosition(scene, positions, index, positionScratch.current);
-        if (!Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) {
-            sprite.visible = false;
-            return;
-        }
+        const desired = desiredRef.current;
+        desired.clear();
 
         camera.updateMatrixWorld();
-        if (!isInFrontOfCamera(position, camera, viewScratch.current)) {
-            sprite.visible = false;
-            return;
+
+        if (positions && data.length > 0 && canvasWidthPx >= MIN_CANVAS_SIZE_PX && canvasHeightPx >= MIN_CANVAS_SIZE_PX) {
+            collectFovNameLabels(
+                scene,
+                camera,
+                positions,
+                data,
+                canvasWidthPx,
+                canvasHeightPx,
+                cameraLocalScratch.current,
+                satLocalScratch.current,
+                rayScratch.current,
+                positionScratch.current,
+                viewScratch.current,
+                ndcScratch.current,
+                canvasPointScratch.current,
+                desired,
+            );
         }
 
-        const widthCss = sprite.userData[WIDTH_CSS_KEY] as number | undefined;
-        const heightCss = sprite.userData[HEIGHT_CSS_KEY] as number | undefined;
-        if (!widthCss || !heightCss) {
-            sprite.visible = false;
-            return;
+        const assignedNorads = new Set<number>();
+        for (const slot of slots) {
+            if (slot.noradId !== null && desired.has(slot.noradId)) {
+                assignedNorads.add(slot.noradId);
+            }
         }
 
-        cameraUpScratch.current.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
-        const distance = camera.position.distanceTo(position);
-        const pixelSize = worldSizeOfCssPixel(camera, distance, canvasHeightPx);
-        position.addScaledVector(cameraUpScratch.current, LABEL_ABOVE_PX * pixelSize);
-        sprite.position.copy(position);
-        sprite.scale.set(widthCss * pixelSize, heightCss * pixelSize, 1);
-        sprite.visible = true;
+        for (const [noradId, label] of desired) {
+            if (assignedNorads.has(noradId)) {
+                continue;
+            }
+            const freeSlot = findFreeLabelSlot(slots, desired);
+            if (!freeSlot) {
+                continue;
+            }
+            freeSlot.noradId = noradId;
+            freeSlot.index = label.index;
+            freeSlot.opacity = 0;
+            assignedNorads.add(noradId);
+        }
+
+        for (const slot of slots) {
+            const sprite = slot.sprite;
+            const assigned = slot.noradId !== null ? desired.get(slot.noradId) : undefined;
+            const targetOpacity = assigned ? 1 : 0;
+
+            if (assigned && assigned.name !== slot.paintedName) {
+                if (applyNameTexture(sprite, assigned.name)) {
+                    slot.paintedName = assigned.name;
+                    slot.index = assigned.index;
+                } else {
+                    slot.noradId = null;
+                    slot.index = UNASSIGNED_INDEX;
+                    slot.opacity = 0;
+                    slot.paintedName = '';
+                    sprite.visible = false;
+                    continue;
+                }
+            }
+
+            slot.opacity = fadeToward(slot.opacity, targetOpacity, fadeStep);
+            sprite.material.opacity = slot.opacity;
+
+            if (slot.opacity <= OPACITY_VISIBLE_EPSILON) {
+                sprite.visible = false;
+                if (targetOpacity <= 0) {
+                    slot.noradId = null;
+                    slot.index = UNASSIGNED_INDEX;
+                    slot.paintedName = '';
+                }
+                continue;
+            }
+
+            if (!positions || data.length === 0) {
+                sprite.visible = false;
+                continue;
+            }
+
+            const index = assigned ? assigned.index : resolveSlotIndex(slot, data);
+            if (index < 0) {
+                sprite.visible = false;
+                continue;
+            }
+
+            const worldPosition = readSatelliteWorldPosition(scene, positions, index, positionScratch.current);
+            if (!Number.isFinite(worldPosition.x) || !Number.isFinite(worldPosition.y) || !Number.isFinite(worldPosition.z)) {
+                sprite.visible = false;
+                continue;
+            }
+
+            if (!isInFrontOfCamera(worldPosition, camera, viewScratch.current)) {
+                sprite.visible = false;
+                continue;
+            }
+
+            poseNameSprite(sprite, worldPosition, camera, cameraUpScratch.current, canvasHeightPx);
+        }
     }, [cameraRef, sceneRef, satelliteDataRef, satellitePositionsRef]);
 
-    return { setHoveredSatellite, updateHoverNameLabel };
+    return { updateHoverNameLabel };
 };

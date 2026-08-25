@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
+import { applyDefaultCameraUp } from '../Controls';
 import { CONFIG } from '../../../../config';
+import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
 import type { Satellite } from '../../../../types/satellite';
 
 interface SceneContext {
@@ -16,6 +18,11 @@ interface SatelliteContext {
 }
 
 const DISTANCE_ARRIVE_EPSILON = CONFIG.FOLLOW.DISTANCE * 0.05;
+const FOLLOW_RADIAL_FALLBACK = CONFIG.ANIMATION.POV_UP_FALLBACK;
+
+// Follow = camera chases the sat (offset lock). CameraOrbitMode is separate:
+// Target pivots on the aim; Globe pivots/looks at Earth when follow is off.
+// POV locks the camera on the sat looking at Earth — Follow stays on but yields.
 
 const restorePanAndMinDistance = (
     controls: any,
@@ -37,9 +44,14 @@ export const useFollowSatellite = (
     isFollowing: boolean,
     focusRequestId: number | null | undefined,
     focusFlightUntilMsRef: React.MutableRefObject<number>,
+    cameraOrbitMode: CameraOrbitModeId,
 ) => {
     const isFollowingRef = useRef(isFollowing);
     isFollowingRef.current = isFollowing;
+
+    const cameraOrbitModeRef = useRef(cameraOrbitMode);
+    cameraOrbitModeRef.current = cameraOrbitMode;
+    const wasPovRef = useRef(false);
 
     const selectedNoradIdRef = useRef<number | null>(null);
     selectedNoradIdRef.current = selectedSatellite?.noradId ?? null;
@@ -122,7 +134,15 @@ export const useFollowSatellite = (
     }, [cameraRef, controlsRef]);
 
     const updateFollow = useCallback(() => {
-        if (!isFollowingRef.current) return;
+        if (cameraOrbitModeRef.current === CameraOrbitMode.Pov) {
+            wasPovRef.current = true;
+            return;
+        }
+
+        if (!isFollowingRef.current) {
+            wasPovRef.current = false;
+            return;
+        }
 
         const now = performance.now();
         if (now < followResumeAtMsRef.current) return;
@@ -147,6 +167,27 @@ export const useFollowSatellite = (
 
         const satPos = readSatelliteWorldPosition(scene, positions, index, satPosScratch.current);
         if (!Number.isFinite(satPos.x) || !Number.isFinite(satPos.y) || !Number.isFinite(satPos.z)) {
+            return;
+        }
+
+        if (wasPovRef.current) {
+            wasPovRef.current = false;
+            applyDefaultCameraUp(camera);
+            controls.enabled = true;
+            const radial = offsetScratch.current.copy(satPos);
+            if (radial.lengthSq() === 0) {
+                radial.set(
+                    FOLLOW_RADIAL_FALLBACK.x,
+                    FOLLOW_RADIAL_FALLBACK.y,
+                    FOLLOW_RADIAL_FALLBACK.z,
+                );
+            } else {
+                radial.normalize();
+            }
+            controls.target.copy(satPos);
+            camera.position.copy(satPos).addScaledVector(radial, CONFIG.FOLLOW.DISTANCE);
+            camera.lookAt(satPos);
+            approachDistanceRef.current = false;
             return;
         }
 

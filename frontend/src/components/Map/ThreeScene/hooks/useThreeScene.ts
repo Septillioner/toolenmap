@@ -4,9 +4,12 @@ import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { createEarth } from '../Earth';
 import { createSun } from '../Sun';
-import { setupControls } from '../Controls';
+import { applyOpeningCameraFraming, setupControls } from '../Controls';
+import { applyShareableCameraView } from '../shareableCamera';
 import { CONFIG } from '../../../../config';
+import { DEFAULT_CAMERA_ORBIT_MODE, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
 import { DEFAULT_BORDER_MODE, DEFAULT_EARTH_LAYER, type EarthSettings } from '../../../../types/earth';
+import type { ShareableCameraPose } from '../../../../utils/viewUrl';
 
 const WEBGPU_UNSUPPORTED_MESSAGE = 'WebGPU not supported or disabled.';
 const WEBGPU_FAILURE_PADDING_PX = 20;
@@ -41,7 +44,12 @@ const logWebGlBackendOnce = (): void => {
     console.info(WEBGL2_BACKEND_INFO);
 };
 
-export const useThreeScene = () => {
+export const useThreeScene = (
+    initialCameraPose: ShareableCameraPose | null = null,
+    initialOrbitMode: CameraOrbitModeId = DEFAULT_CAMERA_ORBIT_MODE,
+) => {
+    const initialCameraPoseRef = useRef(initialCameraPose);
+    const initialOrbitModeRef = useRef(initialOrbitMode);
     const containerRef = useRef<HTMLDivElement>(null);
     const sceneRef = useRef<THREE.Scene | null>(null);
     const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -75,11 +83,7 @@ export const useThreeScene = () => {
             CONFIG.SCENE.NEAR,
             CONFIG.SCENE.FAR
         );
-        camera.position.set(
-            CONFIG.SCENE.INITIAL_CAMERA_POSITION.x,
-            CONFIG.SCENE.INITIAL_CAMERA_POSITION.y,
-            CONFIG.SCENE.INITIAL_CAMERA_POSITION.z
-        );
+        applyOpeningCameraFraming(camera);
         cameraRef.current = camera;
 
         const clearOwnedRefs = () => {
@@ -211,8 +215,19 @@ export const useThreeScene = () => {
                 createdEarth.updateEarth(date, sunDirection);
             };
             earthUpdateRef.current = updateUniverse;
+            updateUniverse(new Date());
 
             controls = setupControls(camera, renderer.domElement);
+            const bootPose = initialCameraPoseRef.current;
+            if (bootPose) {
+                applyShareableCameraView(
+                    scene,
+                    camera,
+                    controls,
+                    bootPose,
+                    initialOrbitModeRef.current,
+                );
+            }
             controlsRef.current = controls;
             sceneRef.current = scene;
             cameraRef.current = camera;

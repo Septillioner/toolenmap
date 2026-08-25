@@ -3,7 +3,14 @@ import * as THREE from 'three';
 import { CONFIG } from '../../../../config';
 import type { Satellite } from '../../../../types/satellite';
 import { sceneUnitsToKm } from '../../../../utils/orbit';
-import { formatObserverCoordinates } from '../../../../utils/observerLocation';
+import {
+    OBSERVER_COORD_DECIMALS,
+    formatObserverCoordinates,
+} from '../../../../utils/observerLocation';
+import {
+    lookAnglesFromEarthPickLocal,
+    surfaceObserverFromEarthPickLocal,
+} from '../../../../utils/lookAngles';
 import { attachToEarthPickGroup } from '../earth/createEarth';
 import { sphereGeometryLatLngToLocal } from '../earth/sphereGeometryCoords';
 import { readSatellitePosition, readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
@@ -16,7 +23,7 @@ import {
     writeRadarGuideLines,
     type RadarGuideLine,
 } from '../radar/createRadarMesh';
-import type { ObserverContext, ToolOrigin } from '../tools/types';
+import type { ToolOrigin } from '../tools/types';
 
 const ORIGIN_LENGTH_EPSILON = 1e-8;
 const POLE_ALIGN_DOT = 0.99;
@@ -27,6 +34,14 @@ export interface RadarNearbySatellite {
     noradId: number;
     name: string;
     distanceKm: number;
+    azimuthDeg: number | null;
+    elevationDeg: number | null;
+}
+
+export interface RadarSatLocation {
+    name: string;
+    lat: number | null;
+    lng: number | null;
 }
 
 interface SceneContext {
@@ -44,14 +59,28 @@ interface RadarScanHit extends RadarNearbySatellite, RadarGuideLine {}
 const satelliteLabel = (noradId: number, names: Map<number, string>): string =>
     names.get(noradId) ?? `${MISSING_SATELLITE_LABEL} ${noradId}`;
 
+const satLocationFingerprint = (satLocation: RadarSatLocation | null): string => {
+    if (!satLocation) {
+        return '';
+    }
+    const latKey = satLocation.lat == null ? '' : satLocation.lat.toFixed(OBSERVER_COORD_DECIMALS);
+    const lngKey = satLocation.lng == null ? '' : satLocation.lng.toFixed(OBSERVER_COORD_DECIMALS);
+    return `${satLocation.name}:${latKey}:${lngKey}`;
+};
+
 const nearbyFingerprint = (
     originLabel: string | null,
+    satLocation: RadarSatLocation | null,
     nearby: RadarNearbySatellite[],
 ): string => {
     const rows = nearby
-        .map((entry) => `${entry.noradId}:${Math.round(entry.distanceKm)}`)
+        .map((entry) => (
+            `${entry.noradId}:${Math.round(entry.distanceKm)}:`
+            + `${entry.azimuthDeg == null ? '' : Math.round(entry.azimuthDeg)}:`
+            + `${entry.elevationDeg == null ? '' : Math.round(entry.elevationDeg)}`
+        ))
         .join('|');
-    return `${originLabel ?? ''}|${rows}`;
+    return `${originLabel ?? ''}|${satLocationFingerprint(satLocation)}|${rows}`;
 };
 
 const obtainScanHit = (pool: RadarScanHit[], index: number): RadarScanHit => {
@@ -63,11 +92,16 @@ const obtainScanHit = (pool: RadarScanHit[], index: number): RadarScanHit => {
         noradId: 0,
         name: '',
         distanceKm: 0,
+        azimuthDeg: null,
+        elevationDeg: null,
         local: new THREE.Vector3(),
     };
     pool[index] = created;
     return created;
 };
+
+const isFiniteVec3 = (value: THREE.Vector3): boolean =>
+    Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
 
 export const useRadar = (
     { sceneRef, cameraRef }: SceneContext,
@@ -75,7 +109,6 @@ export const useRadar = (
     satellites: Satellite[],
     enabled: boolean,
     origin: ToolOrigin | null,
-    observer: ObserverContext | null,
     overlayHostRef: React.MutableRefObject<THREE.Group | null>,
     isSceneReady: boolean,
 ) => {
@@ -87,9 +120,12 @@ export const useRadar = (
     const worldOriginScratch = useRef(new THREE.Vector3());
     const worldUpScratch = useRef(new THREE.Vector3(0, 1, 0));
     const scanHitsRef = useRef<RadarScanHit[]>([]);
+    const lastKnownSatNoradRef = useRef<number | null>(null);
+    const lastKnownSatLocalRef = useRef(new THREE.Vector3());
+    const hasLastKnownSatLocalRef = useRef(false);
 
     const [nearby, setNearby] = useState<RadarNearbySatellite[]>([]);
-    const [originLabel, setOriginLabel] = useState<string | null>(null);
+    const [satLocation, setSatLocation] = useState<RadarSatLocation | null>(null);
 
     const namesByNorad = useMemo(() => {
         const names = new Map<number, string>();
@@ -125,19 +161,20 @@ export const useRadar = (
         }
         lastFingerprintRef.current = '';
         setNearby([]);
-        setOriginLabel(null);
+        setSatLocation(null);
     }, []);
 
     const publishList = useCallback((
         nextLabel: string | null,
         nextNearby: RadarNearbySatellite[],
+        nextSatLocation: RadarSatLocation | null,
     ) => {
-        const fingerprint = nearbyFingerprint(nextLabel, nextNearby);
+        const fingerprint = nearbyFingerprint(nextLabel, nextSatLocation, nextNearby);
         if (fingerprint === lastFingerprintRef.current) {
             return;
         }
         lastFingerprintRef.current = fingerprint;
-        setOriginLabel(nextLabel);
+        setSatLocation(nextSatLocation);
         setNearby(nextNearby);
     }, []);
 
@@ -146,6 +183,23 @@ export const useRadar = (
         writeRadarGuideLines(mesh, [], 0);
         clearList();
     }, [clearList]);
+
+    const rememberSatelliteLocal = useCallback((noradId: number, local: THREE.Vector3) => {
+        lastKnownSatNoradRef.current = noradId;
+        lastKnownSatLocalRef.current.copy(local);
+        hasLastKnownSatLocalRef.current = true;
+    }, []);
+
+    const copyRememberedSatelliteLocal = useCallback((noradId: number, out: THREE.Vector3): boolean => {
+        if (!hasLastKnownSatLocalRef.current || lastKnownSatNoradRef.current !== noradId) {
+            return false;
+        }
+        if (!isFiniteVec3(lastKnownSatLocalRef.current)) {
+            return false;
+        }
+        out.copy(lastKnownSatLocalRef.current);
+        return true;
+    }, []);
 
     const updateRadar = useCallback(() => {
         const mesh = meshRef.current;
@@ -160,10 +214,7 @@ export const useRadar = (
             applyRadarRingVisualScale(mesh, radarRingVisualScale(camera.position.length()));
         }
 
-        const locationOrigin = origin?.kind === 'observer' ? observer : null;
-        const hasOrigin = origin?.kind === 'satellite' || Boolean(locationOrigin);
-
-        if (!enabled || !origin || !hasOrigin) {
+        if (!enabled || !origin) {
             hideRadar(mesh);
             return;
         }
@@ -172,46 +223,57 @@ export const useRadar = (
         const data = satelliteDataRef.current;
         let originNoradId: number | null = null;
         let nextLabel: string | null = null;
+        let nextSatLocation: RadarSatLocation | null = null;
 
         if (origin.kind === 'satellite') {
             originNoradId = origin.noradId;
             nextLabel = satelliteLabel(origin.noradId, namesByNorad);
-            if (!positions || data.length === 0) {
-                mesh.visible = false;
-                writeRadarGuideLines(mesh, [], 0);
-                publishList(nextLabel, []);
-                return;
+
+            if (lastKnownSatNoradRef.current !== origin.noradId) {
+                hasLastKnownSatLocalRef.current = false;
+                lastKnownSatNoradRef.current = origin.noradId;
             }
 
-            const index = data.findIndex((entry) => entry.noradId === origin.noradId);
-            if (index < 0) {
-                mesh.visible = false;
-                writeRadarGuideLines(mesh, [], 0);
-                publishList(nextLabel, []);
-                return;
+            let placed = false;
+            if (positions && data.length > 0) {
+                const index = data.findIndex((entry) => entry.noradId === origin.noradId);
+                if (index >= 0) {
+                    const satPos = readSatellitePosition(positions, index, originScratch.current);
+                    if (isFiniteVec3(satPos)) {
+                        rememberSatelliteLocal(origin.noradId, satPos);
+                        mesh.position.copy(satPos);
+                        placed = true;
+                    }
+                }
             }
 
-            const satPos = readSatellitePosition(positions, index, originScratch.current);
-            if (!Number.isFinite(satPos.x) || !Number.isFinite(satPos.y) || !Number.isFinite(satPos.z)) {
+            if (!placed && copyRememberedSatelliteLocal(origin.noradId, mesh.position)) {
+                placed = true;
+            }
+
+            if (!placed) {
                 mesh.visible = false;
                 writeRadarGuideLines(mesh, [], 0);
-                publishList(nextLabel, []);
+                publishList(nextLabel, [], { name: nextLabel, lat: null, lng: null });
                 return;
             }
 
             attachToEarthPickGroup(mesh, scene, overlayHost ?? scene);
-            mesh.position.copy(satPos);
+            const satGeodetic = surfaceObserverFromEarthPickLocal(
+                mesh.position,
+                CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
+            );
+            nextSatLocation = {
+                name: nextLabel,
+                lat: satGeodetic.lat,
+                lng: satGeodetic.lng,
+            };
         } else {
-            if (!locationOrigin) {
-                hideRadar(mesh);
-                return;
-            }
-
-            nextLabel = formatObserverCoordinates(locationOrigin.lat, locationOrigin.lng);
+            nextLabel = formatObserverCoordinates(origin.lat, origin.lng);
             attachToEarthPickGroup(mesh, scene, overlayHost ?? scene);
             sphereGeometryLatLngToLocal(
-                locationOrigin.lat,
-                locationOrigin.lng,
+                origin.lat,
+                origin.lng,
                 CONFIG.EARTH.RADIUS + CONFIG.RADAR.SURFACE_LIFT,
                 mesh.position,
             );
@@ -232,7 +294,7 @@ export const useRadar = (
 
         if (!positions || data.length === 0) {
             writeRadarGuideLines(mesh, [], 0);
-            publishList(nextLabel, []);
+            publishList(nextLabel, [], nextSatLocation);
             return;
         }
 
@@ -241,6 +303,12 @@ export const useRadar = (
         const scanHits = scanHitsRef.current;
         const count = data.length;
         let hitCount = 0;
+        const lookObserver = origin.kind === 'observer'
+            ? origin
+            : surfaceObserverFromEarthPickLocal(
+                mesh.position,
+                CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
+            );
 
         for (let i = 0; i < count; i++) {
             if (originNoradId !== null && data[i].noradId === originNoradId) {
@@ -253,9 +321,13 @@ export const useRadar = (
             }
 
             const satLocal = readSatellitePosition(positions, i, satScratch.current);
-            if (!Number.isFinite(satLocal.x) || !Number.isFinite(satLocal.y) || !Number.isFinite(satLocal.z)) {
+            if (!isFiniteVec3(satLocal)) {
                 continue;
             }
+
+            const satLocalX = satLocal.x;
+            const satLocalY = satLocal.y;
+            const satLocalZ = satLocal.z;
 
             readSatelliteWorldPosition(scene, positions, i, satScratch.current);
             const satWorld = satScratch.current;
@@ -268,11 +340,19 @@ export const useRadar = (
                 continue;
             }
 
+            const look = lookAnglesFromEarthPickLocal(lookObserver, {
+                x: satLocalX,
+                y: satLocalY,
+                z: satLocalZ,
+            });
+
             const hit = obtainScanHit(scanHits, hitCount);
             const noradId = data[i].noradId;
             hit.noradId = noradId;
             hit.name = satelliteLabel(noradId, namesByNorad);
             hit.distanceKm = sceneUnitsToKm(Math.sqrt(distSq));
+            hit.azimuthDeg = look?.azimuthDeg ?? null;
+            hit.elevationDeg = look?.elevationDeg ?? null;
             hit.local.copy(satWorld);
             mesh.worldToLocal(hit.local);
             hitCount += 1;
@@ -304,12 +384,14 @@ export const useRadar = (
                 noradId: hit.noradId,
                 name: hit.name,
                 distanceKm: hit.distanceKm,
+                azimuthDeg: hit.azimuthDeg,
+                elevationDeg: hit.elevationDeg,
             })),
+            nextSatLocation,
         );
     }, [
         enabled,
         origin,
-        observer,
         namesByNorad,
         sceneRef,
         cameraRef,
@@ -318,11 +400,13 @@ export const useRadar = (
         satelliteDataRef,
         hideRadar,
         publishList,
+        rememberSatelliteLocal,
+        copyRememberedSatelliteLocal,
     ]);
 
     return {
         nearby,
-        originLabel,
+        satLocation,
         updateRadar,
     };
 };

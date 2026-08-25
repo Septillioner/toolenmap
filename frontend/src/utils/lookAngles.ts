@@ -1,7 +1,7 @@
 import * as satellite from 'satellite.js';
 import type { GeodeticLocation } from 'satellite.js';
-import type { ObserverContext } from '../components/Map/ThreeScene/tools/types';
-import { RADIANS_TO_DEGREES } from './orbit';
+import type { ObserverLocation } from '../components/Map/ThreeScene/tools/types';
+import { RADIANS_TO_DEGREES, sceneCoordsToGeodetic, type SceneCoords } from './orbit';
 
 const METERS_PER_KM = 1000;
 const LOOK_AZIMUTH_MAX_DEG = 360;
@@ -19,14 +19,14 @@ export interface TopocentricLook {
     rangeKm: number;
 }
 
-const observerToGeodetic = (observer: ObserverContext): GeodeticLocation => ({
+const observerToGeodetic = (observer: ObserverLocation): GeodeticLocation => ({
     latitude: satellite.degreesToRadians(observer.lat),
     longitude: satellite.degreesToRadians(observer.lng),
     height: observer.altM / METERS_PER_KM,
 });
 
 export const lookAnglesFromEcf = (
-    observer: ObserverContext,
+    observer: ObserverLocation,
     satelliteEcf: EcefKm,
 ): TopocentricLook | null => {
     const lookAngles = satellite.ecfToLookAngles(observerToGeodetic(observer), satelliteEcf);
@@ -47,4 +47,29 @@ export const lookAnglesFromEcf = (
         elevationDeg,
         rangeKm,
     };
+};
+
+export const surfaceObserverFromEarthPickLocal = (
+    local: SceneCoords,
+    altM: number,
+): ObserverLocation => {
+    const geodetic = sceneCoordsToGeodetic(local);
+    return {
+        lat: geodetic.latitude * RADIANS_TO_DEGREES,
+        lng: geodetic.longitude * RADIANS_TO_DEGREES,
+        altM,
+    };
+};
+
+export const lookAnglesFromEarthPickLocal = (
+    observer: ObserverLocation,
+    satLocal: SceneCoords,
+): TopocentricLook | null => {
+    const geodetic = sceneCoordsToGeodetic(satLocal);
+    const satelliteEcf = satellite.geodeticToEcf({
+        latitude: geodetic.latitude,
+        longitude: geodetic.longitude,
+        height: geodetic.height,
+    });
+    return lookAnglesFromEcf(observer, satelliteEcf);
 };

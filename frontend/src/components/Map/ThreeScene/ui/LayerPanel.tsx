@@ -10,6 +10,7 @@ import {
     DROPUP,
     HUD_COLORS,
     TOOLBAR,
+    dropupAboveStripStyle,
     dropupButtonStyle,
     hudStripStyle,
     toolbarDividerStyle,
@@ -68,9 +69,7 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
         aria-label="Map configuration"
         style={{
             ...hudStripStyle(true),
-            position: 'absolute',
-            left: 0,
-            bottom: `calc(100% + ${DROPUP.OFFSET_PX + stackOffsetPx}px)`,
+            ...dropupAboveStripStyle(stackOffsetPx),
             gap: `${DROPUP.GAP_PX}px`,
             padding: `${DROPUP.PADDING_PX}px`,
             maxWidth: `calc(100vw - ${VIEWPORT_INSET_PX}px)`,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Satellite } from '../types/satellite';
-import type { ObserverContext } from '../components/Map/ThreeScene/tools/types';
+import type { ObserverLocation } from '../components/Map/ThreeScene/tools/types';
 import {
     PASS_REFRESH_MS,
     findNextPass,
@@ -12,7 +12,7 @@ import {
 export const useStationsPassHint = (
     satellites: Satellite[],
     activeGroups: string[],
-    observer: ObserverContext | null,
+    observer: ObserverLocation | null,
     enabled: boolean,
 ): NextPassHint | null => {
     const [hint, setHint] = useState<NextPassHint | null>(null);

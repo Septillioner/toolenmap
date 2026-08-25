@@ -160,8 +160,6 @@ export const useInteraction = (
     onSatelliteClick?: (satellite: Satellite) => void,
     onSatelliteHover?: (satellite: Satellite | null) => void,
     onEarthClick?: (coords: { lat: number, lng: number }) => void,
-    onDoubleClickSatellite?: (satellite: Satellite) => void,
-    onResetCamera?: () => void,
     selectedNoradId?: number | null,
 ) => {
     const mouseRef = useRef(new THREE.Vector2(-1, -1));
@@ -178,8 +176,6 @@ export const useInteraction = (
     const onSatelliteClickRef = useRef(onSatelliteClick);
     const onSatelliteHoverRef = useRef(onSatelliteHover);
     const onEarthClickRef = useRef(onEarthClick);
-    const onDoubleClickSatelliteRef = useRef(onDoubleClickSatellite);
-    const onResetCameraRef = useRef(onResetCamera);
     const selectedNoradIdRef = useRef(selectedNoradId);
 
     useEffect(() => {
@@ -187,8 +183,6 @@ export const useInteraction = (
         onSatelliteClickRef.current = onSatelliteClick;
         onSatelliteHoverRef.current = onSatelliteHover;
         onEarthClickRef.current = onEarthClick;
-        onDoubleClickSatelliteRef.current = onDoubleClickSatellite;
-        onResetCameraRef.current = onResetCamera;
         selectedNoradIdRef.current = selectedNoradId;
     });
 
@@ -283,39 +277,6 @@ export const useInteraction = (
             }
         };
 
-        const onCanvasDoubleClick = (event: MouseEvent) => {
-            event.preventDefault();
-            if (didDragRef.current) {
-                didDragRef.current = false;
-                return;
-            }
-            if (!cameraRef.current || !satelliteMeshRef.current || !satelliteDataRef.current || !sceneRef.current) return;
-
-            const mouseVec = canvasNdcFromEvent(event, domElement, clickNdcRef.current);
-
-            const picked = pickSatelliteIndex(
-                mouseVec,
-                cameraRef.current,
-                satelliteMeshRef.current,
-                satelliteDataRef.current,
-                satellitesRef.current,
-                raycaster,
-                domElement.clientHeight,
-                CONFIG.SATELLITE.CLICK_PICK_RADIUS_PX,
-            );
-            const earthHit = pickEarthPickGroupFrontHit(sceneRef.current, raycaster);
-
-            if (picked && satelliteIsNearerThanEarth(picked.distance, earthHit)) {
-                onDoubleClickSatelliteRef.current?.(picked.satellite);
-                return;
-            }
-
-            // Empty-space miss is ignored; reset only when the ray hits Earth.
-            if (earthHit && onResetCameraRef.current) {
-                onResetCameraRef.current();
-            }
-        };
-
         const onPointerDown = (event: PointerEvent) => {
             pointerDownRef.current = true;
             didDragRef.current = false;
@@ -406,7 +367,6 @@ export const useInteraction = (
         const intervalId = setInterval(checkHover, HOVER_CHECK_INTERVAL_MS);
 
         domElement.addEventListener('click', onCanvasClick);
-        domElement.addEventListener('dblclick', onCanvasDoubleClick);
         domElement.addEventListener('pointerdown', onPointerDown);
         domElement.addEventListener('pointermove', onPointerMove);
         window.addEventListener('pointerup', onPointerUp);
@@ -414,7 +374,6 @@ export const useInteraction = (
 
         return () => {
             domElement.removeEventListener('click', onCanvasClick);
-            domElement.removeEventListener('dblclick', onCanvasDoubleClick);
             domElement.removeEventListener('pointerdown', onPointerDown);
             domElement.removeEventListener('pointermove', onPointerMove);
             window.removeEventListener('pointerup', onPointerUp);

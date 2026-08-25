@@ -53,7 +53,7 @@ export interface SatelliteLiveTrack {
 
 export const SATELLITE_COLOR_MODES = ['default', 'inclination', 'altitude'] as const;
 export type SatelliteColorMode = (typeof SATELLITE_COLOR_MODES)[number];
-export const DEFAULT_SATELLITE_COLOR_MODE: SatelliteColorMode = 'default';
+export const DEFAULT_SATELLITE_COLOR_MODE: SatelliteColorMode = 'inclination';
 export const SATELLITE_COLOR_SCALE_MODES = ['inclination', 'altitude'] as const;
 export type SatelliteColorScaleMode = (typeof SATELLITE_COLOR_SCALE_MODES)[number];
 

@@ -13,8 +13,9 @@ import {
     hudInputStyle,
 } from './components/Map/ThreeScene/ui/toolbarStyles';
 import type { ToolId } from './components/Map/ThreeScene/tools/types';
+import { DEFAULT_CAMERA_ORBIT_MODE, type CameraOrbitMode as CameraOrbitModeId } from './types/camera';
 import { useShareableView } from './hooks/useShareableView';
-import { shareableViewHref } from './utils/viewUrl';
+import { parseShareableView, shareableViewHref } from './utils/viewUrl';
 
 const SEARCH_RESULT_LIMIT = CONFIG.SEARCH.RESULT_LIMIT;
 const SEARCH_MIN_QUERY_LENGTH = CONFIG.SEARCH.MIN_QUERY_LENGTH;
@@ -43,9 +44,14 @@ function App() {
   const [isFollowing, setIsFollowing] = useState(boot.follow);
   const [activeGroups, setActiveGroups] = useState<string[]>(() => [...boot.groups]);
   const [activeToolId, setActiveToolId] = useState<ToolId>(boot.tool);
+  const [cameraOrbitMode, setCameraOrbitMode] = useState<CameraOrbitModeId>(
+    boot.cameraOrbitMode ?? DEFAULT_CAMERA_ORBIT_MODE,
+  );
   const [enableSatelliteGroup, setEnableSatelliteGroup] = useState<
     ((groupId: string) => void) | undefined
   >(undefined);
+  const [focusSatellite, setFocusSatellite] = useState<(() => void) | undefined>(undefined);
+  const [setRadarTarget, setSetRadarTarget] = useState<((noradId: number) => void) | undefined>(undefined);
   const [isMapReady, setIsMapReady] = useState(false);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>('scene');
   const [satFetchFailed, setSatFetchFailed] = useState(false);
@@ -63,6 +69,14 @@ function App() {
     setEnableSatelliteGroup(() => handler);
   }, []);
 
+  const handleSatelliteFocusReady = useCallback((handler: () => void) => {
+    setFocusSatellite(() => handler);
+  }, []);
+
+  const handleSetRadarTargetReady = useCallback((handler: (noradId: number) => void) => {
+    setSetRadarTarget(() => handler);
+  }, []);
+
   const selectSatellite = useCallback((sat: Satellite | null) => {
     setSelectedSatellite(sat);
     setIsSelectedInVisibleSet(true);
@@ -78,6 +92,7 @@ function App() {
     }
     setActiveGroups([...inbound.groups]);
     setActiveToolId(inbound.tool);
+    setCameraOrbitMode(inbound.cameraOrbitMode);
     if (inbound.satNoradId == null) {
       selectSatellite(null);
       return;
@@ -149,11 +164,14 @@ function App() {
     if (inboundLocked) {
       return;
     }
+    const currentView = parseShareableView(window.location.search);
     syncView({
       satNoradId: selectedSatellite?.noradId ?? null,
       groups: activeGroups,
       follow: isFollowing,
       tool: activeToolId,
+      cameraOrbitMode,
+      cameraPose: currentView.cameraPose,
     });
   }, [
     inboundLocked,
@@ -161,15 +179,18 @@ function App() {
     activeGroups,
     isFollowing,
     activeToolId,
+    cameraOrbitMode,
     inboundGeneration,
     syncView,
   ]);
 
   const viewHref = shareableViewHref({
+    ...parseShareableView(window.location.search),
     satNoradId: selectedSatellite?.noradId ?? null,
     groups: activeGroups,
     follow: isFollowing,
     tool: activeToolId,
+    cameraOrbitMode,
   });
 
   const retrySearch = () => {
@@ -311,6 +332,15 @@ function App() {
         onActiveGroupsChange={setActiveGroups}
         activeToolId={activeToolId}
         onActiveToolIdChange={setActiveToolId}
+        cameraOrbitMode={cameraOrbitMode}
+        onCameraOrbitModeChange={setCameraOrbitMode}
+        bootCameraPose={boot.cameraPose}
+        bootCameraOrbitMode={boot.cameraOrbitMode}
+        inboundCameraPose={inbound.cameraPose}
+        inboundCameraOrbitMode={inbound.cameraOrbitMode}
+        inboundGeneration={inboundGeneration}
+        onSatelliteFocusReady={handleSatelliteFocusReady}
+        onSetRadarTargetReady={handleSetRadarTargetReady}
       />
 
       <SatelliteInfo
@@ -320,6 +350,8 @@ function App() {
         onShowInGroup={enableSatelliteGroup}
         liveTrack={liveTrack}
         viewHref={viewHref}
+        onFocus={focusSatellite}
+        onSetRadarTarget={setRadarTarget}
       />
 
       <DraggablePanel

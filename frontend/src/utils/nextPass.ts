@@ -2,7 +2,7 @@ import * as satellite from 'satellite.js';
 import type { SatRec } from 'satellite.js';
 import { DEFAULT_CELESTRAK_GROUP, mapUiGroupIdsToCelestrak, CELESTRAK_GROUP_ALL } from '../types/earth';
 import type { Satellite } from '../types/satellite';
-import type { ObserverContext } from '../components/Map/ThreeScene/tools/types';
+import type { ObserverLocation } from '../components/Map/ThreeScene/tools/types';
 import { lookAnglesFromEcf } from './lookAngles';
 import { getTLE } from './tle';
 
@@ -47,7 +47,7 @@ const passDisplayName = (satelliteObj: Satellite): string =>
 
 const elevationDegAt = (
     satrec: SatRec,
-    observer: ObserverContext,
+    observer: ObserverLocation,
     when: Date,
 ): number | null => {
     const positionAndVelocity = satellite.propagate(satrec, when);
@@ -81,7 +81,7 @@ const buildHint = (
 
 export const findNextPass = (
     satelliteObj: Satellite,
-    observer: ObserverContext,
+    observer: ObserverLocation,
     now: Date = new Date(),
 ): NextPassHint | null => {
     const { line1, line2 } = getTLE(satelliteObj);

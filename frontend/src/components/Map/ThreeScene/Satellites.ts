@@ -124,6 +124,7 @@ export const disposeSelectedOrbit = (
 export interface SatelliteEntry {
     satId: string;
     noradId: number;
+    name: string;
     position?: THREE.Vector3 | null;
 }
 
@@ -143,7 +144,7 @@ export const createSatellites = (
     colorMode: SatelliteColorMode = DEFAULT_SATELLITE_COLOR_MODE,
 ): SatellitePoints => {
     const count = satellites.length;
-    const satelliteData = satellites.map(s => ({ satId: s.id, noradId: s.noradId }));
+    const satelliteData = satellites.map(s => ({ satId: s.id, noradId: s.noradId, name: s.name.trim() }));
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * SATELLITE_COLOR_COMPONENTS);
     writeSatellitePointColors(colors, colorMode, satellites, positions);

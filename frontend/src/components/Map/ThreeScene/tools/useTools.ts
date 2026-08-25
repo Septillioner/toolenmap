@@ -3,31 +3,18 @@ import * as THREE from 'three';
 import { CONFIG } from '../../../../config';
 import { createToolOverlayHost, disposeToolOverlayHost } from './createToolOverlayHost';
 import {
-    toolCatalogEntry,
+    observerToolOrigin,
     type ActiveToolId,
     type ObserverContext,
+    type ObserverLocation,
     type ObserverSource,
     type ToolId,
     type ToolOrigin,
-    type ToolOriginFallback,
 } from './types';
 
 interface SceneContext {
     sceneRef: React.MutableRefObject<THREE.Scene | null>;
 }
-
-const resolveFallbackOrigin = (
-    fallback: ToolOriginFallback,
-    observer: ObserverContext | null,
-): ToolOrigin | null => {
-    if (fallback.selectedNoradId !== null && fallback.isSelectedVisible) {
-        return { kind: 'satellite', noradId: fallback.selectedNoradId };
-    }
-    if (observer) {
-        return { kind: 'observer' };
-    }
-    return null;
-};
 
 export const useTools = (
     { sceneRef }: SceneContext,
@@ -36,9 +23,11 @@ export const useTools = (
     setActiveToolId: (toolId: ToolId) => void,
 ) => {
     const [observer, setObserver] = useState<ObserverContext | null>(null);
-    const [origin, setOrigin] = useState<ToolOrigin | null>(null);
+    const [radarTarget, setRadarTarget] = useState<ToolOrigin | null>(null);
     const [sceneTime, setSceneTime] = useState(() => new Date());
     const sceneTimeRef = useRef(sceneTime);
+    const observerRef = useRef(observer);
+    observerRef.current = observer;
     const overlayHostRef = useRef<THREE.Group | null>(null);
 
     useEffect(() => {
@@ -94,49 +83,50 @@ export const useTools = (
         setObserverLocation(lat, lng, 'click');
     }, [setObserverLocation]);
 
-    const bindSatelliteOrigin = useCallback((noradId: number) => {
-        setOrigin({ kind: 'satellite', noradId });
+    const setRadarTargetToSatellite = useCallback((noradId: number) => {
+        setRadarTarget({ kind: 'satellite', noradId });
     }, []);
 
-    const bindObserverOrigin = useCallback(() => {
-        setOrigin({ kind: 'observer' });
+    const setRadarTargetToObserver = useCallback((location: ObserverLocation) => {
+        setRadarTarget(observerToolOrigin(location));
     }, []);
 
-    const activateTool = useCallback((
-        toolId: ActiveToolId,
-        fallback: ToolOriginFallback,
-    ) => {
+    const setRadarTargetToObserverIfUnset = useCallback((location: ObserverLocation) => {
+        setRadarTarget((current) => current ?? observerToolOrigin(location));
+    }, []);
+
+    useEffect(() => {
+        if (activeToolId === 'none') {
+            return;
+        }
+        setRadarTarget((current) => {
+            if (current) {
+                return current;
+            }
+            const station = observerRef.current;
+            return station ? observerToolOrigin(station) : current;
+        });
+    }, [activeToolId]);
+
+    const activateTool = useCallback((toolId: ActiveToolId) => {
         if (activeToolId === toolId) {
             setActiveToolId('none');
             return;
         }
-
-        const catalog = toolCatalogEntry(toolId);
-        if (catalog?.originPreference === 'observer') {
-            if (observer) {
-                setOrigin({ kind: 'observer' });
-            } else {
-                setOrigin(null);
-            }
-        } else if (!origin) {
-            const nextOrigin = resolveFallbackOrigin(fallback, observer);
-            if (nextOrigin) {
-                setOrigin(nextOrigin);
-            }
-        }
         setActiveToolId(toolId);
-    }, [activeToolId, origin, observer, setActiveToolId]);
+    }, [activeToolId, setActiveToolId]);
 
     return {
-        origin,
+        radarTarget,
         observer,
         sceneTime,
         sceneTimeRef,
         overlayHostRef,
         isToolHudOpen: activeToolId !== 'none',
         activateTool,
-        bindSatelliteOrigin,
-        bindObserverOrigin,
+        setRadarTargetToSatellite,
+        setRadarTargetToObserver,
+        setRadarTargetToObserverIfUnset,
         setObserverFromClick,
         setObserverLocation,
         syncSceneTime,

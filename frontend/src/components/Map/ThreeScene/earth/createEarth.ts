@@ -71,6 +71,24 @@ export const earthPickGroupLocalToWorld = (
 };
 
 /**
+ * Scene world → EarthPickGroup-local (undoes GMST yaw). Inverse of localToWorld.
+ */
+export const earthPickGroupWorldToLocal = (
+    scene: THREE.Scene,
+    world: THREE.Vector3,
+    target: THREE.Vector3,
+): boolean => {
+    target.copy(world);
+    const earthGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    if (!earthGroup) {
+        return false;
+    }
+    earthGroup.updateMatrixWorld();
+    earthGroup.worldToLocal(target);
+    return true;
+};
+
+/**
  * Observer / Earth-click / Home focus: SphereGeometry lat/lng in EarthPickGroup,
  * then GMST yaw to world. Same path satellites take via `geodeticToEarthPickLocal`.
  */

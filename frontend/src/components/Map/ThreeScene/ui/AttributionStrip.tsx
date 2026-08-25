@@ -1,0 +1,80 @@
+import type { CSSProperties } from 'react';
+import {
+    HUD_COLORS,
+    HUD_CREDIT,
+    HUD_FONT,
+    HUD_STACK,
+    hudStripStyle,
+} from './toolbarStyles';
+
+const POWERED_BY_PREFIX = 'powered by';
+const LYSEP_NAME = 'LYSEP';
+const LYSEP_URL = 'https://www.lysep.com';
+const AUTHORED_BY_PREFIX = 'Authored by';
+const AUTHOR_NAME = 'septillioner';
+const AUTHOR_GITHUB_URL = 'https://github.com/septillioner';
+const CREDIT_ARIA_LABEL = 'powered by LYSEP. Authored by septillioner';
+const HUD_FOCUSABLE_CLASS = 'hud-focusable';
+const EXTERNAL_LINK_REL = 'noopener noreferrer';
+const EXTERNAL_LINK_TARGET = '_blank';
+
+interface CreditLinkProps {
+    href: string;
+    label: string;
+}
+
+const creditLinkStyle = (): CSSProperties => ({
+    color: HUD_COLORS.ACCENT,
+    textDecoration: 'none',
+    pointerEvents: 'auto',
+    fontWeight: HUD_CREDIT.FONT_WEIGHT,
+});
+
+const CreditLink = ({ href, label }: CreditLinkProps) => (
+    <a
+        className={HUD_FOCUSABLE_CLASS}
+        href={href}
+        target={EXTERNAL_LINK_TARGET}
+        rel={EXTERNAL_LINK_REL}
+        style={creditLinkStyle()}
+    >
+        {label}
+    </a>
+);
+
+const AttributionStrip = () => (
+    <div
+        aria-label={CREDIT_ARIA_LABEL}
+        style={{
+            ...hudStripStyle(true),
+            position: 'absolute',
+            top: `${HUD_CREDIT.TOP_PX}px`,
+            right: `${HUD_CREDIT.RIGHT_PX}px`,
+            zIndex: HUD_STACK.WATERMARK_Z_INDEX,
+            pointerEvents: 'none',
+            flexDirection: 'column',
+            alignItems: 'flex-end',
+            gap: `${HUD_CREDIT.ROW_GAP_PX}px`,
+            padding: `${HUD_CREDIT.PADDING_Y_PX}px ${HUD_CREDIT.PADDING_X_PX}px`,
+            color: HUD_COLORS.TEXT_MUTED,
+            fontFamily: HUD_FONT.FAMILY,
+            fontSize: `${HUD_CREDIT.FONT_SIZE_PX}px`,
+            lineHeight: HUD_CREDIT.LINE_HEIGHT,
+            userSelect: 'none',
+            whiteSpace: 'nowrap',
+        }}
+    >
+        <span>
+            {POWERED_BY_PREFIX}
+            {' '}
+            <CreditLink href={LYSEP_URL} label={LYSEP_NAME} />
+        </span>
+        <span>
+            {AUTHORED_BY_PREFIX}
+            {' '}
+            <CreditLink href={AUTHOR_GITHUB_URL} label={AUTHOR_NAME} />
+        </span>
+    </div>
+);
+
+export default AttributionStrip;
