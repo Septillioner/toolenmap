@@ -11,8 +11,12 @@ import {
     HUD_COLORS,
     HUD_FONT,
     HUD_INFO,
+    HUD_MOBILE,
     HUD_STACK,
     TOOLBAR,
+    hudOffsetLeftCss,
+    hudOffsetTopCss,
+    hudPanelMaxWidthCss,
     hudStripStyle,
 } from '../Map/ThreeScene/ui/toolbarStyles';
 
@@ -211,18 +215,20 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
         <div style={{
             ...hudStripStyle(true),
             position: 'absolute',
-            top: `${HUD_INFO.TOP_PX}px`,
-            left: `${TOOLBAR.LEFT_OFFSET}px`,
+            top: hudOffsetTopCss(HUD_INFO.TOP_PX),
+            left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
             flexDirection: 'column',
             alignItems: 'stretch',
             padding: `${HUD_INFO.PADDING_PX}px`,
-            minWidth: `${HUD_INFO.MIN_WIDTH_PX}px`,
-            maxWidth: `${HUD_INFO.MAX_WIDTH_PX}px`,
+            width: hudPanelMaxWidthCss(HUD_INFO.MAX_WIDTH_PX),
+            maxWidth: hudPanelMaxWidthCss(HUD_INFO.MAX_WIDTH_PX),
             maxHeight: `${HUD_INFO.MAX_HEIGHT_VH}vh`,
             overflowY: 'auto',
             zIndex: HUD_STACK.INFO_Z_INDEX,
             color: HUD_COLORS.TEXT,
             pointerEvents: 'auto',
+            touchAction: 'manipulation',
+            boxSizing: 'border-box',
         }}>
             <div style={{
                 display: 'flex',
@@ -302,6 +308,13 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                         lineHeight: '1',
                         opacity: CLOSE_OPACITY,
                         outline: 'none',
+                        minWidth: `${HUD_INFO.CLOSE_HIT_PX}px`,
+                        minHeight: `${HUD_INFO.CLOSE_HIT_PX}px`,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        touchAction: 'manipulation',
                     }}
                     onMouseEnter={(event) => {
                         event.currentTarget.style.opacity = '1';
@@ -469,6 +482,8 @@ const CardActionButton: React.FC<{
             fontWeight: 600,
             outline: 'none',
             whiteSpace: 'nowrap',
+            minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
+            touchAction: 'manipulation',
         }}
     >
         {children}

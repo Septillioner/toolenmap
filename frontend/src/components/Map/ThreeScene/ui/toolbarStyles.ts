@@ -1,8 +1,24 @@
 import type { CSSProperties } from 'react';
 import { CONFIG } from '../../../../config';
 
+export const HUD_SAFE_AREA = {
+    TOP: 'env(safe-area-inset-top, 0px)',
+    RIGHT: 'env(safe-area-inset-right, 0px)',
+    BOTTOM: 'env(safe-area-inset-bottom, 0px)',
+    LEFT: 'env(safe-area-inset-left, 0px)',
+} as const;
+
+export const HUD_TOOLBAR_HEIGHT_VAR = '--hud-toolbar-block-size';
+
+export const HUD_MOBILE = {
+    MIN_HIT_TARGET_PX: 44,
+    MAX_PANEL_HEIGHT_VH: 45,
+    SEARCH_MAX_HEIGHT_VH: 40,
+    CLOSE_HIT_PADDING_PX: 15,
+} as const;
+
 export const TOOLBAR = {
-    BUTTON_SIZE: 36,
+    BUTTON_SIZE: HUD_MOBILE.MIN_HIT_TARGET_PX,
     ICON_SIZE: 18,
     GAP: 4,
     BORDER_RADIUS: 8,
@@ -12,6 +28,7 @@ export const TOOLBAR = {
     LEFT_OFFSET: 24,
     Z_INDEX: 1001,
     STRIP_BLUR_PX: 16,
+    TRAILING_CLEARANCE_PX: 168,
 } as const;
 
 const DROPUP_OFFSET_PX = 8;
@@ -105,7 +122,7 @@ export const TOOL_HUD = {
     TABLE_RANGE_COL_PX: TOOL_HUD_TABLE_RANGE_COL_PX,
     TABLE_COL_GAP_PX: TOOL_HUD_TABLE_COL_GAP_PX,
     TABLE_GRID_COLUMNS: `minmax(0, 1fr) ${TOOL_HUD_TABLE_AZ_COL_PX}px ${TOOL_HUD_TABLE_EL_COL_PX}px ${TOOL_HUD_TABLE_RANGE_COL_PX}px`,
-    ACTION_BUTTON_HEIGHT_PX: 24,
+    ACTION_BUTTON_HEIGHT_PX: 36,
     LOOK_ANGLE_DECIMALS: CONFIG.TOOLS.LOOK_ANGLE_DECIMALS,
 } as const;
 
@@ -217,6 +234,7 @@ export const HUD_INFO = {
     MAX_HEIGHT_VH: 40,
     HEADER_SIZE_PX: 16,
     CLOSE_SIZE_PX: 18,
+    CLOSE_HIT_PX: HUD_MOBILE.MIN_HIT_TARGET_PX,
 } as const;
 
 export const HUD_SEARCH = {
@@ -224,6 +242,9 @@ export const HUD_SEARCH = {
     TOP_PX: 16,
     NAME_SIZE_PX: HUD_FONT.NAME_SIZE_PX,
     NORAD_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    LIST_MAX_HEIGHT_PX: 300,
+    ROW_MIN_HEIGHT_PX: HUD_MOBILE.MIN_HIT_TARGET_PX,
+    EDGE_INSET_PX: 12,
 } as const;
 
 export const HUD_CREDIT = {
@@ -271,26 +292,44 @@ export const toolHudTableMaxHeightPx = (): number => {
     return tableRows * TOOL_HUD.ROW_SIZE_PX + (tableRows - 1) * DROPUP.GAP_PX;
 };
 
+export const hudOffsetBottomCss = (offsetPx: number): string =>
+    `calc(${offsetPx}px + ${HUD_SAFE_AREA.BOTTOM})`;
+
+export const hudOffsetLeftCss = (offsetPx: number): string =>
+    `calc(${offsetPx}px + ${HUD_SAFE_AREA.LEFT})`;
+
+export const hudOffsetRightCss = (offsetPx: number): string =>
+    `calc(${offsetPx}px + ${HUD_SAFE_AREA.RIGHT})`;
+
+export const hudOffsetTopCss = (offsetPx: number): string =>
+    `calc(${offsetPx}px + ${HUD_SAFE_AREA.TOP})`;
+
 export const hudAboveStripBottomPx = (): number =>
     TOOLBAR.BOTTOM_OFFSET + toolbarStripHeightPx() + HUD_STACK.GAP_PX;
+
+export const hudAboveStripBottomCss = (): string =>
+    `calc(${TOOLBAR.BOTTOM_OFFSET}px + var(${HUD_TOOLBAR_HEIGHT_VAR}, ${toolbarStripHeightPx()}px) + ${HUD_STACK.GAP_PX}px + ${HUD_SAFE_AREA.BOTTOM})`;
+
+export const hudPanelMaxWidthCss = (preferredPx: number): string =>
+    `min(${preferredPx}px, calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT}))`;
+
+export const hudPanelMaxHeightCss = (preferredPx: number, maxVh = HUD_MOBILE.MAX_PANEL_HEIGHT_VH): string =>
+    `min(${preferredPx}px, ${maxVh}vh)`;
+
+export const hudToolbarMaxWidthCss = (): string =>
+    `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - ${TOOLBAR.TRAILING_CLEARANCE_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
 
 export const toolHudStackOffsetPx = (isToolHudOpen: boolean): number =>
     isToolHudOpen
         ? toolHudMaxHeightPx() + HUD_STACK.GAP_PX
         : 0;
 
-export const dropupAboveStripBottomPx = (stackOffsetPx = 0): number =>
-    toolbarStripHeightPx() + DROPUP.OFFSET_PX + stackOffsetPx;
-
-export const dropupAboveTriggerBottomPx = (stackOffsetPx = 0): number =>
-    TOOLBAR.BUTTON_SIZE + DROPUP.OFFSET_PX + stackOffsetPx;
-
 export const dropupAboveStripStyle = (stackOffsetPx = 0): CSSProperties => ({
     position: 'absolute',
     left: 0,
     right: 'auto',
     top: 'auto',
-    bottom: `${dropupAboveStripBottomPx(stackOffsetPx)}px`,
+    bottom: `calc(100% + ${DROPUP.OFFSET_PX + stackOffsetPx}px)`,
     zIndex: HUD_STACK.DROPUP_Z_INDEX,
 });
 
@@ -299,7 +338,7 @@ export const dropupAboveTriggerStyle = (stackOffsetPx = 0): CSSProperties => ({
     left: 0,
     right: 'auto',
     top: 'auto',
-    bottom: `${dropupAboveTriggerBottomPx(stackOffsetPx)}px`,
+    bottom: `calc(100% + ${DROPUP.OFFSET_PX + stackOffsetPx}px)`,
     zIndex: HUD_STACK.DROPUP_Z_INDEX,
 });
 
@@ -314,7 +353,7 @@ export const hudCoordChipBottomPx = (): number => hudAboveClockBottomPx();
 export const hudStripStyle = (solid = false): CSSProperties => ({
     display: 'flex',
     flexDirection: 'row',
-    flexWrap: 'nowrap',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: `${TOOLBAR.GAP}px`,
     padding: `${TOOLBAR.STRIP_PADDING}px`,
@@ -324,11 +363,16 @@ export const hudStripStyle = (solid = false): CSSProperties => ({
     borderRadius: `${solid ? DROPUP.BORDER_RADIUS_PX : TOOLBAR.STRIP_RADIUS}px`,
     boxShadow: solid ? HUD_COLORS.SHADOW_DROPUP : HUD_COLORS.SHADOW_STRIP,
     fontFamily: HUD_FONT.FAMILY,
+    boxSizing: 'border-box',
 });
 
-export const stripButtonStyle = (active = false): CSSProperties => ({
+const STRIP_DISABLED_OPACITY = 0.4;
+
+export const stripButtonStyle = (active = false, disabled = false): CSSProperties => ({
     width: `${TOOLBAR.BUTTON_SIZE}px`,
     height: `${TOOLBAR.BUTTON_SIZE}px`,
+    minWidth: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
+    minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
     background: active ? HUD_COLORS.SURFACE_ACTIVE : 'transparent',
     border: `1px solid ${active ? HUD_COLORS.ACCENT : 'transparent'}`,
     borderRadius: `${TOOLBAR.BORDER_RADIUS}px`,
@@ -336,12 +380,14 @@ export const stripButtonStyle = (active = false): CSSProperties => ({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    cursor: 'pointer',
+    cursor: disabled ? 'not-allowed' : 'pointer',
     transition: STRIP_TRANSITION,
     padding: 0,
     flexShrink: 0,
     outline: 'none',
     boxSizing: 'border-box',
+    touchAction: 'manipulation',
+    opacity: disabled ? STRIP_DISABLED_OPACITY : 1,
 });
 
 export const dropupButtonStyle = (isActive: boolean): CSSProperties => ({
@@ -362,6 +408,8 @@ export const dropupButtonStyle = (isActive: boolean): CSSProperties => ({
     flexShrink: 0,
     outline: 'none',
     boxSizing: 'border-box',
+    touchAction: 'manipulation',
+    minHeight: `${DROPUP.BUTTON_HEIGHT_PX}px`,
 });
 
 export const hudInputStyle = (): CSSProperties => ({

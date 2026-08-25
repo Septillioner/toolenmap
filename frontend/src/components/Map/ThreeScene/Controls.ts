@@ -134,10 +134,16 @@ const applyPovCameraLens = (camera: THREE.PerspectiveCamera, kind: PovHostKind):
     camera.updateProjectionMatrix();
 };
 
+export type PovLookPointerCallbacks = {
+    onLookPointerDown?: () => void;
+    onLookDragStart?: () => void;
+    onLookPointerUp?: () => void;
+};
+
 export const bindPovLookPointer = (
     domElement: HTMLElement,
     look: PovLookAngles,
-    onLookDragStart?: () => void,
+    callbacks: PovLookPointerCallbacks = {},
 ): (() => void) => {
     let isDragging = false;
     let lastClientX = 0;
@@ -156,6 +162,7 @@ export const bindPovLookPointer = (
         activePointerId = event.pointerId;
         event.preventDefault();
         domElement.setPointerCapture(event.pointerId);
+        callbacks.onLookPointerDown?.();
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -169,7 +176,7 @@ export const bindPovLookPointer = (
         }
         if (!didNotifyLookDrag) {
             didNotifyLookDrag = true;
-            onLookDragStart?.();
+            callbacks.onLookDragStart?.();
         }
         applyPovLookPointerDelta(
             look,
@@ -190,6 +197,7 @@ export const bindPovLookPointer = (
         if (domElement.hasPointerCapture(event.pointerId)) {
             domElement.releasePointerCapture(event.pointerId);
         }
+        callbacks.onLookPointerUp?.();
     };
 
     domElement.addEventListener('pointerdown', onPointerDown);

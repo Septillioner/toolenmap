@@ -9,6 +9,8 @@ import {
     TOOL_HUD,
     dropupAboveStripStyle,
     dropupButtonStyle,
+    hudPanelMaxHeightCss,
+    hudPanelMaxWidthCss,
     hudStripStyle,
 } from './toolbarStyles';
 import HudCloseButton from './HudCloseButton';
@@ -384,8 +386,8 @@ const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
                 ...dropupAboveStripStyle(stackOffsetPx),
                 left: `${leftOffsetPx}px`,
                 width: `${DEV_TOOLS_HUD.WIDTH_PX}px`,
-                maxWidth: `calc(100vw - ${DEV_TOOLS_HUD.VIEWPORT_INSET_PX}px)`,
-                maxHeight: `${DEV_TOOLS_HUD.MAX_HEIGHT_PX}px`,
+                maxWidth: hudPanelMaxWidthCss(DEV_TOOLS_HUD.WIDTH_PX),
+                maxHeight: hudPanelMaxHeightCss(DEV_TOOLS_HUD.MAX_HEIGHT_PX),
                 flexDirection: 'column',
                 alignItems: 'stretch',
                 gap: `${DROPUP.GAP_PX}px`,

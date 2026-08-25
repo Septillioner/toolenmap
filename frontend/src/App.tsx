@@ -9,6 +9,7 @@ import type { Satellite, RawSatelliteData, SatelliteLiveTrack } from './types/sa
 import { CONFIG } from './config';
 import {
     HUD_COLORS,
+    HUD_MOBILE,
     HUD_SEARCH,
     hudInputStyle,
 } from './components/Map/ThreeScene/ui/toolbarStyles';
@@ -26,7 +27,6 @@ const SEARCH_INPUT_MARGIN_BOTTOM_PX = 10;
 const SEARCH_INPUT_PADDING_PX = 10;
 const SEARCH_RETRY_MARGIN_TOP_PX = 8;
 const SEARCH_COUNT_MARGIN_BOTTOM_PX = 8;
-const SEARCH_LIST_MAX_HEIGHT_PX = 300;
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 function App() {
@@ -371,7 +371,7 @@ function App() {
             marginBottom: `${SEARCH_INPUT_MARGIN_BOTTOM_PX}px`,
           }}
         />
-        <div style={{ maxHeight: `${SEARCH_LIST_MAX_HEIGHT_PX}px`, overflowY: 'auto' }}>
+        <div style={{ maxHeight: `min(${HUD_SEARCH.LIST_MAX_HEIGHT_PX}px, ${HUD_MOBILE.SEARCH_MAX_HEIGHT_VH}vh)`, overflowY: 'auto' }}>
           {searchBody}
         </div>
       </DraggablePanel>

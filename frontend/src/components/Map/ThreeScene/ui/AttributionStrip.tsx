@@ -4,6 +4,8 @@ import {
     HUD_CREDIT,
     HUD_FONT,
     HUD_STACK,
+    hudOffsetRightCss,
+    hudOffsetTopCss,
     hudStripStyle,
 } from './toolbarStyles';
 
@@ -48,8 +50,8 @@ const AttributionStrip = () => (
         style={{
             ...hudStripStyle(true),
             position: 'absolute',
-            top: `${HUD_CREDIT.TOP_PX}px`,
-            right: `${HUD_CREDIT.RIGHT_PX}px`,
+            top: hudOffsetTopCss(HUD_CREDIT.TOP_PX),
+            right: hudOffsetRightCss(HUD_CREDIT.RIGHT_PX),
             zIndex: HUD_STACK.WATERMARK_Z_INDEX,
             pointerEvents: 'none',
             flexDirection: 'column',

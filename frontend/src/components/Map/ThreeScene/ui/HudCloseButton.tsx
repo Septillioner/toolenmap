@@ -1,9 +1,8 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import { HUD_COLORS, HUD_DOCK } from './toolbarStyles';
+import { HUD_COLORS, HUD_DOCK, HUD_MOBILE } from './toolbarStyles';
 
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
-const HIT_PADDING_PX = 2;
 
 interface HudCloseButtonProps {
     onClick: () => void;
@@ -22,10 +21,16 @@ const HudCloseButton: React.FC<HudCloseButtonProps> = ({ onClick, label }) => (
             border: 'none',
             color: HUD_COLORS.TEXT_MUTED,
             cursor: 'pointer',
-            padding: `${HIT_PADDING_PX}px`,
+            padding: `${HUD_MOBILE.CLOSE_HIT_PADDING_PX}px`,
             display: 'flex',
             outline: 'none',
             flexShrink: 0,
+            minWidth: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
+            minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxSizing: 'border-box',
+            touchAction: 'manipulation',
         }}
     >
         <X size={HUD_DOCK.CLOSE_ICON_SIZE_PX} aria-hidden />

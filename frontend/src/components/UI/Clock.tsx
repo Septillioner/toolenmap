@@ -9,8 +9,11 @@ import {
     HUD_STACK,
     TOOLBAR,
     dropupButtonStyle,
+    hudOffsetBottomCss,
+    hudOffsetRightCss,
     hudStripStyle,
 } from '../Map/ThreeScene/ui/toolbarStyles';
+import { useViewportClamp } from '../Map/ThreeScene/ui/useViewportClamp';
 import {
     SCENE_CLOCK_PAUSE_RATE,
     formatSceneClockRate,
@@ -69,6 +72,63 @@ const presetLabel = (preset: SceneClockRate): React.ReactNode =>
         )
         : formatSceneClockRate(preset);
 
+interface ClockSpeedMenuProps {
+    activePreset: SceneClockRate;
+    onSelectPreset: (preset: SceneClockRate) => void;
+    onClose: () => void;
+}
+
+const ClockSpeedMenu: React.FC<ClockSpeedMenuProps> = ({
+    activePreset,
+    onSelectPreset,
+    onClose,
+}) => {
+    const { clampRef, clampStyle } = useViewportClamp();
+
+    return (
+        <div
+            ref={clampRef}
+            role="group"
+            aria-label={SPEED_TITLE}
+            style={{
+                ...hudStripStyle(true),
+                ...clampStyle,
+                position: 'absolute',
+                right: 0,
+                bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
+                padding: `${DROPUP.PADDING_PX}px`,
+                gap: `${DROPUP.GAP_PX}px`,
+                zIndex: HUD_STACK.DROPUP_Z_INDEX,
+                flexWrap: 'wrap',
+                maxWidth: `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px)`,
+            }}
+        >
+            {PRESET_RATES.map((preset) => (
+                <button
+                    key={preset}
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
+                    aria-pressed={activePreset === preset}
+                    title={preset === SCENE_CLOCK_PAUSE_RATE
+                        ? PAUSE_LABEL
+                        : `${formatSceneClockRate(preset)} simulation speed`}
+                    onClick={() => {
+                        onSelectPreset(preset);
+                        onClose();
+                    }}
+                    style={{
+                        ...dropupButtonStyle(activePreset === preset),
+                        fontFamily: HUD_FONT.NUMERIC,
+                        fontVariantNumeric: 'tabular-nums',
+                    }}
+                >
+                    {presetLabel(preset)}
+                </button>
+            ))}
+        </div>
+    );
+};
+
 const Clock: React.FC<ClockProps> = ({
     time,
     rate,
@@ -102,50 +162,21 @@ const Clock: React.FC<ClockProps> = ({
         <div
             style={{
                 position: 'absolute',
-                bottom: `${TOOLBAR.BOTTOM_OFFSET}px`,
-                right: `${TOOLBAR.LEFT_OFFSET}px`,
+                bottom: hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET),
+                right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
                 zIndex: HUD_STACK.CLOCK_Z_INDEX,
                 pointerEvents: 'auto',
+                touchAction: 'manipulation',
                 userSelect: 'none',
+                maxWidth: `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px)`,
             }}
         >
             {isSpeedOpen && (
-                <div
-                    role="group"
-                    aria-label={SPEED_TITLE}
-                    style={{
-                        ...hudStripStyle(true),
-                        position: 'absolute',
-                        right: 0,
-                        bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
-                        padding: `${DROPUP.PADDING_PX}px`,
-                        gap: `${DROPUP.GAP_PX}px`,
-                        zIndex: HUD_STACK.DROPUP_Z_INDEX,
-                    }}
-                >
-                    {PRESET_RATES.map((preset) => (
-                        <button
-                            key={preset}
-                            type="button"
-                            className={HUD_FOCUSABLE_CLASS}
-                            aria-pressed={activePreset === preset}
-                            title={preset === SCENE_CLOCK_PAUSE_RATE
-                                ? PAUSE_LABEL
-                                : `${formatSceneClockRate(preset)} simulation speed`}
-                            onClick={() => {
-                                onSelectPreset(preset);
-                                setIsSpeedOpen(false);
-                            }}
-                            style={{
-                                ...dropupButtonStyle(activePreset === preset),
-                                fontFamily: HUD_FONT.NUMERIC,
-                                fontVariantNumeric: 'tabular-nums',
-                            }}
-                        >
-                            {presetLabel(preset)}
-                        </button>
-                    ))}
-                </div>
+                <ClockSpeedMenu
+                    activePreset={activePreset}
+                    onSelectPreset={onSelectPreset}
+                    onClose={() => setIsSpeedOpen(false)}
+                />
             )}
             <div
                 title={time.toUTCString()}
@@ -158,7 +189,7 @@ const Clock: React.FC<ClockProps> = ({
                     fontSize: `${HUD_CLOCK.TIME_SIZE_PX}px`,
                     fontVariantNumeric: 'tabular-nums',
                     fontWeight: 600,
-                    whiteSpace: 'nowrap',
+                    maxWidth: '100%',
                 }}
             >
                 <button

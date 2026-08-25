@@ -12,8 +12,10 @@ import {
     DROPUP,
     HUD_COLORS,
     dropupButtonStyle,
+    hudPanelMaxWidthCss,
     hudStripStyle,
 } from './toolbarStyles';
+import { useViewportClamp } from './useViewportClamp';
 
 interface ColorModeDropupProps {
     colorMode: SatelliteColorMode;
@@ -23,6 +25,7 @@ interface ColorModeDropupProps {
 const COLOR_MODE_GROUP_LABEL = 'Satellite color';
 const SWATCH_SIZE_PX = 8;
 const SWATCH_RADIUS_PX = 2;
+const COLOR_DROPUP_MAX_WIDTH_PX = 360;
 
 const COLOR_MODE_LABEL: Record<SatelliteColorMode, string> = {
     default: 'Default',
@@ -41,16 +44,23 @@ const COLOR_MODE_TITLE: Record<SatelliteColorMode, string> = {
 const ColorModeDropup: React.FC<ColorModeDropupProps> = ({
     colorMode,
     onColorModeChange,
-}) => (
+}) => {
+    const { clampRef, clampStyle } = useViewportClamp();
+
+    return (
     <div
+        ref={clampRef}
         role="menu"
         aria-label={COLOR_MODE_GROUP_LABEL}
         style={{
             ...hudStripStyle(true),
+            ...clampStyle,
             gap: `${DROPUP.GAP_PX}px`,
             padding: `${DROPUP.PADDING_PX}px`,
             color: HUD_COLORS.TEXT,
             flexShrink: 0,
+            flexWrap: 'wrap',
+            maxWidth: hudPanelMaxWidthCss(COLOR_DROPUP_MAX_WIDTH_PX),
         }}
     >
         {SATELLITE_COLOR_MODES.map((mode) => {
@@ -81,6 +91,7 @@ const ColorModeDropup: React.FC<ColorModeDropupProps> = ({
             );
         })}
     </div>
-);
+    );
+};
 
 export default ColorModeDropup;

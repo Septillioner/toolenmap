@@ -18,6 +18,7 @@ import { lookAnglesFromEarthPickLocal } from '../../../../utils/lookAngles';
 import { CONFIG } from '../../../../config';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
 import type { ObserverLocation } from '../tools/types';
+import { usePovGyro } from './usePovGyro';
 
 interface SceneContext {
     sceneRef: React.MutableRefObject<THREE.Scene | null>;
@@ -101,6 +102,19 @@ export const useCameraOrbitMode = (
     const [isSkyInteriorView, setIsSkyInteriorView] = useState(false);
     const povLookLockedRef = useRef(false);
     const [isPovLookLocked, setIsPovLookLocked] = useState(false);
+    const isLookDraggingRef = useRef(false);
+    const {
+        isGyroEnabled,
+        canEnableGyro,
+        gyroButtonTitle,
+        toggleGyro,
+        applyGyroLook,
+    } = usePovGyro(
+        povLookRef,
+        isSkyInteriorView,
+        povLookLockedRef,
+        isLookDraggingRef,
+    );
     const povLockSatLocalScratch = useRef(new THREE.Vector3());
     const povLockObserverScratch = useRef<ObserverLocation>({
         lat: 0,
@@ -152,6 +166,7 @@ export const useCameraOrbitMode = (
         }
         resetPovLookAngles(povLookRef.current, PovHostKind.Satellite);
         povHostKeyRef.current = null;
+        isLookDraggingRef.current = false;
         syncSkyInteriorView(false);
         const camera = cameraRef.current;
         if (camera) {
@@ -350,7 +365,15 @@ export const useCameraOrbitMode = (
                 unbindPovLookRef.current = bindPovLookPointer(
                     controls.domElement,
                     povLookRef.current,
-                    unlockPovLookOnDrag,
+                    {
+                        onLookPointerDown: () => {
+                            isLookDraggingRef.current = true;
+                        },
+                        onLookDragStart: unlockPovLookOnDrag,
+                        onLookPointerUp: () => {
+                            isLookDraggingRef.current = false;
+                        },
+                    },
                 );
             }
             controls.enabled = false;
@@ -400,13 +423,14 @@ export const useCameraOrbitMode = (
                 return;
             }
             applyLockedObserverPovLook();
+            applyGyroLook();
             applyPovCamera(camera, controls, povHostScratch.current, povLookRef.current);
             return;
         }
         applyDefaultCameraUp(camera);
         applySceneCameraFov(camera);
         applyCameraOrbitLook(camera, modeRef.current);
-    }, [applyLockedObserverPovLook, cameraRef, controlsRef]);
+    }, [applyGyroLook, applyLockedObserverPovLook, cameraRef, controlsRef]);
 
     useEffect(() => {
         if (selectedNoradId === null) {
@@ -434,5 +458,9 @@ export const useCameraOrbitMode = (
         isSkyInteriorView,
         isPovLookLocked,
         setPovLookLocked,
+        isGyroEnabled,
+        canEnableGyro,
+        gyroButtonTitle,
+        toggleGyro,
     };
 };

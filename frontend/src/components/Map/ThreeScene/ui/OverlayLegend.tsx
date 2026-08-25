@@ -11,9 +11,11 @@ import {
     HUD_FONT,
     HUD_LEGEND,
     HUD_OVERLAY_LEGEND,
+    HUD_SAFE_AREA,
     HUD_STACK,
     TOOLBAR,
     hudAboveClockBottomPx,
+    hudOffsetRightCss,
     hudStripStyle,
 } from './toolbarStyles';
 
@@ -66,6 +68,8 @@ const overlayLegendRowStyle = (isActive: boolean): CSSProperties => ({
     width: '100%',
     opacity: isActive ? HUD_OVERLAY_LEGEND.ACTIVE_OPACITY : HUD_OVERLAY_LEGEND.INACTIVE_OPACITY,
     pointerEvents: 'auto',
+    touchAction: 'manipulation',
+    minHeight: `${HUD_OVERLAY_LEGEND.ROW_HEIGHT_PX}px`,
 });
 
 const OverlayLegend = ({ visibility, onToggle }: OverlayLegendProps) => (
@@ -75,10 +79,11 @@ const OverlayLegend = ({ visibility, onToggle }: OverlayLegendProps) => (
         style={{
             ...hudStripStyle(true),
             position: 'absolute',
-            bottom: `${hudAboveClockBottomPx()}px`,
-            right: `${TOOLBAR.LEFT_OFFSET}px`,
+            bottom: `calc(${hudAboveClockBottomPx()}px + ${HUD_SAFE_AREA.BOTTOM})`,
+            right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
             zIndex: HUD_STACK.OVERLAY_LEGEND_Z_INDEX,
             pointerEvents: 'auto',
+            touchAction: 'manipulation',
             flexDirection: 'column',
             alignItems: 'stretch',
             gap: `${HUD_OVERLAY_LEGEND.ROW_GAP_PX}px`,

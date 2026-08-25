@@ -15,8 +15,8 @@
   --hud-focus-offset: 2px;
   --hud-scrollbar-size: 5px;
   --hud-scrollbar-thumb: rgba(255, 255, 255, 0.2);
-  --hud-search-width: 320px;
-  --hud-search-top: 16px;
+  --hud-search-width: min(320px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  --hud-search-top: calc(16px + env(safe-area-inset-top, 0px));
   --hud-search-z: 1100;
   --hud-name-size: 13px;
   --hud-title-size: 11px;
@@ -35,17 +35,41 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-body {
+html {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+html, body, #root {
   margin: 0;
   padding: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  position: fixed;
+  inset: 0;
+}
+
+#root {
+  touch-action: manipulation;
+}
+
+body {
+  color: inherit;
+  background-color: inherit;
 }
 
 .hud-focusable:focus-visible {
   outline: var(--hud-focus-ring) solid var(--hud-accent);
   outline-offset: var(--hud-focus-offset);
+}
+
+.hud-focusable {
+  touch-action: manipulation;
 }
 
 ::-webkit-scrollbar {

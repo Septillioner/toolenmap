@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { CodeXml, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CodeXml, Compass, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
 import LayerPanel from './LayerPanel';
 import ColorModeDropup from './ColorModeDropup';
 import ColorScaleLegend from './ColorScaleLegend';
@@ -12,10 +12,14 @@ import {
     DROPUP,
     HUD_COLORS,
     HUD_STACK,
+    HUD_TOOLBAR_HEIGHT_VAR,
     TOOL_HUD,
     TOOLBAR,
     dropupAboveTriggerStyle,
+    hudOffsetBottomCss,
+    hudOffsetLeftCss,
     hudStripStyle,
+    hudToolbarMaxWidthCss,
     stripButtonStyle,
     toolbarDividerStyle,
     toolHudStackOffsetPx,
@@ -73,6 +77,10 @@ interface MapToolbarProps {
     isPovLookLocked: boolean;
     canLockPov: boolean;
     onPovLookLockToggle: () => void;
+    isGyroEnabled: boolean;
+    canEnableGyro: boolean;
+    gyroButtonTitle: string;
+    onGyroToggle: () => void;
     allOrbitsEnabled: boolean;
     onAllOrbitsToggle: () => void;
     activeToolId: ToolId;
@@ -91,6 +99,7 @@ interface ToolbarIconButtonProps {
     ariaHasPopup?: boolean | 'menu' | 'dialog';
     ariaBusy?: boolean;
     active?: boolean;
+    disabled?: boolean;
     onClick: () => void;
     children: React.ReactNode;
 }
@@ -111,6 +120,7 @@ const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
     ariaHasPopup,
     ariaBusy,
     active = false,
+    disabled = false,
     onClick,
     children,
 }) => (
@@ -123,10 +133,11 @@ const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
         aria-expanded={ariaExpanded}
         aria-haspopup={ariaHasPopup}
         aria-busy={ariaBusy}
+        disabled={disabled}
         onClick={onClick}
-        style={stripButtonStyle(active)}
+        style={stripButtonStyle(active, disabled)}
         onMouseEnter={(event) => {
-            if (active) {
+            if (active || disabled) {
                 return;
             }
             event.currentTarget.style.background = HUD_COLORS.SURFACE_HOVER;
@@ -167,6 +178,10 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     isPovLookLocked,
     canLockPov,
     onPovLookLockToggle,
+    isGyroEnabled,
+    canEnableGyro,
+    gyroButtonTitle,
+    onGyroToggle,
     allOrbitsEnabled,
     onAllOrbitsToggle,
     activeToolId,
@@ -251,24 +266,53 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
 
     const showFollow = (canFollow || isFollowing) && cameraOrbitMode !== CameraOrbitMode.Pov;
     const showLockPov = isSkyInteriorView && (canLockPov || isPovLookLocked);
+    const showGyro = isSkyInteriorView;
     const hudStackOffsetPx = toolHudStackOffsetPx(isToolHudOpen);
     const isToolActive = activeToolId !== 'none';
     const developerToolsLeftPx = isToolHudOpen
         ? TOOL_HUD.WIDTH_PX + HUD_STACK.GAP_PX
         : 0;
+    const stripRef = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+        const strip = stripRef.current;
+        if (!strip) {
+            return;
+        }
+        const host = strip.offsetParent;
+        if (!(host instanceof HTMLElement)) {
+            return;
+        }
+        const syncHeight = () => {
+            host.style.setProperty(HUD_TOOLBAR_HEIGHT_VAR, `${strip.offsetHeight}px`);
+        };
+        syncHeight();
+        const observer = new ResizeObserver(syncHeight);
+        observer.observe(strip);
+        return () => {
+            observer.disconnect();
+            host.style.removeProperty(HUD_TOOLBAR_HEIGHT_VAR);
+        };
+    }, [showFollow, showLockPov, showGyro, showDeveloperTools]);
 
     return (
         <div
-            style={{
-                position: 'absolute',
-                bottom: `${TOOLBAR.BOTTOM_OFFSET}px`,
-                left: `${TOOLBAR.LEFT_OFFSET}px`,
-                zIndex: TOOLBAR.Z_INDEX,
-            }}
+                style={{
+                    position: 'absolute',
+                    bottom: hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET),
+                    left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
+                    zIndex: TOOLBAR.Z_INDEX,
+                    maxWidth: hudToolbarMaxWidthCss(),
+                    pointerEvents: 'auto',
+                    touchAction: 'manipulation',
+                }}
             aria-label="Map toolbar"
             aria-keyshortcuts={SHORTCUTS_TOGGLE_KEY}
         >
-            <div style={{ ...hudStripStyle(), position: 'relative', overflow: 'visible' }}>
+            <div
+                ref={stripRef}
+                style={{ ...hudStripStyle(), position: 'relative', overflow: 'visible', maxWidth: '100%' }}
+            >
             <ToolbarIconButton
                 title={HOME_TITLE}
                 ariaBusy={isHomePending}
@@ -338,6 +382,21 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     onClick={onPovLookLockToggle}
                 >
                     <Lock size={TOOLBAR.ICON_SIZE} />
+                </ToolbarIconButton>
+            )}
+
+            {showGyro && (
+                <ToolbarIconButton
+                    title={gyroButtonTitle}
+                    ariaLabel={gyroButtonTitle}
+                    ariaPressed={isGyroEnabled}
+                    active={isGyroEnabled}
+                    disabled={!canEnableGyro && !isGyroEnabled}
+                    onClick={() => {
+                        void onGyroToggle();
+                    }}
+                >
+                    <Compass size={TOOLBAR.ICON_SIZE} />
                 </ToolbarIconButton>
             )}
 

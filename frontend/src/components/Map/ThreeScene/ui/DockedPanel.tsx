@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
-import { DROPUP, HUD_COLORS, HUD_DOCK, HUD_FONT, HUD_STACK, TOOLBAR } from './toolbarStyles';
+import { DROPUP, HUD_COLORS, HUD_DOCK, HUD_FONT, HUD_MOBILE, HUD_SAFE_AREA, HUD_STACK, TOOLBAR } from './toolbarStyles';
 
 const PANEL_HEIGHT = '40vh';
 const PANEL_MIN_HEIGHT_PX = 280;
@@ -9,7 +9,6 @@ const BORDER_NONE = 'none';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const HEADER_PADDING_Y_PX = 10;
 const HEADER_PADDING_X_PX = 12;
-const CLOSE_HIT_PADDING_PX = 2;
 const TAB_BORDER_RADIUS = `${TOOLBAR.BORDER_RADIUS}px 0 0 ${TOOLBAR.BORDER_RADIUS}px`;
 const PANEL_RADIUS = `${DROPUP.BORDER_RADIUS_PX}px 0 0 ${DROPUP.BORDER_RADIUS_PX}px`;
 
@@ -35,12 +34,14 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
             style={{
                 position: 'absolute',
                 top: '50%',
-                right: 0,
+                right: HUD_SAFE_AREA.RIGHT,
                 transform: 'translateY(-50%)',
                 zIndex: HUD_STACK.DOCK_Z_INDEX,
                 display: 'flex',
                 alignItems: 'stretch',
                 fontFamily: HUD_FONT.FAMILY,
+                maxHeight: `min(${PANEL_MAX_HEIGHT_PX}px, calc(100dvh - ${TOOLBAR.BOTTOM_OFFSET * 2}px - ${HUD_SAFE_AREA.TOP} - ${HUD_SAFE_AREA.BOTTOM}))`,
+                touchAction: 'manipulation',
             }}
         >
             <button
@@ -50,6 +51,7 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
                 title={tabTitle ?? title}
                 style={{
                     width: `${HUD_DOCK.TAB_WIDTH_PX}px`,
+                    minWidth: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
                     minHeight: `${HUD_DOCK.TAB_MIN_HEIGHT_PX}px`,
                     alignSelf: 'center',
                     background: HUD_COLORS.SURFACE,
@@ -83,7 +85,9 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
 
             <div
                 style={{
-                    width: isOpen ? `${HUD_DOCK.PANEL_WIDTH_OPEN_PX}px` : `${HUD_DOCK.PANEL_WIDTH_CLOSED_PX}px`,
+                    width: isOpen
+                        ? `min(${HUD_DOCK.PANEL_WIDTH_OPEN_PX}px, calc(100vw - ${HUD_DOCK.TAB_WIDTH_PX}px - ${TOOLBAR.LEFT_OFFSET}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT}))`
+                        : `${HUD_DOCK.PANEL_WIDTH_CLOSED_PX}px`,
                     height: PANEL_HEIGHT,
                     minHeight: `${PANEL_MIN_HEIGHT_PX}px`,
                     maxHeight: `${PANEL_MAX_HEIGHT_PX}px`,
@@ -127,9 +131,15 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
                                     border: 'none',
                                     color: HUD_COLORS.TEXT_MUTED,
                                     cursor: 'pointer',
-                                    padding: `${CLOSE_HIT_PADDING_PX}px`,
+                                    padding: `${HUD_MOBILE.CLOSE_HIT_PADDING_PX}px`,
                                     display: 'flex',
                                     outline: 'none',
+                                    minWidth: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
+                                    minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    boxSizing: 'border-box',
+                                    touchAction: 'manipulation',
                                 }}
                             >
                                 <X size={HUD_DOCK.CLOSE_ICON_SIZE_PX} />

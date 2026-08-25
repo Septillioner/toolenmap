@@ -5,7 +5,7 @@ import {
     getGroupColorScaleLegendModel,
     type ColorScaleLegendRow,
 } from '../satellitePointColor';
-import { DROPUP, HUD_COLORS, HUD_FONT, HUD_LEGEND, hudStripStyle } from './toolbarStyles';
+import { DROPUP, HUD_COLORS, HUD_FONT, HUD_LEGEND, hudPanelMaxWidthCss, hudStripStyle } from './toolbarStyles';
 
 interface ColorScaleLegendProps {
     colorMode: SatelliteColorScaleMode;
@@ -47,6 +47,8 @@ const ColorScaleLegend: React.FC<ColorScaleLegendProps> = ({ colorMode, compact 
                 flexDirection: 'column',
                 alignItems: 'stretch',
                 width: `${legendWidthPx}px`,
+                maxWidth: hudPanelMaxWidthCss(legendWidthPx),
+                boxSizing: 'border-box',
                 gap: `${DROPUP.GAP_PX}px`,
                 padding: `${DROPUP.PADDING_PX + 2}px ${DROPUP.PADDING_PX + 6}px`,
                 color: HUD_COLORS.TEXT,

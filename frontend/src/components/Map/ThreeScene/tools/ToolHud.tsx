@@ -5,7 +5,10 @@ import {
     HUD_STACK,
     TOOL_HUD,
     TOOL_HUD_DRAG,
-    hudAboveStripBottomPx,
+    hudAboveStripBottomCss,
+    hudOffsetLeftCss,
+    hudPanelMaxHeightCss,
+    hudPanelMaxWidthCss,
     hudStripStyle,
     toolHudMaxHeightPx,
 } from '../ui/toolbarStyles';
@@ -200,8 +203,8 @@ const ToolHud: React.FC<ToolHudProps> = ({
             bottom: 'auto' as const,
         }
         : {
-            left: `${TOOL_HUD_DRAG.DEFAULT_LEFT_PX}px`,
-            bottom: `${hudAboveStripBottomPx()}px`,
+            left: hudOffsetLeftCss(TOOL_HUD_DRAG.DEFAULT_LEFT_PX),
+            bottom: hudAboveStripBottomCss(),
         };
 
     return (
@@ -213,15 +216,18 @@ const ToolHud: React.FC<ToolHudProps> = ({
                 position: 'absolute',
                 ...placementStyle,
                 zIndex: HUD_STACK.TOOL_HUD_Z_INDEX,
-                width: `${TOOL_HUD.WIDTH_PX}px`,
-                maxHeight: `${toolHudMaxHeightPx()}px`,
+                width: hudPanelMaxWidthCss(TOOL_HUD.WIDTH_PX),
+                maxWidth: hudPanelMaxWidthCss(TOOL_HUD.WIDTH_PX),
+                maxHeight: hudPanelMaxHeightCss(toolHudMaxHeightPx()),
                 flexDirection: 'column',
                 alignItems: 'stretch',
                 gap: `${DROPUP.GAP_PX}px`,
                 padding: `${TOOL_HUD.PADDING_Y_PX}px ${TOOL_HUD.PADDING_X_PX}px`,
                 overflow: 'hidden',
                 pointerEvents: 'auto',
+                touchAction: 'manipulation',
                 color: HUD_COLORS.TEXT,
+                boxSizing: 'border-box',
             }}
         >
             <div

@@ -67,9 +67,13 @@ import {
     HUD_CHIP,
     HUD_COLORS,
     HUD_FONT,
+    HUD_SAFE_AREA,
     HUD_STACK,
     TOOLBAR,
     hudCoordChipBottomPx,
+    hudOffsetLeftCss,
+    hudOffsetRightCss,
+    hudOffsetTopCss,
     hudStripStyle,
 } from './ui/toolbarStyles';
 import type { LoadingPhase } from '../../UI/LoadingScreen';
@@ -354,6 +358,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         isSkyInteriorView,
         isPovLookLocked,
         setPovLookLocked,
+        isGyroEnabled,
+        canEnableGyro,
+        gyroButtonTitle,
+        toggleGyro,
     } = useCameraOrbitMode(
         sceneContext,
         satelliteContext,
@@ -880,15 +888,15 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
     return (
         <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#000' }}>
-            <div ref={sceneContext.containerRef} style={{ width: '100%', height: '100%' }} />
+            <div ref={sceneContext.containerRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />
 
             {!selectedSatellite && (
                 <div
                     aria-hidden="true"
                     style={{
                         position: 'absolute',
-                        top: `${HUD_WATERMARK_TOP_PX}px`,
-                        left: `${HUD_WATERMARK_LEFT_PX}px`,
+                        top: hudOffsetTopCss(HUD_WATERMARK_TOP_PX),
+                        left: hudOffsetLeftCss(HUD_WATERMARK_LEFT_PX),
                         zIndex: HUD_STACK.WATERMARK_Z_INDEX,
                         pointerEvents: 'none',
                         userSelect: 'none',
@@ -942,6 +950,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 onPovLookLockToggle={() => {
                     setPovLookLocked(!isPovLookLocked);
                 }}
+                isGyroEnabled={isGyroEnabled}
+                canEnableGyro={canEnableGyro}
+                gyroButtonTitle={gyroButtonTitle}
+                onGyroToggle={() => {
+                    void toggleGyro();
+                }}
                 allOrbitsEnabled={allOrbitsEnabled}
                 onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}
                 activeToolId={activeToolId}
@@ -986,8 +1000,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 <div style={{
                     ...hudStripStyle(true),
                     position: 'absolute',
-                    bottom: `${hudCoordChipBottomPx()}px`,
-                    right: `${TOOLBAR.LEFT_OFFSET}px`,
+                    bottom: `calc(${hudCoordChipBottomPx()}px + ${HUD_SAFE_AREA.BOTTOM})`,
+                    right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
                     pointerEvents: 'none',
                     padding: `${HUD_CHIP.PADDING_Y_PX}px ${HUD_CHIP.PADDING_X_PX}px`,
                     color: HUD_COLORS.TEXT,

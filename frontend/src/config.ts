@@ -73,6 +73,10 @@ const ANIMATION_POV_OBSERVER_DEFAULT_PITCH =
 const ANIMATION_POV_OBSERVER_FOV = 80;
 const ANIMATION_POV_LOOK_SPEED = CONTROLS_ROTATE_SPEED_FAR;
 
+// Observer-sky gyro: DeviceOrientation → az/el. Look is device −Z (out the back).
+const GYRO_FULL_TURN_DEG = 360;
+const GYRO_LOOK_DEGENERATE_EPS = 1e-6;
+
 // Observer-sky POV az/el graticule (topocentric, nothing below the horizon).
 const SKY_GRID_AZIMUTH_STEP_DEG = 30;
 const SKY_GRID_ELEVATION_STEP_DEG = 15;
@@ -384,6 +388,13 @@ export const CONFIG = {
         POV_OBSERVER_DEFAULT_PITCH: ANIMATION_POV_OBSERVER_DEFAULT_PITCH,
         POV_OBSERVER_FOV: ANIMATION_POV_OBSERVER_FOV,
         POV_LOOK_SPEED: ANIMATION_POV_LOOK_SPEED,
+    },
+
+    // DeviceOrientation → observer az/el while skyInteriorView is on.
+    // Permission is requested only from the toolbar button (iOS user-gesture).
+    GYRO: {
+        FULL_TURN_DEG: GYRO_FULL_TURN_DEG,
+        LOOK_DEGENERATE_EPS: GYRO_LOOK_DEGENERATE_EPS,
     },
 
     // Local az/el dome at the geographic observer while skyInteriorView is on.

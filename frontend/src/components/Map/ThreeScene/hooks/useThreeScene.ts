@@ -148,6 +148,7 @@ export const useThreeScene = (
                 trackTimestamp: CONFIG.DEBUG.DEVELOPER_TOOLS,
             });
             applyRendererSize(renderer, camera);
+            renderer.domElement.style.touchAction = 'none';
             rendererRef.current = renderer;
             container.replaceChildren(renderer.domElement);
         } catch (error) {

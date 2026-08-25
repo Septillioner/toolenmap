@@ -9,12 +9,14 @@ import {
 import {
     DROPUP,
     HUD_COLORS,
+    HUD_SAFE_AREA,
     TOOLBAR,
     dropupAboveStripStyle,
     dropupButtonStyle,
     hudStripStyle,
     toolbarDividerStyle,
 } from './toolbarStyles';
+import { useViewportClamp } from './useViewportClamp';
 
 interface LayerPanelProps {
     earthLayer: EarthLayerMode;
@@ -71,16 +73,21 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
     onBorderModeChange,
     onWireframeChange,
     stackOffsetPx = 0,
-}) => (
+}) => {
+    const { clampRef, clampStyle } = useViewportClamp();
+
+    return (
     <div
+        ref={clampRef}
         role="group"
         aria-label="Map configuration"
         style={{
             ...hudStripStyle(true),
             ...dropupAboveStripStyle(stackOffsetPx),
+            ...clampStyle,
             gap: `${DROPUP.GAP_PX}px`,
             padding: `${DROPUP.PADDING_PX}px`,
-            maxWidth: `calc(100vw - ${VIEWPORT_INSET_PX}px)`,
+            maxWidth: `calc(100vw - ${VIEWPORT_INSET_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`,
             flexWrap: 'wrap',
             color: HUD_COLORS.TEXT,
         }}
@@ -145,6 +152,7 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
             </button>
         </div>
     </div>
-);
+    );
+};
 
 export default LayerPanel;

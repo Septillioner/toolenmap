@@ -3,6 +3,7 @@
     top: var(--hud-search-top);
     left: calc(50% - (var(--hud-search-width) / 2));
     width: var(--hud-search-width);
+    max-height: min(70vh, calc(100dvh - 8rem - env(safe-area-inset-bottom, 0px)));
     background: var(--hud-surface-solid);
     backdrop-filter: blur(var(--hud-blur));
     border: 1px solid var(--hud-border);
@@ -12,6 +13,8 @@
     overflow: hidden;
     color: var(--hud-text);
     font-family: var(--hud-font);
+    box-sizing: border-box;
+    touch-action: manipulation;
 }
 
 .panel-header {
@@ -24,6 +27,9 @@
     border-bottom: 1px solid var(--hud-border-muted);
     font-weight: 500;
     font-size: 0.9rem;
+    min-height: 44px;
+    box-sizing: border-box;
+    touch-action: none;
 }
 
 .panel-header:active {
@@ -41,6 +47,10 @@
     justify-content: center;
     border-radius: 4px;
     transition: all 0.2s;
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    touch-action: manipulation;
 }
 
 .panel-close-btn:hover {
@@ -50,8 +60,9 @@
 
 .panel-content {
     padding: 15px;
-    max-height: 400px;
+    max-height: min(40vh, calc(100dvh - 12rem - env(safe-area-inset-bottom, 0px)));
     overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .search-result-row {
@@ -59,6 +70,12 @@
     border-bottom: 1px solid var(--hud-border-muted);
     cursor: pointer;
     color: var(--hud-text);
+    min-height: 44px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    touch-action: manipulation;
 }
 
 .search-result-row:hover {

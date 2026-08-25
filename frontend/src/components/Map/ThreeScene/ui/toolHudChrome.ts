@@ -53,6 +53,8 @@ export const toolHudTableRowStyle = (isSelected: boolean): CSSProperties => ({
     gridTemplateColumns: TOOL_HUD.TABLE_GRID_COLUMNS,
     columnGap: `${TOOL_HUD.TABLE_COL_GAP_PX}px`,
     alignItems: 'baseline',
+    minHeight: `${TOOL_HUD.ACTION_BUTTON_HEIGHT_PX}px`,
+    touchAction: 'manipulation',
 });
 
 export const toolHudTableHeaderStyle: CSSProperties = {
@@ -89,6 +91,7 @@ export const toolHudActionButtonStyle = (disabled: boolean): CSSProperties => ({
     outline: 'none',
     flexShrink: 0,
     whiteSpace: 'nowrap',
+    touchAction: 'manipulation',
 });
 
 export const toolHudTableNumberStyle: CSSProperties = {
