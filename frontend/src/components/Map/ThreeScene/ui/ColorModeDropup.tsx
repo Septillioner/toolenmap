@@ -28,12 +28,14 @@ const COLOR_MODE_LABEL: Record<SatelliteColorMode, string> = {
     default: 'Default',
     inclination: 'Inclination',
     altitude: 'Altitude',
+    group: 'Group',
 };
 
 const COLOR_MODE_TITLE: Record<SatelliteColorMode, string> = {
     default: 'Original satellite color',
     inclination: `Color by orbital inclination (${INCLINATION_COLOR_MIN_DEG}-${INCLINATION_COLOR_MAX_DEG} deg, red to blue)`,
     altitude: `Color by altitude (LEO ${ALTITUDE_SPECTRUM_MIN_KM}-${ALTITUDE_SPECTRUM_LEO_MAX_KM}, MEO, GEO ${ALTITUDE_SPECTRUM_GEO_KM}, HEO; red to blue)`,
+    group: 'Color by selected Celestrak group',
 };
 
 const ColorModeDropup: React.FC<ColorModeDropupProps> = ({

@@ -26,10 +26,15 @@ import { useCameraOrbitMode } from './hooks/useCameraOrbitMode';
 import { useAllOrbits } from './hooks/useAllOrbits';
 import { useRadar } from './hooks/useRadar';
 import { useSelectionRing } from './hooks/useSelectionRing';
+import { useSelectedFootprint } from './hooks/useSelectedFootprint';
+import { useSelectedTrail } from './hooks/useSelectedTrail';
+import { useGroundTrack } from './hooks/useGroundTrack';
 import { useHoverNameLabel } from './hooks/useHoverNameLabel';
+import { useSelectedOverlayVisibility } from './hooks/useSelectedOverlayVisibility';
 import { useTools } from './tools/useTools';
 import type { ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
+import OverlayLegend from './ui/OverlayLegend';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
 import type { LocationStatus } from './ui/RadarHud';
@@ -51,6 +56,7 @@ import { requestGpuTimestampSample } from './gpuTimestamp';
 import { requestObserverCoordinates, type ObserverCoordinates } from '../../../utils/observerLocation';
 import { useStationsPassHint } from '../../../hooks/useStationsPassHint';
 import { propagateSelectedLiveTrack } from './Satellites';
+import { getGroupColorLegendRows } from './satellitePointColor';
 import {
     RADIANS_TO_DEGREES,
     sceneCoordsToGeodetic,
@@ -238,6 +244,11 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         return filteredSatellites.some((sat) => sat.noradId === selectedSatellite.noradId);
     }, [selectedSatellite, filteredSatellites]);
 
+    const groupLegendRows = useMemo(
+        () => getGroupColorLegendRows(filteredSatellites),
+        [filteredSatellites],
+    );
+
     useEffect(() => {
         onSelectedInVisibleSetChange?.(isSelectedInVisibleSet);
     }, [isSelectedInVisibleSet, onSelectedInVisibleSetChange]);
@@ -266,11 +277,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         clockEpoch,
         timeMsRef: sceneTimeMsRef,
         tick: tickSceneClock,
-        setPaused: setScenePaused,
-        cycleRate: cycleSceneRate,
-        jumpToNow: jumpSceneToNow,
-        canSlowDown,
-        canSpeedUp,
+        applyPreset: applyScenePreset,
+        goLive: goSceneLive,
     } = sceneClock;
     const tickSceneClockRef = useRef(tickSceneClock);
     tickSceneClockRef.current = tickSceneClock;
@@ -406,6 +414,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         updateRadarRef.current = updateRadar;
     });
 
+    const { visibility: overlayVisibility, toggleOverlay } = useSelectedOverlayVisibility();
+    const overlayVisibilityRef = useRef(overlayVisibility);
+    overlayVisibilityRef.current = overlayVisibility;
+
     const { updateSelectionRing } = useSelectionRing(
         sceneContext,
         satelliteContext,
@@ -414,6 +426,43 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const updateSelectionRingRef = useRef(updateSelectionRing);
     useEffect(() => {
         updateSelectionRingRef.current = updateSelectionRing;
+    });
+
+    const { updateSelectedFootprint } = useSelectedFootprint(
+        sceneContext,
+        satelliteContext,
+        selectedSatellite || null,
+        overlayHostRef,
+        isSceneReady,
+        overlayVisibility.footprint,
+    );
+    const updateSelectedFootprintRef = useRef(updateSelectedFootprint);
+    useEffect(() => {
+        updateSelectedFootprintRef.current = updateSelectedFootprint;
+    });
+
+    useGroundTrack(
+        sceneRef,
+        selectedSatellite || null,
+        sceneTimeMsRef,
+        clockEpoch,
+        displayTime,
+        isSceneReady,
+        overlayVisibility.groundTrack,
+    );
+
+    const { updateSelectedTrail } = useSelectedTrail(
+        sceneContext,
+        satelliteContext,
+        selectedSatellite || null,
+        clockEpoch,
+        overlayHostRef,
+        isSceneReady,
+        overlayVisibility.trail,
+    );
+    const updateSelectedTrailRef = useRef(updateSelectedTrail);
+    useEffect(() => {
+        updateSelectedTrailRef.current = updateSelectedTrail;
     });
 
     const { updateHoverNameLabel } = useHoverNameLabel(
@@ -429,6 +478,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         sceneContext,
         satelliteContext,
         selectedSatellite || null,
+        overlayVisibility.orbit,
         focusRequestId,
         cameraOrbitMode,
         focusFlightUntilMsRef,
@@ -672,6 +722,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             }
 
             updateSelectionRingRef.current(renderer.domElement.clientHeight);
+            if (overlayVisibilityRef.current.footprint) {
+                updateSelectedFootprintRef.current();
+            }
+            if (overlayVisibilityRef.current.trail) {
+                updateSelectedTrailRef.current();
+            }
             if (TIME_ANIMATION_STAGES) {
                 stageStart = markFrameStage(FrameStage.SelectionRing, stageStart);
             }
@@ -872,6 +928,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 }}
                 colorMode={satelliteColorMode}
                 onColorModeChange={setSatelliteColorMode}
+                groupLegendRows={groupLegendRows}
             />
 
             {activeToolId === 'radar' && (
@@ -920,16 +977,18 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     LAT: {observer.lat.toFixed(HUD_COORD_DECIMALS)}° | LNG: {observer.lng.toFixed(HUD_COORD_DECIMALS)}°
                 </div>
             )}
+            {selectedSatellite && (
+                <OverlayLegend
+                    visibility={overlayVisibility}
+                    onToggle={toggleOverlay}
+                />
+            )}
             <Clock
                 time={displayTime}
                 rate={sceneRate}
                 paused={scenePaused}
-                onTogglePause={() => setScenePaused(!scenePaused)}
-                onSlower={() => cycleSceneRate(-1)}
-                onFaster={() => cycleSceneRate(1)}
-                onJumpToNow={jumpSceneToNow}
-                canSlowDown={canSlowDown}
-                canSpeedUp={canSpeedUp}
+                onSelectPreset={applyScenePreset}
+                onGoLive={goSceneLive}
             />
         </div>
     );

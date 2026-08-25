@@ -41,7 +41,12 @@ const applyPointColors = (
     created.instanceColors.needsUpdate = true;
 };
 
-const sampleStepMs = (rate: number): number => CONFIG.SATELLITE.UPDATE_INTERVAL_MS * rate;
+// Capped so high simulation rates propagate more often per wall second instead
+// of linearly interpolating across a large orbit arc (chord through the globe).
+const sampleStepMs = (rate: number): number => Math.min(
+    CONFIG.SATELLITE.UPDATE_INTERVAL_MS * rate,
+    CONFIG.SATELLITE.MAX_SAMPLE_STEP_SCENE_MS,
+);
 
 export const useSatellites = (
     sceneRef: React.MutableRefObject<THREE.Scene | null>,

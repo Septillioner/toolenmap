@@ -120,6 +120,7 @@ export const useCameraAnimation = (
     { sceneRef, cameraRef, controlsRef }: SceneContext,
     { satelliteMeshRef, satellitePositionsRef, satelliteDataRef }: SatelliteContext,
     selectedSatellite: Satellite | null,
+    isSelectedOrbitVisible: boolean,
     focusRequestId: number,
     cameraOrbitMode: CameraOrbitModeId,
     focusFlightUntilMsRef: React.MutableRefObject<number>,
@@ -158,7 +159,7 @@ export const useCameraAnimation = (
 
         disposeOrbit();
 
-        if (selectedSatellite) {
+        if (selectedSatellite && isSelectedOrbitVisible) {
             const orbitLine = createOrbit(selectedSatellite, new Date(sceneTimeMsRef.current));
             if (orbitLine) {
                 attachToEarthPickGroup(orbitLine, sceneRef.current, sceneRef.current);
@@ -170,7 +171,7 @@ export const useCameraAnimation = (
         return () => {
             disposeOrbit();
         };
-    }, [selectedSatellite, sceneRef, sceneTimeMsRef, clockEpoch]);
+    }, [selectedSatellite, isSelectedOrbitVisible, sceneRef, sceneTimeMsRef, clockEpoch]);
 
     useEffect(() => {
         if (!selectedSatellite || !sceneRef.current || !orbitLineRef.current) {

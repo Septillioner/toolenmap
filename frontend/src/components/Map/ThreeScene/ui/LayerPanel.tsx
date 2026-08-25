@@ -1,5 +1,5 @@
 import React from 'react';
-import { Ban, CircleDashed, Globe, Grid3x3, Map, Moon } from 'lucide-react';
+import { Ban, CircleDashed, Globe, Grid3x3, Map, Moon, Sparkles } from 'lucide-react';
 import {
     BORDER_OPTIONS,
     EARTH_LAYER_OPTIONS,
@@ -31,7 +31,15 @@ const WIREFRAME_TITLE = 'Toggle latitude/longitude grid';
 const VIEWPORT_INSET_PX = TOOLBAR.LEFT_OFFSET * 2;
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
-const layerIcon = (id: EarthLayerMode) => (id === 'black' ? Moon : Globe);
+const layerIcon = (id: EarthLayerMode) => {
+    if (id === 'black') {
+        return Moon;
+    }
+    if (id === 'neon') {
+        return Sparkles;
+    }
+    return Globe;
+};
 
 const borderIcon = (id: BorderMode) => {
     if (id === 'none') {

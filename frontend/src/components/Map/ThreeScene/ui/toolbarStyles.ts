@@ -40,6 +40,7 @@ export const HUD_STACK = {
     TOOL_HUD_Z_INDEX: 1000,
     SEARCH_Z_INDEX: 1100,
     CLOCK_Z_INDEX: 1000,
+    OVERLAY_LEGEND_Z_INDEX: 1000,
     INFO_Z_INDEX: 1000,
     WATERMARK_Z_INDEX: 500,
     DOCK_Z_INDEX: 900,
@@ -121,10 +122,13 @@ export const HUD_CLOCK = {
     TIME_SIZE_PX: HUD_FONT.TIME_SIZE_PX,
     BUTTON_SIZE_PX: 24,
     ICON_SIZE_PX: 14,
-    CONTROL_GAP_PX: 2,
+    CONTROL_GAP_PX: 4,
     RATE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
     RATE_MIN_WIDTH_PX: 36,
-    WALL_SKEW_MS: 1000,
+    // Live detection tolerance: displayTime publishes at DISPLAY_TICK_MS (1s),
+    // so scene-vs-wall skew reads up to ~1s even when tracking live.
+    LIVE_SKEW_MS: 2500,
+    SIMULATION_LETTER_SPACING_PX: 1,
 } as const;
 
 export const HUD_CHIP = {
@@ -147,6 +151,20 @@ export const HUD_LEGEND = {
     SWATCH_SIZE_PX: 8,
     SWATCH_RADIUS_PX: 2,
     LABEL_MIN_WIDTH_PX: 28,
+} as const;
+
+export const HUD_OVERLAY_LEGEND = {
+    PADDING_Y_PX: DROPUP.PADDING_PX,
+    PADDING_X_PX: DROPUP.PADDING_PX,
+    ROW_HEIGHT_PX: HUD_CLOCK.BUTTON_SIZE_PX,
+    ROW_PADDING_X_PX: DROPUP.BUTTON_PADDING_X_PX,
+    ROW_RADIUS_PX: DROPUP.BUTTON_RADIUS_PX,
+    ROW_GAP_PX: DROPUP.GAP_PX,
+    SWATCH_SIZE_PX: HUD_LEGEND.SWATCH_SIZE_PX,
+    SWATCH_RADIUS_PX: HUD_LEGEND.SWATCH_RADIUS_PX,
+    ACTIVE_OPACITY: 1,
+    INACTIVE_OPACITY: HUD_FONT.MUTED_OPACITY,
+    INACTIVE_BORDER_WIDTH_PX: 1,
 } as const;
 
 export const HUD_DOCK = {
@@ -288,8 +306,10 @@ export const dropupAboveTriggerStyle = (stackOffsetPx = 0): CSSProperties => ({
 export const hudClockHeightPx = (): number =>
     HUD_CLOCK.PADDING_Y_PX * 2 + Math.max(HUD_CLOCK.TIME_SIZE_PX, HUD_CLOCK.BUTTON_SIZE_PX);
 
-export const hudCoordChipBottomPx = (): number =>
+export const hudAboveClockBottomPx = (): number =>
     TOOLBAR.BOTTOM_OFFSET + hudClockHeightPx() + HUD_STACK.GAP_PX;
+
+export const hudCoordChipBottomPx = (): number => hudAboveClockBottomPx();
 
 export const hudStripStyle = (solid = false): CSSProperties => ({
     display: 'flex',

@@ -1,6 +1,13 @@
 import * as THREE from 'three';
+// @ts-ignore — NodeMaterial dashOffset is the WebGPU/WebGL2 path; classic LineDashedMaterial has none.
+import { LineDashedNodeMaterial } from 'three/webgpu';
 import { CONFIG } from '../../../../config';
 import { WGS84_EARTH_RADIUS_KM } from '../../../../utils/orbit';
+import {
+    annulusVertexCount,
+    createAnnulusIndices,
+    writeAnnulusPositions,
+} from '../annulusGeometry';
 
 export const RADAR_GROUP_NAME = 'RadarRange';
 export const RADAR_GUIDE_LINES_NAME = 'RadarGuideLines';
@@ -12,9 +19,11 @@ export const RING_LABEL_BASE_SCALE_X_KEY = 'labelBaseScaleX';
 export const RING_LABEL_BASE_SCALE_Y_KEY = 'labelBaseScaleY';
 
 const POSITION_COMPONENTS = 3;
-const FULL_CIRCLE_RADIANS = Math.PI * 2;
 const RING_PLANE_Z = 0;
 const GUIDE_LINE_VERTEX_COUNT = 2;
+const LINE_DISTANCE_ATTRIBUTE = 'lineDistance';
+const LINE_DISTANCE_COMPONENTS = 1;
+const MS_PER_SECOND = 1000;
 const RING_RADIUS_KM_KEY = 'radiusKm';
 const RING_RADIUS_SCENE_KEY = 'radiusScene';
 const RING_LABEL_TANGENT_Y = 0;
@@ -32,8 +41,6 @@ const RING_LABEL_RENDER_ORDER_OFFSET = 1;
 const RING_VISUAL_SCALE_KEY = 'ringVisualScale';
 const RING_INNER_RADIUS_EPSILON = 1e-5;
 const RING_SCALE_APPLY_EPSILON = 1e-4;
-const RING_ANNULUS_VERTEX_PAIRS = 2;
-const RING_ANNULUS_INDICES_PER_SEGMENT = 6;
 const RING_STROKE_HALF_SCENE = 0.0012;
 
 export const RING_SCALE_MIN = 0.6;
@@ -52,6 +59,9 @@ export function kmToSceneUnits(distanceKm: number): number {
 }
 
 const RANGE_SCENE = kmToSceneUnits(CONFIG.RADAR.RANGE_KM);
+const GUIDE_DASH_SCENE = kmToSceneUnits(CONFIG.RADAR.GUIDE_DASH_KM);
+const GUIDE_GAP_SCENE = kmToSceneUnits(CONFIG.RADAR.GUIDE_GAP_KM);
+const GUIDE_FLOW_SCENE = kmToSceneUnits(CONFIG.RADAR.GUIDE_FLOW_KM_PER_SEC);
 
 export const radarRingSceneRadii: readonly number[] = CONFIG.RADAR.RING_RADII_KM.map(kmToSceneUnits);
 
@@ -72,6 +82,18 @@ export interface RadarGuideLine {
     distanceKm: number;
 }
 
+interface RadarGuideLineMaterial extends THREE.Material {
+    color: THREE.Color;
+    opacity: number;
+    dashSize: number;
+    gapSize: number;
+    dashOffset: number;
+}
+
+const GUIDE_COLOR_FAR = new THREE.Color(CONFIG.RADAR.GUIDE_COLOR);
+const GUIDE_COLOR_MID = new THREE.Color(CONFIG.RADAR.GUIDE_COLOR_MID);
+const GUIDE_COLOR_NEAR = new THREE.Color(CONFIG.RADAR.GUIDE_COLOR_NEAR);
+
 const disposeMaterial = (material: THREE.Material | THREE.Material[]): void => {
     if (Array.isArray(material)) {
         material.forEach((entry) => entry.dispose());
@@ -79,16 +101,6 @@ const disposeMaterial = (material: THREE.Material | THREE.Material[]): void => {
     }
     material.dispose();
 };
-
-const createSolidLineMaterial = (lineColor: number, opacity: number): THREE.LineBasicMaterial =>
-    new THREE.LineBasicMaterial({
-        color: lineColor,
-        transparent: true,
-        opacity,
-        depthTest: true,
-        depthWrite: false,
-        toneMapped: false,
-    });
 
 const createSolidFillMaterial = (fillColor: number, opacity: number): THREE.MeshBasicMaterial =>
     new THREE.MeshBasicMaterial({
@@ -101,48 +113,89 @@ const createSolidFillMaterial = (fillColor: number, opacity: number): THREE.Mesh
         toneMapped: false,
     });
 
-const annulusVertexCount = (segmentCount: number): number =>
-    (segmentCount + 1) * RING_ANNULUS_VERTEX_PAIRS;
+const asGuideLineMaterial = (
+    material: THREE.Material | THREE.Material[],
+): RadarGuideLineMaterial | null => {
+    if (Array.isArray(material)) {
+        return null;
+    }
+    if (
+        !('color' in material)
+        || !('dashSize' in material)
+        || !('gapSize' in material)
+        || !('dashOffset' in material)
+    ) {
+        return null;
+    }
+    return material as RadarGuideLineMaterial;
+};
+
+const applyGuideDashVisualScale = (material: RadarGuideLineMaterial, visualScale: number): void => {
+    material.dashSize = GUIDE_DASH_SCENE * visualScale;
+    material.gapSize = GUIDE_GAP_SCENE * visualScale;
+};
+
+const lerpGuideColorStop = (
+    distanceKm: number,
+    farKm: number,
+    nearKm: number,
+    farColor: THREE.Color,
+    nearColor: THREE.Color,
+    out: THREE.Color,
+): THREE.Color => {
+    const span = farKm - nearKm;
+    if (span <= 0) {
+        return out.copy(nearColor);
+    }
+    const t = THREE.MathUtils.clamp((farKm - distanceKm) / span, 0, 1);
+    return out.copy(farColor).lerp(nearColor, t);
+};
+
+const writeGuideColor = (distanceKm: number, out: THREE.Color): THREE.Color => {
+    const farKm = CONFIG.RADAR.GUIDE_COLOR_FAR_KM;
+    const midKm = CONFIG.RADAR.GUIDE_COLOR_MID_KM;
+    const nearKm = CONFIG.RADAR.GUIDE_COLOR_NEAR_KM;
+    if (distanceKm >= farKm) {
+        return out.copy(GUIDE_COLOR_FAR);
+    }
+    if (distanceKm >= midKm) {
+        return lerpGuideColorStop(distanceKm, farKm, midKm, GUIDE_COLOR_FAR, GUIDE_COLOR_MID, out);
+    }
+    if (distanceKm > nearKm) {
+        return lerpGuideColorStop(distanceKm, midKm, nearKm, GUIDE_COLOR_MID, GUIDE_COLOR_NEAR, out);
+    }
+    return out.copy(GUIDE_COLOR_NEAR);
+};
+
+const guideFadeOpacity = (distanceKm: number): number => {
+    const fadeBandKm = CONFIG.RADAR.GUIDE_FADE_BAND_KM;
+    if (fadeBandKm <= 0) {
+        return distanceKm < CONFIG.RADAR.GUIDE_SHOW_KM ? CONFIG.RADAR.GUIDE_OPACITY : 0;
+    }
+    const fade = THREE.MathUtils.clamp(
+        (CONFIG.RADAR.GUIDE_SHOW_KM - distanceKm) / fadeBandKm,
+        0,
+        1,
+    );
+    return CONFIG.RADAR.GUIDE_OPACITY * fade;
+};
+
+const createGuideDashMaterial = (): RadarGuideLineMaterial => {
+    const material = new LineDashedNodeMaterial({
+        color: CONFIG.RADAR.GUIDE_COLOR,
+        transparent: true,
+        opacity: CONFIG.RADAR.GUIDE_OPACITY,
+        depthTest: true,
+        depthWrite: false,
+        toneMapped: false,
+        dashSize: GUIDE_DASH_SCENE * RING_SCALE_MIN,
+        gapSize: GUIDE_GAP_SCENE * RING_SCALE_MIN,
+        dashOffset: 0,
+    }) as RadarGuideLineMaterial;
+    return material;
+};
 
 const strokeHalfWidth = (visualScale: number): number => RING_STROKE_HALF_SCENE * visualScale;
-
-const createAnnulusIndices = (segmentCount: number): Uint16Array => {
-    const indices = new Uint16Array(segmentCount * RING_ANNULUS_INDICES_PER_SEGMENT);
-    for (let i = 0; i < segmentCount; i++) {
-        const innerA = i * RING_ANNULUS_VERTEX_PAIRS;
-        const outerA = innerA + 1;
-        const innerB = innerA + RING_ANNULUS_VERTEX_PAIRS;
-        const outerB = outerA + RING_ANNULUS_VERTEX_PAIRS;
-        const offset = i * RING_ANNULUS_INDICES_PER_SEGMENT;
-        indices[offset] = innerA;
-        indices[offset + 1] = outerA;
-        indices[offset + 2] = innerB;
-        indices[offset + 3] = outerA;
-        indices[offset + 4] = outerB;
-        indices[offset + 5] = innerB;
-    }
-    return indices;
-};
-
-const writeAnnulusPositions = (
-    positions: Float32Array,
-    innerRadius: number,
-    outerRadius: number,
-    segmentCount: number,
-): void => {
-    for (let i = 0; i <= segmentCount; i++) {
-        const angle = (i / segmentCount) * FULL_CIRCLE_RADIANS;
-        const cos = Math.cos(angle);
-        const sin = Math.sin(angle);
-        const vertex = i * RING_ANNULUS_VERTEX_PAIRS * POSITION_COMPONENTS;
-        positions[vertex] = cos * innerRadius;
-        positions[vertex + 1] = sin * innerRadius;
-        positions[vertex + 2] = RING_PLANE_Z;
-        positions[vertex + POSITION_COMPONENTS] = cos * outerRadius;
-        positions[vertex + POSITION_COMPONENTS + 1] = sin * outerRadius;
-        positions[vertex + POSITION_COMPONENTS + 2] = RING_PLANE_Z;
-    }
-};
 
 const writeRingStroke = (mesh: THREE.Mesh, radiusScene: number, visualScale: number): void => {
     const position = mesh.geometry.getAttribute('position');
@@ -271,15 +324,17 @@ const createRangeRing = (radiusKm: number): THREE.Group => {
 
 const createGuideSlot = (): THREE.Line => {
     const positions = new Float32Array(GUIDE_LINE_VERTEX_COUNT * POSITION_COMPONENTS);
+    const lineDistances = new Float32Array(GUIDE_LINE_VERTEX_COUNT);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute(
         'position',
         new THREE.BufferAttribute(positions, POSITION_COMPONENTS),
     );
-    const line = new THREE.Line(
-        geometry,
-        createSolidLineMaterial(CONFIG.RADAR.GUIDE_COLOR, CONFIG.RADAR.GUIDE_OPACITY),
+    geometry.setAttribute(
+        LINE_DISTANCE_ATTRIBUTE,
+        new THREE.BufferAttribute(lineDistances, LINE_DISTANCE_COMPONENTS),
     );
+    const line = new THREE.Line(geometry, createGuideDashMaterial());
     line.raycast = skipRaycast;
     line.renderOrder = CONFIG.RADAR.RENDER_ORDER;
     line.frustumCulled = false;
@@ -376,6 +431,20 @@ export const applyRadarRingVisualScale = (group: THREE.Group, visualScale: numbe
             applyLabelVisualScale(label, scale);
         }
     });
+
+    const guides = group.getObjectByName(RADAR_GUIDE_LINES_NAME);
+    if (!guides) {
+        return;
+    }
+    for (const slot of guides.children) {
+        if (!(slot instanceof THREE.Line)) {
+            continue;
+        }
+        const material = asGuideLineMaterial(slot.material);
+        if (material) {
+            applyGuideDashVisualScale(material, scale);
+        }
+    }
 };
 
 export const createRadarMesh = (): THREE.Group => {
@@ -439,9 +508,31 @@ export const writeRadarGuideLines = (
             continue;
         }
 
+        const lineLength = line.local.length();
+        if (!Number.isFinite(lineLength)) {
+            slot.visible = false;
+            continue;
+        }
+
         position.setXYZ(0, 0, 0, 0);
         position.setXYZ(1, line.local.x, line.local.y, line.local.z);
         position.needsUpdate = true;
+
+        const lineDistance = slot.geometry.getAttribute(LINE_DISTANCE_ATTRIBUTE);
+        if (lineDistance instanceof THREE.BufferAttribute && lineDistance.count >= GUIDE_LINE_VERTEX_COUNT) {
+            lineDistance.setX(0, 0);
+            lineDistance.setX(1, lineLength);
+            lineDistance.needsUpdate = true;
+        }
+
+        const material = asGuideLineMaterial(slot.material);
+        if (material) {
+            writeGuideColor(line.distanceKm, material.color);
+            material.opacity = guideFadeOpacity(line.distanceKm);
+            // Cosmetic flow uses wall clock, not scene time (same as orbit gleam).
+            material.dashOffset = -(performance.now() / MS_PER_SECOND) * GUIDE_FLOW_SCENE;
+        }
+
         slot.visible = true;
     }
 };

@@ -1,11 +1,16 @@
 import React from 'react';
 import type { SatelliteColorScaleMode } from '../../../../types/satellite';
-import { getColorScaleLegendModel } from '../satellitePointColor';
+import {
+    getColorScaleLegendModel,
+    getGroupColorScaleLegendModel,
+    type ColorScaleLegendRow,
+} from '../satellitePointColor';
 import { DROPUP, HUD_COLORS, HUD_FONT, HUD_LEGEND, hudStripStyle } from './toolbarStyles';
 
 interface ColorScaleLegendProps {
     colorMode: SatelliteColorScaleMode;
     compact?: boolean;
+    groupRows?: ColorScaleLegendRow[];
 }
 
 const MARKER_COLOR = 'rgba(255, 255, 255, 0.9)';
@@ -22,9 +27,14 @@ const tickTextAlign = (index: number, count: number): React.CSSProperties['textA
     return 'center';
 };
 
-const ColorScaleLegend: React.FC<ColorScaleLegendProps> = ({ colorMode, compact = false }) => {
-    const legend = getColorScaleLegendModel(colorMode);
-    const showRows = !compact && legend.rows.length > 0;
+const ColorScaleLegend: React.FC<ColorScaleLegendProps> = ({ colorMode, compact = false, groupRows }) => {
+    // Group mode has no gradient scale; its rows are the whole legend, so keep them in compact state too.
+    const isGroupLegend = colorMode === 'group';
+    const legend = isGroupLegend
+        ? getGroupColorScaleLegendModel(groupRows ?? [])
+        : getColorScaleLegendModel(colorMode);
+    const showBar = legend.gradientCss !== '';
+    const showRows = (isGroupLegend || !compact) && legend.rows.length > 0;
     const barHeightPx = compact ? HUD_LEGEND.BAR_HEIGHT_COMPACT_PX : HUD_LEGEND.BAR_HEIGHT_EXPANDED_PX;
     const legendWidthPx = showRows ? HUD_LEGEND.WIDTH_ALTITUDE_PX : HUD_LEGEND.WIDTH_COMPACT_PX;
 
@@ -54,43 +64,45 @@ const ColorScaleLegend: React.FC<ColorScaleLegendProps> = ({ colorMode, compact 
             >
                 {legend.title}
             </span>
-            <div
-                aria-hidden
-                style={{
-                    position: 'relative',
-                    height: `${barHeightPx}px`,
-                }}
-            >
+            {showBar && (
                 <div
+                    aria-hidden
                     style={{
+                        position: 'relative',
                         height: `${barHeightPx}px`,
-                        borderRadius: `${HUD_LEGEND.BAR_RADIUS_PX}px`,
-                        background: legend.gradientCss,
-                        border: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
                     }}
-                />
-                {legend.markers.map((marker) => {
-                    if (!Number.isFinite(marker.fraction)) {
-                        return null;
-                    }
-                    return (
-                        <span
-                            key={`marker-${marker.fraction}-${marker.label}`}
-                            title={marker.label}
-                            style={{
-                                position: 'absolute',
-                                left: `${marker.fraction * 100}%`,
-                                top: 0,
-                                width: `${HUD_LEGEND.MARKER_WIDTH_PX}px`,
-                                height: `${barHeightPx}px`,
-                                background: MARKER_COLOR,
-                                transform: 'translateX(-50%)',
-                                borderRadius: `${HUD_LEGEND.MARKER_WIDTH_PX}px`,
-                            }}
-                        />
-                    );
-                })}
-            </div>
+                >
+                    <div
+                        style={{
+                            height: `${barHeightPx}px`,
+                            borderRadius: `${HUD_LEGEND.BAR_RADIUS_PX}px`,
+                            background: legend.gradientCss,
+                            border: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+                        }}
+                    />
+                    {legend.markers.map((marker) => {
+                        if (!Number.isFinite(marker.fraction)) {
+                            return null;
+                        }
+                        return (
+                            <span
+                                key={`marker-${marker.fraction}-${marker.label}`}
+                                title={marker.label}
+                                style={{
+                                    position: 'absolute',
+                                    left: `${marker.fraction * 100}%`,
+                                    top: 0,
+                                    width: `${HUD_LEGEND.MARKER_WIDTH_PX}px`,
+                                    height: `${barHeightPx}px`,
+                                    background: MARKER_COLOR,
+                                    transform: 'translateX(-50%)',
+                                    borderRadius: `${HUD_LEGEND.MARKER_WIDTH_PX}px`,
+                                }}
+                            />
+                        );
+                    })}
+                </div>
+            )}
             {legend.ticks.length > 0 && (
                 <div
                     aria-hidden

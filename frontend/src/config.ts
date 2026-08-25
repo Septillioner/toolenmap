@@ -48,9 +48,10 @@ const ANIMATION_FOCUS_DURATION_MS = 1500;
 const ANIMATION_GLOBE_ENTER_MIN_DISTANCE = INITIAL_CAMERA_DISTANCE;
 const ANIMATION_HOME_FOCUS_DISTANCE = 1.2;
 const ANIMATION_HOME_FOCUS_DURATION_MS = 1500;
-// POV: sit at the host, default look nadir (Earth origin). Left-drag yaws/pitches
-// around that local frame. World +Y projected onto the zenith plane so the globe
-// is not sideways; fallback +Z when zenith is aligned with +Y (poles).
+// POV: sit at the host. Sat host defaults to nadir; observer host looks at the
+// sky (north, mid elevation). Left-drag yaws/pitches around that local frame.
+// World +Y projected onto the zenith plane so the globe is not sideways;
+// fallback +Z when zenith is aligned with +Y (poles).
 const ANIMATION_POV_WORLD_UP = { x: 0, y: 1, z: 0 };
 const ANIMATION_POV_UP_FALLBACK = { x: 0, y: 0, z: 1 };
 const ANIMATION_POV_UP_DEGENERATE_DOT = 0.98;
@@ -58,6 +59,11 @@ const DEG_TO_RAD = Math.PI / 180;
 const ANIMATION_POV_PITCH_MIN = -Math.PI / 2;
 const ANIMATION_POV_PITCH_MAX_DEG = 89;
 const ANIMATION_POV_PITCH_MAX = ANIMATION_POV_PITCH_MAX_DEG * DEG_TO_RAD;
+const ANIMATION_POV_OBSERVER_PITCH_MIN = 0;
+const ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG = 55;
+const ANIMATION_POV_OBSERVER_DEFAULT_PITCH =
+    ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG * DEG_TO_RAD;
+const ANIMATION_POV_OBSERVER_FOV = 60;
 const ANIMATION_POV_LOOK_SPEED = CONTROLS_ROTATE_SPEED_FAR;
 
 // Near plane must sit inside the min-zoom surface gap so close dolly does not clip the crust.
@@ -71,9 +77,18 @@ const RADAR_RING_SEGMENTS = 64;
 // Leaf green (hue ~140°). Globe closed THREE.Line rings — not HUD accent #4db2ff and not teal #4db288.
 const RADAR_RING_COLOR = 0x00cc44;
 const RADAR_GUIDE_COLOR = 0x00cc44;
+const RADAR_GUIDE_COLOR_MID = 0xffcc00;
+const RADAR_GUIDE_COLOR_NEAR = 0xff3b30;
 const RADAR_GUIDE_SHOW_KM = 1000;
 const RADAR_MAX_GUIDE_LINES = 16;
 const RADAR_GUIDE_OPACITY = 0.85;
+const RADAR_GUIDE_FADE_BAND_KM = 250;
+const RADAR_GUIDE_DASH_KM = 40;
+const RADAR_GUIDE_GAP_KM = 24;
+const RADAR_GUIDE_FLOW_KM_PER_SEC = 100;
+const RADAR_GUIDE_COLOR_NEAR_KM = RADAR_RING_RADII_KM[0];
+const RADAR_GUIDE_COLOR_MID_KM = RADAR_RING_RADII_KM[1];
+const RADAR_GUIDE_COLOR_FAR_KM = RADAR_GUIDE_SHOW_KM;
 // List safety cap after RANGE_KM cull, nearest-first. Not the HUD viewport.
 const RADAR_MAX_RESULTS = 512;
 const TOOLS_HUD_VISIBLE_ROWS = 8;
@@ -92,6 +107,25 @@ const earthBlackHex = (r: number, g: number, b: number): string => {
         clampEarthBlackChannel(channel).toString(16).padStart(RGB_CHANNEL_HEX_WIDTH, '0');
     return `#${toPair(r)}${toPair(g)}${toPair(b)}`;
 };
+
+// Group color mode: fixed colors for the pinned Celestrak groups; every other
+// group takes the next fallback palette entry in first-encounter order.
+const SATELLITE_GROUP_COLORS: Record<string, number> = {
+    stations: 0xff6b6b,
+    starlink: 0x4dc9ff,
+    'gps-ops': 0x7ee787,
+    noaa: 0xffa657,
+};
+const SATELLITE_GROUP_FALLBACK_PALETTE = [
+    0xd2a8ff,
+    0xff7bd5,
+    0xffd166,
+    0x56d4dd,
+    0xa5d6ff,
+    0xe3b341,
+    0x95de64,
+    0xf0883e,
+] as const;
 
 const EARTH_BLACK_MAX_BRIGHTNESS = earthBlackHex(
     EARTH_BLACK_CHANNEL_MAX,
@@ -179,6 +213,24 @@ export const CONFIG = {
         BLACK_ATMOSPHERE_FRESNEL_POWER: 2.2,
         BLACK_ATMOSPHERE_NIGHT_LIMB: 0.32,
         COUNTRY_LINES_LINE_BOOST: 1.2,
+        // Black-layer city lights: additive night-side overlay above the flat
+        // shells. Intensity stays subtle so the lights-off BLACK_MAX_BRIGHTNESS
+        // design still reads. 4K texture, lazy-loaded on first black frame.
+        CITY_LIGHTS_TEXTURE_PATH: '/textures/planets/earth_night_4096.jpg',
+        CITY_LIGHTS_INTENSITY: 0.42,
+        CITY_LIGHTS_NIGHT_FADE_MIN: -0.15,
+        CITY_LIGHTS_NIGHT_FADE_MAX: 0.05,
+        CITY_LIGHTS_SHELL_SCALE: 1.002,
+        CITY_LIGHTS_RENDER_ORDER: 2,
+        // Neon layer: reuses the black ocean/land shells with these colors plus
+        // additive glowing outlines. Fake glow = core pass + a slightly lifted
+        // halo pass of the same line geometry (GL linewidth is ignored).
+        NEON_BASE_COLOR: '#050810',
+        NEON_LAND_COLOR: '#0c1626',
+        NEON_LINE_COLOR: '#4db2ff',
+        NEON_LINE_CORE_OPACITY: 0.95,
+        NEON_LINE_HALO_OPACITY: 0.4,
+        NEON_LINE_HALO_SCALE: 1.004,
     },
 
     // Satellite Settings
@@ -203,6 +255,11 @@ export const CONFIG = {
         SELECTED_RING_OUTER: 5,
         SELECTED_RING_OPACITY: 1,
         UPDATE_INTERVAL_MS: 1000,
+        // Worker sample step is UPDATE_INTERVAL_MS * clock rate, capped here so
+        // high simulation speeds do not linearly interpolate across a large
+        // orbit arc (the chord would cut through the globe). At the cap the
+        // worker runs more often per wall second instead.
+        MAX_SAMPLE_STEP_SCENE_MS: 60_000,
         MAX_VISIBLE_SATELLITES: sharedConstants.MAX_VISIBLE_SATELLITES,
         OPACITY: 1,
         // Raycaster Points.threshold is world units (Earth radius = 1). Convert these CSS-px
@@ -218,6 +275,8 @@ export const CONFIG = {
         FOV_NAME_RADIUS_VIEWPORT_FRACTION: 0.48,
         FOV_NAME_CENTER_NDC_X: 0,
         FOV_NAME_CENTER_NDC_Y: 0,
+        GROUP_COLORS: SATELLITE_GROUP_COLORS,
+        GROUP_FALLBACK_PALETTE: SATELLITE_GROUP_FALLBACK_PALETTE,
     },
 
     // Orbit Settings
@@ -276,6 +335,9 @@ export const CONFIG = {
         POV_MIN_EARTH_CLEARANCE: ANIMATION_POV_MIN_EARTH_CLEARANCE,
         POV_PITCH_MIN: ANIMATION_POV_PITCH_MIN,
         POV_PITCH_MAX: ANIMATION_POV_PITCH_MAX,
+        POV_OBSERVER_PITCH_MIN: ANIMATION_POV_OBSERVER_PITCH_MIN,
+        POV_OBSERVER_DEFAULT_PITCH: ANIMATION_POV_OBSERVER_DEFAULT_PITCH,
+        POV_OBSERVER_FOV: ANIMATION_POV_OBSERVER_FOV,
         POV_LOOK_SPEED: ANIMATION_POV_LOOK_SPEED,
     },
 
@@ -300,6 +362,11 @@ export const CONFIG = {
         MAX_GUIDE_LINES: RADAR_MAX_GUIDE_LINES,
         RING_COLOR: RADAR_RING_COLOR,
         GUIDE_COLOR: RADAR_GUIDE_COLOR,
+        GUIDE_COLOR_MID: RADAR_GUIDE_COLOR_MID,
+        GUIDE_COLOR_NEAR: RADAR_GUIDE_COLOR_NEAR,
+        GUIDE_COLOR_FAR_KM: RADAR_GUIDE_COLOR_FAR_KM,
+        GUIDE_COLOR_MID_KM: RADAR_GUIDE_COLOR_MID_KM,
+        GUIDE_COLOR_NEAR_KM: RADAR_GUIDE_COLOR_NEAR_KM,
         RING_OPACITY: 0.7,
         RING_SEGMENTS: RADAR_RING_SEGMENTS,
         SURFACE_LIFT: 0.004,
@@ -307,6 +374,45 @@ export const CONFIG = {
         LIST_REFRESH_MS: 250,
         GUIDE_SHOW_KM: RADAR_GUIDE_SHOW_KM,
         GUIDE_OPACITY: RADAR_GUIDE_OPACITY,
+        GUIDE_FADE_BAND_KM: RADAR_GUIDE_FADE_BAND_KM,
+        GUIDE_DASH_KM: RADAR_GUIDE_DASH_KM,
+        GUIDE_GAP_KM: RADAR_GUIDE_GAP_KM,
+        GUIDE_FLOW_KM_PER_SEC: RADAR_GUIDE_FLOW_KM_PER_SEC,
+    },
+
+    // Selected-satellite coverage footprint: horizon circle at the subsatellite
+    // point, angular radius lambda = acos(R / (R + h)). Geographic radius is
+    // never scaled; only the stroke width follows camera distance (radar rule).
+    FOOTPRINT: {
+        COLOR: 0xffb454,
+        OPACITY: 0.85,
+        SEGMENTS: 128,
+        STROKE_HALF_SCENE: 0.0012,
+        SURFACE_LIFT: 0.005,
+        RENDER_ORDER: 997,
+    },
+
+    // Selected-satellite true ground track (per-sample GMST, Earth drift included).
+    // Earth-fixed once sampled, so it costs nothing per frame; resampled on the
+    // same scene-time cadence as the selected orbit.
+    GROUND_TRACK: {
+        COLOR: 0xff7bd5,
+        OPACITY: 0.9,
+        SAMPLES: 256,
+        SURFACE_LIFT_KM: 25,
+        RESAMPLE_SCENE_MS: 30_000,
+        RENDER_ORDER: 996,
+    },
+
+    // Selected-satellite fading trail: ring buffer of recent EarthPickGroup-local
+    // positions; vertex colors fade to the space background toward the tail.
+    // Samples on wall-clock cadence so the visual length is rate-independent.
+    TRAIL: {
+        COLOR: 0x9ad4ff,
+        OPACITY: 0.9,
+        POINT_COUNT: 120,
+        SAMPLE_INTERVAL_MS: 100,
+        RENDER_ORDER: 998,
     },
 
     // Shared observer / geolocation. Radar range lives on CONFIG.RADAR.
@@ -323,8 +429,11 @@ export const CONFIG = {
     },
 
     SCENE_CLOCK: {
-        RATES: [-600, -60, -10, -1, 1, 10, 60, 600] as const,
+        // Simulation speed presets: 0 is the pause preset; Live snaps scene time
+        // back to the wall clock and resumes at LIVE_RATE.
+        RATES: [0, 1, 10, 60, 600, 3600] as const,
         DEFAULT_RATE: 1 as const,
+        LIVE_RATE: 1 as const,
         DISPLAY_TICK_MS: 1000,
         MAX_FRAME_DELTA_MS: 250,
     },

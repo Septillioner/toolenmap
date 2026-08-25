@@ -58,6 +58,7 @@ export const useThreeScene = (
     const controlsRef = useRef<any | null>(null);
     const earthUpdateRef = useRef<((date: Date) => void) | null>(null);
     const setEarthSettingsRef = useRef<((settings: EarthSettings) => void) | null>(null);
+    const setSkyInteriorViewRef = useRef<((enabled: boolean) => void) | null>(null);
     const [isSceneReady, setIsSceneReady] = useState(false);
 
     useEffect(() => {
@@ -72,6 +73,7 @@ export const useThreeScene = (
         let sun: ReturnType<typeof createSun> | null = null;
         let updateUniverse: ((date: Date) => void) | null = null;
         let setEarthSettings: ((settings: EarthSettings) => void) | null = null;
+        let setSkyInteriorView: ((enabled: boolean) => void) | null = null;
 
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(CONFIG.SCENE.BACKGROUND_COLOR);
@@ -104,6 +106,9 @@ export const useThreeScene = (
             }
             if (setEarthSettings && setEarthSettingsRef.current === setEarthSettings) {
                 setEarthSettingsRef.current = null;
+            }
+            if (setSkyInteriorView && setSkyInteriorViewRef.current === setSkyInteriorView) {
+                setSkyInteriorViewRef.current = null;
             }
         };
 
@@ -203,6 +208,8 @@ export const useThreeScene = (
             earth = createEarth(scene);
             setEarthSettings = earth.setEarthSettings;
             setEarthSettingsRef.current = setEarthSettings;
+            setSkyInteriorView = earth.setSkyInteriorView;
+            setSkyInteriorViewRef.current = setSkyInteriorView;
             setEarthSettings({
                 layer: DEFAULT_EARTH_LAYER,
                 border: DEFAULT_BORDER_MODE,
@@ -266,6 +273,7 @@ export const useThreeScene = (
         controlsRef,
         earthUpdateRef,
         setEarthSettingsRef,
+        setSkyInteriorViewRef,
         isSceneReady,
     };
 };

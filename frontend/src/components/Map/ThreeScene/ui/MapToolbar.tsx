@@ -28,12 +28,13 @@ import {
     type SatelliteColorMode,
 } from '../../../../types/satellite';
 import type { ActiveToolId, ToolId } from '../tools/types';
+import type { ColorScaleLegendRow } from '../satellitePointColor';
 
 const FOLLOW_BUTTON_TITLE = 'Follow satellite (camera chases)';
 const STOP_FOLLOW_TITLE = 'Stop following';
 const ORBIT_TARGET_TITLE = 'Target-oriented (orbit around selection)';
 const ORBIT_GLOBE_TITLE = 'Globe-oriented (orbit around Earth)';
-const ORBIT_POV_TITLE = 'POV';
+const ORBIT_POV_TITLE = 'POV (sky from Home, nadir from satellite)';
 const LAYERS_TITLE = 'Map configuration';
 const HOME_TITLE = 'Home';
 const FOCUS_EARTH_TITLE = 'Focus Earth';
@@ -73,6 +74,7 @@ interface MapToolbarProps {
     onToolSelect: (toolId: ActiveToolId) => void;
     colorMode: SatelliteColorMode;
     onColorModeChange: (mode: SatelliteColorMode) => void;
+    groupLegendRows: ColorScaleLegendRow[];
 }
 
 interface ToolbarIconButtonProps {
@@ -162,6 +164,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     onToolSelect,
     colorMode,
     onColorModeChange,
+    groupLegendRows,
 }) => {
     const [isLayersOpen, setIsLayersOpen] = useState(false);
     const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
@@ -405,7 +408,11 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                             />
                         )}
                         {isSatelliteColorScaleMode(colorMode) && (
-                            <ColorScaleLegend colorMode={colorMode} compact={!isColorOpen} />
+                            <ColorScaleLegend
+                                colorMode={colorMode}
+                                compact={!isColorOpen}
+                                groupRows={groupLegendRows}
+                            />
                         )}
                     </div>
                 )}

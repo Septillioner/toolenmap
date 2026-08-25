@@ -7,7 +7,7 @@ import earthClouds8k from '../../../../assets/Textures/earth_clouds_8192.jpg';
 import earthBlack8k from '../../../../assets/Textures/earth_black_8192.jpg';
 import earthCountry8k from '../../../../assets/Textures/earth_country_8192.jpg';
 
-export type RealisticTextureMode = Exclude<EarthLayerMode, 'black'>;
+export type RealisticTextureMode = Exclude<EarthLayerMode, 'black' | 'neon'>;
 
 export interface EarthTextureSet {
     day: string;

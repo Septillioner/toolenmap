@@ -1,7 +1,7 @@
 import type { SatelliteColorMode } from './satellite';
 import sharedConstants from '@shared/constants.json';
 
-export type EarthLayerMode = '8k' | '4k' | 'black';
+export type EarthLayerMode = '8k' | '4k' | 'black' | 'neon';
 export type BorderMode = 'none' | 'outline' | 'countrylines';
 
 export interface EarthSettings {
@@ -18,6 +18,7 @@ export const EARTH_LAYER_OPTIONS: { id: EarthLayerMode; label: string; descripti
     { id: '8k', label: '8K', description: 'High resolution realistic Earth' },
     { id: '4k', label: '4K', description: '4K textures for better performance' },
     { id: 'black', label: 'Black', description: 'Dark ocean shell with optional overlays' },
+    { id: 'neon', label: 'Neon', description: 'Near-black globe with glowing coast and border lines' },
 ];
 
 export const BORDER_OPTIONS: { id: BorderMode; label: string; description?: string }[] = [

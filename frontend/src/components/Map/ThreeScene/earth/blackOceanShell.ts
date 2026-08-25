@@ -22,6 +22,7 @@ const skipRaycast: THREE.Mesh['raycast'] = () => {};
 export interface BlackOceanShell {
     mesh: THREE.Mesh;
     setVisible: (visible: boolean) => void;
+    setColor: (colorHex: string) => void;
     dispose: () => void;
 }
 
@@ -46,6 +47,10 @@ export function createBlackOceanShell(sphereGeometry: THREE.SphereGeometry): Bla
         mesh,
         setVisible: (visible) => {
             mesh.visible = visible;
+        },
+        // Neon reuses this base shell with its own near-black color.
+        setColor: (colorHex) => {
+            material.color.set(colorHex);
         },
         dispose: () => {
             material.dispose();

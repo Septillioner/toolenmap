@@ -10,12 +10,11 @@ import { BORDER_TEXTURES, EARTH_TEXTURE_SETS, type RealisticTextureMode } from '
 
 const skipRaycast: THREE.Mesh['raycast'] = () => {};
 
-const createPlaceholderTexture = (): THREE.DataTexture => {
-    const data = new Uint8Array([32, 32, 32, 255]);
-    const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
-    tex.needsUpdate = true;
-    return tex;
-};
+// Imageless Texture = the renderer binds its shared 1x1 black default until the
+// real image is assigned, then rebuilds the GPU texture at full size. Never a
+// DataTexture: isDataTexture forces the writeTexture typed-array upload path,
+// which throws once an image element is swapped in (WebGPU backend).
+const createLazyTexture = (): THREE.Texture => new THREE.Texture();
 
 export interface RealisticEarth {
     group: THREE.Group;
@@ -28,6 +27,7 @@ export interface RealisticEarth {
     setTextureSet: (mode: RealisticTextureMode) => void;
     setBorder: (mode: number, strength: number) => void;
     setVisible: (visible: boolean) => void;
+    setAtmosphereVisible: (visible: boolean) => void;
     dispose: () => void;
 }
 
@@ -35,11 +35,11 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
     const group = new THREE.Group();
     const textureLoader = new THREE.TextureLoader();
 
-    const dayTexture = createPlaceholderTexture();
-    const nightTexture = createPlaceholderTexture();
-    const cloudsTexture = createPlaceholderTexture();
-    const blackTexture = createPlaceholderTexture();
-    const countryTexture = createPlaceholderTexture();
+    const dayTexture = createLazyTexture();
+    const nightTexture = createLazyTexture();
+    const cloudsTexture = createLazyTexture();
+    const blackTexture = createLazyTexture();
+    const countryTexture = createLazyTexture();
 
     let activeTextureMode: RealisticTextureMode | null = null;
     let textureLoadGeneration = 0;
@@ -199,6 +199,9 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
         },
         setVisible: (visible) => {
             group.visible = visible;
+        },
+        setAtmosphereVisible: (visible) => {
+            atmosphere.visible = visible;
         },
         dispose: () => {
             if (isDisposed) return;

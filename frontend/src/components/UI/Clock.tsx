@@ -1,142 +1,204 @@
-import React from 'react';
-import { ChevronsLeft, ChevronsRight, Pause, Play, RotateCcw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Pause } from 'lucide-react';
+import { CONFIG } from '../../config';
 import {
+    DROPUP,
     HUD_CLOCK,
     HUD_COLORS,
     HUD_FONT,
     HUD_STACK,
     TOOLBAR,
+    dropupButtonStyle,
     hudStripStyle,
 } from '../Map/ThreeScene/ui/toolbarStyles';
-import { formatSceneClockRate } from '../Map/ThreeScene/hooks/useSceneClock';
+import {
+    SCENE_CLOCK_PAUSE_RATE,
+    formatSceneClockRate,
+    type SceneClockRate,
+} from '../Map/ThreeScene/hooks/useSceneClock';
 
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
-const SLOWER_TITLE = 'Slower';
-const FASTER_TITLE = 'Faster';
-const PAUSE_TITLE = 'Pause';
-const PLAY_TITLE = 'Play';
-const NOW_TITLE = 'Jump to now';
+const SPEED_TITLE = 'Simulation speed';
+const LIVE_TITLE = 'Snap back to the wall clock at 1x';
+const LIVE_LABEL = 'LIVE';
+const PAUSE_LABEL = 'Pause';
+const SIMULATION_LABEL = 'SIMULATION';
+const PRESET_RATES = CONFIG.SCENE_CLOCK.RATES;
+const LIVE_RATE = CONFIG.SCENE_CLOCK.LIVE_RATE;
 
 interface ClockProps {
     time: Date;
-    rate: number;
+    rate: SceneClockRate;
     paused: boolean;
-    onTogglePause: () => void;
-    onSlower: () => void;
-    onFaster: () => void;
-    onJumpToNow: () => void;
-    canSlowDown: boolean;
-    canSpeedUp: boolean;
+    onSelectPreset: (preset: SceneClockRate) => void;
+    onGoLive: () => void;
 }
 
 const formatUtcTime = (date: Date): string =>
     `${date.toISOString().split('T')[1].split('.')[0]} UTC`;
 
-const clockButtonStyle = (disabled: boolean): React.CSSProperties => ({
-    width: `${HUD_CLOCK.BUTTON_SIZE_PX}px`,
+const clockPillStyle = (highlighted: boolean): React.CSSProperties => ({
     height: `${HUD_CLOCK.BUTTON_SIZE_PX}px`,
-    padding: 0,
-    border: 'none',
+    minWidth: `${HUD_CLOCK.RATE_MIN_WIDTH_PX}px`,
+    padding: `0 ${DROPUP.BUTTON_PADDING_X_PX}px`,
+    border: `1px solid ${highlighted ? HUD_COLORS.ACCENT : HUD_COLORS.BORDER_MUTED}`,
     borderRadius: `${TOOLBAR.BORDER_RADIUS}px`,
-    background: 'transparent',
-    color: disabled ? HUD_COLORS.TEXT_DIM : HUD_COLORS.TEXT,
+    background: highlighted ? HUD_COLORS.ACCENT_FILL : 'transparent',
+    color: highlighted ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT_MUTED,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    cursor: disabled ? 'default' : 'pointer',
+    gap: `${DROPUP.BUTTON_GAP_PX}px`,
+    cursor: 'pointer',
     flexShrink: 0,
     outline: 'none',
-    opacity: disabled ? HUD_FONT.MUTED_OPACITY : 1,
+    boxSizing: 'border-box',
+    fontFamily: HUD_FONT.NUMERIC,
+    fontSize: `${HUD_CLOCK.RATE_SIZE_PX}px`,
+    fontWeight: 600,
+    whiteSpace: 'nowrap',
 });
 
-const ClockButton = ({
-    title,
-    disabled,
-    onClick,
-    children,
-}: {
-    title: string;
-    disabled?: boolean;
-    onClick: () => void;
-    children: React.ReactNode;
-}) => (
-    <button
-        type="button"
-        className={HUD_FOCUSABLE_CLASS}
-        title={title}
-        aria-label={title}
-        disabled={disabled}
-        onClick={onClick}
-        style={clockButtonStyle(Boolean(disabled))}
-    >
-        {children}
-    </button>
-);
+const presetLabel = (preset: SceneClockRate): React.ReactNode =>
+    preset === SCENE_CLOCK_PAUSE_RATE
+        ? (
+            <>
+                <Pause size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
+                {PAUSE_LABEL}
+            </>
+        )
+        : formatSceneClockRate(preset);
 
 const Clock: React.FC<ClockProps> = ({
     time,
     rate,
     paused,
-    onTogglePause,
-    onSlower,
-    onFaster,
-    onJumpToNow,
-    canSlowDown,
-    canSpeedUp,
+    onSelectPreset,
+    onGoLive,
 }) => {
+    const [isSpeedOpen, setIsSpeedOpen] = useState(false);
+
     const wallSkewMs = Math.abs(time.getTime() - Date.now());
-    const isAltered = paused || rate !== 1 || wallSkewMs > HUD_CLOCK.WALL_SKEW_MS;
-    const playPauseTitle = paused ? PLAY_TITLE : PAUSE_TITLE;
+    const isLive = !paused && rate === LIVE_RATE && wallSkewMs <= HUD_CLOCK.LIVE_SKEW_MS;
+    const activePreset: SceneClockRate = paused ? SCENE_CLOCK_PAUSE_RATE : rate;
+    const speedIndicator = paused
+        ? <Pause size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
+        : formatSceneClockRate(rate);
+
+    useEffect(() => {
+        if (!isSpeedOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setIsSpeedOpen(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isSpeedOpen]);
 
     return (
         <div
-            title={time.toUTCString()}
             style={{
-                ...hudStripStyle(true),
                 position: 'absolute',
                 bottom: `${TOOLBAR.BOTTOM_OFFSET}px`,
                 right: `${TOOLBAR.LEFT_OFFSET}px`,
-                padding: `${HUD_CLOCK.PADDING_Y_PX}px ${HUD_CLOCK.PADDING_X_PX}px`,
-                gap: `${HUD_CLOCK.CONTROL_GAP_PX}px`,
-                color: isAltered ? HUD_COLORS.ACCENT : HUD_COLORS.ACCENT,
-                fontFamily: HUD_FONT.NUMERIC,
-                fontSize: `${HUD_CLOCK.TIME_SIZE_PX}px`,
-                fontVariantNumeric: 'tabular-nums',
-                fontWeight: 600,
                 zIndex: HUD_STACK.CLOCK_Z_INDEX,
                 pointerEvents: 'auto',
                 userSelect: 'none',
-                whiteSpace: 'nowrap',
             }}
         >
-            <ClockButton title={SLOWER_TITLE} disabled={!canSlowDown} onClick={onSlower}>
-                <ChevronsLeft size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
-            </ClockButton>
-            <ClockButton title={playPauseTitle} onClick={onTogglePause}>
-                {paused
-                    ? <Play size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
-                    : <Pause size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />}
-            </ClockButton>
-            <ClockButton title={FASTER_TITLE} disabled={!canSpeedUp} onClick={onFaster}>
-                <ChevronsRight size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
-            </ClockButton>
-            <ClockButton title={NOW_TITLE} onClick={onJumpToNow}>
-                <RotateCcw size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
-            </ClockButton>
-            <span>{formatUtcTime(time)}</span>
-            {isAltered && (
-                <span
+            {isSpeedOpen && (
+                <div
+                    role="group"
+                    aria-label={SPEED_TITLE}
                     style={{
-                        minWidth: `${HUD_CLOCK.RATE_MIN_WIDTH_PX}px`,
-                        fontSize: `${HUD_CLOCK.RATE_SIZE_PX}px`,
-                        fontWeight: 500,
-                        color: HUD_COLORS.ACCENT,
-                        opacity: HUD_FONT.MUTED_OPACITY,
+                        ...hudStripStyle(true),
+                        position: 'absolute',
+                        right: 0,
+                        bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
+                        padding: `${DROPUP.PADDING_PX}px`,
+                        gap: `${DROPUP.GAP_PX}px`,
+                        zIndex: HUD_STACK.DROPUP_Z_INDEX,
                     }}
                 >
-                    {paused ? 'Paused' : formatSceneClockRate(rate)}
-                </span>
+                    {PRESET_RATES.map((preset) => (
+                        <button
+                            key={preset}
+                            type="button"
+                            className={HUD_FOCUSABLE_CLASS}
+                            aria-pressed={activePreset === preset}
+                            title={preset === SCENE_CLOCK_PAUSE_RATE
+                                ? PAUSE_LABEL
+                                : `${formatSceneClockRate(preset)} simulation speed`}
+                            onClick={() => {
+                                onSelectPreset(preset);
+                                setIsSpeedOpen(false);
+                            }}
+                            style={{
+                                ...dropupButtonStyle(activePreset === preset),
+                                fontFamily: HUD_FONT.NUMERIC,
+                                fontVariantNumeric: 'tabular-nums',
+                            }}
+                        >
+                            {presetLabel(preset)}
+                        </button>
+                    ))}
+                </div>
             )}
+            <div
+                title={time.toUTCString()}
+                style={{
+                    ...hudStripStyle(true),
+                    padding: `${HUD_CLOCK.PADDING_Y_PX}px ${HUD_CLOCK.PADDING_X_PX}px`,
+                    gap: `${HUD_CLOCK.CONTROL_GAP_PX}px`,
+                    color: HUD_COLORS.ACCENT,
+                    fontFamily: HUD_FONT.NUMERIC,
+                    fontSize: `${HUD_CLOCK.TIME_SIZE_PX}px`,
+                    fontVariantNumeric: 'tabular-nums',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                }}
+            >
+                <button
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
+                    title={SPEED_TITLE}
+                    aria-label={SPEED_TITLE}
+                    aria-haspopup="true"
+                    aria-expanded={isSpeedOpen}
+                    onClick={() => setIsSpeedOpen((open) => !open)}
+                    style={clockPillStyle(isSpeedOpen || !isLive)}
+                >
+                    {speedIndicator}
+                </button>
+                <button
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
+                    title={LIVE_TITLE}
+                    aria-label={LIVE_TITLE}
+                    aria-pressed={isLive}
+                    onClick={onGoLive}
+                    style={clockPillStyle(isLive)}
+                >
+                    {LIVE_LABEL}
+                </button>
+                <span>{formatUtcTime(time)}</span>
+                {!isLive && (
+                    <span
+                        style={{
+                            fontSize: `${HUD_FONT.SMALL_SIZE_PX}px`,
+                            fontWeight: 500,
+                            letterSpacing: `${HUD_CLOCK.SIMULATION_LETTER_SPACING_PX}px`,
+                            color: HUD_COLORS.ERROR,
+                            opacity: HUD_FONT.MUTED_OPACITY,
+                        }}
+                    >
+                        {SIMULATION_LABEL}
+                    </span>
+                )}
+            </div>
         </div>
     );
 };

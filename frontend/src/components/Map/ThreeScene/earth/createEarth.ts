@@ -7,9 +7,11 @@ import type { EarthSettings } from '../../../../types/earth';
 import { borderModeToUniform, getBorderStrength } from './borderOverlay';
 import { createBlackAtmosphere, createBlackOceanShell } from './blackOceanShell';
 import { createBorderShell } from './borderShell';
+import { createCityLightsShell } from './cityLightsShell';
 import { createCountryOutlines } from './countryOutlines';
 import { earthGroupYawFromGmst } from './earthRotation';
 import { createFlatMapShell } from './flatMapShell';
+import { createNeonOutlines } from './neonOutlines';
 import { createRealisticEarth } from './realisticEarth';
 import { sphereGeometryLatLngToLocal } from './sphereGeometryCoords';
 import { createWireframeEarth } from './wireframeEarth';
@@ -221,21 +223,35 @@ export const createEarth = (scene: THREE.Scene) => {
     const oceanShell = createBlackOceanShell(sphereGeometry);
     const blackAtmosphere = createBlackAtmosphere(sphereGeometry);
     const flatMapShell = createFlatMapShell(sphereGeometry);
+    const cityLightsShell = createCityLightsShell(sphereGeometry);
     const borderShell = createBorderShell(sphereGeometry);
     const countryOutlines = createCountryOutlines();
+    const neonOutlines = createNeonOutlines(countryOutlines.mesh.geometry);
     const wireframe = createWireframeEarth();
 
     earthGroup.add(realistic.group);
     earthGroup.add(oceanShell.mesh);
     earthGroup.add(flatMapShell.mesh);
+    earthGroup.add(cityLightsShell.mesh);
     earthGroup.add(borderShell.mesh);
     earthGroup.add(countryOutlines.mesh);
+    earthGroup.add(neonOutlines.group);
     earthGroup.add(blackAtmosphere.mesh);
     earthGroup.add(wireframe.mesh);
+
+    let skyInteriorView = false;
+    let limbAtmosphereWantedByLayer = false;
+
+    const applyLimbAtmosphereVisibility = (): void => {
+        const showLimb = !skyInteriorView;
+        realistic.setAtmosphereVisible(showLimb);
+        blackAtmosphere.setVisible(showLimb && limbAtmosphereWantedByLayer);
+    };
 
     const updateEarth = (date: Date, sunDirection: THREE.Vector3) => {
         realistic.sunDirectionUniform.value.copy(sunDirection);
         blackAtmosphere.sunDirectionUniform.value.copy(sunDirection);
+        cityLightsShell.sunDirectionUniform.value.copy(sunDirection);
 
         const gmst = gstime(date);
         earthGroup.rotation.y = earthGroupYawFromGmst(gmst);
@@ -244,16 +260,23 @@ export const createEarth = (scene: THREE.Scene) => {
 
     const setEarthSettings = ({ layer, border, wireframe: wireframeOn }: EarthSettings) => {
         const isBlack = layer === 'black';
+        const isNeon = layer === 'neon';
+        const isFlatShellLayer = isBlack || isNeon;
         const showCountryOutlines = border === 'countrylines';
         const showRasterOutline = border === 'outline';
 
-        realistic.setVisible(!isBlack);
-        oceanShell.setVisible(isBlack);
-        flatMapShell.setVisible(isBlack);
-        blackAtmosphere.setVisible(isBlack);
-        countryOutlines.setVisible(showCountryOutlines);
+        realistic.setVisible(!isFlatShellLayer);
+        oceanShell.setVisible(isFlatShellLayer);
+        oceanShell.setColor(isNeon ? CONFIG.EARTH.NEON_BASE_COLOR : CONFIG.EARTH.BLACK_OCEAN_COLOR);
+        flatMapShell.setVisible(isFlatShellLayer);
+        flatMapShell.setLandColor(isNeon ? CONFIG.EARTH.NEON_LAND_COLOR : CONFIG.EARTH.FLAT_LAND_COLOR);
+        cityLightsShell.setVisible(isBlack);
+        limbAtmosphereWantedByLayer = isFlatShellLayer;
+        // Neon swaps the plain gray outlines for the additive glow passes.
+        countryOutlines.setVisible(showCountryOutlines && !isNeon);
+        neonOutlines.setVisible(isNeon && showCountryOutlines);
 
-        if (isBlack) {
+        if (layer === 'black' || layer === 'neon') {
             borderShell.setVisible(showRasterOutline);
             if (showRasterOutline) {
                 borderShell.setMode('outline');
@@ -270,6 +293,15 @@ export const createEarth = (scene: THREE.Scene) => {
         }
 
         wireframe.setEnabled(wireframeOn);
+        applyLimbAtmosphereVisibility();
+    };
+
+    const setSkyInteriorView = (enabled: boolean): void => {
+        if (skyInteriorView === enabled) {
+            return;
+        }
+        skyInteriorView = enabled;
+        applyLimbAtmosphereVisibility();
     };
 
     let isDisposed = false;
@@ -282,11 +314,20 @@ export const createEarth = (scene: THREE.Scene) => {
         oceanShell.dispose();
         blackAtmosphere.dispose();
         flatMapShell.dispose();
+        cityLightsShell.dispose();
         borderShell.dispose();
+        neonOutlines.dispose();
         countryOutlines.dispose();
         wireframe.dispose();
         sphereGeometry.dispose();
     };
 
-    return { globe: realistic.globe, earthGroup, updateEarth, setEarthSettings, dispose };
+    return {
+        globe: realistic.globe,
+        earthGroup,
+        updateEarth,
+        setEarthSettings,
+        setSkyInteriorView,
+        dispose,
+    };
 };

@@ -34,6 +34,7 @@ const SATELLITE_SELECT_COLUMNS = `
     bstar as BSTAR,
     mean_motion_dot as MEAN_MOTION_DOT,
     mean_motion_ddot as MEAN_MOTION_DDOT,
+    group_name as GROUP_NAME,
     line1,
     line2
 `;

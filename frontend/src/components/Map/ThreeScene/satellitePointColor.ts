@@ -320,6 +320,78 @@ export const writeAltitudeSatelliteColors = (
     }
 };
 
+export interface SatelliteGroupColorAssignment {
+    group: string;
+    colorHex: number;
+    satelliteCount: number;
+}
+
+/** Distinct groups in first-encounter order: pinned groups keep their fixed color, the rest cycle the fallback palette. */
+export const buildSatelliteGroupColorAssignments = (
+    satellites: readonly Satellite[],
+): SatelliteGroupColorAssignment[] => {
+    const namedColors = CONFIG.SATELLITE.GROUP_COLORS;
+    const palette = CONFIG.SATELLITE.GROUP_FALLBACK_PALETTE;
+    const assignmentByGroup = new Map<string, SatelliteGroupColorAssignment>();
+    let fallbackIndex = 0;
+
+    for (const sat of satellites) {
+        const group = sat.group;
+        if (!group) {
+            continue;
+        }
+        const existing = assignmentByGroup.get(group);
+        if (existing) {
+            existing.satelliteCount += 1;
+            continue;
+        }
+        let colorHex = namedColors[group];
+        if (colorHex === undefined) {
+            colorHex = palette[fallbackIndex % palette.length];
+            fallbackIndex += 1;
+        }
+        assignmentByGroup.set(group, { group, colorHex, satelliteCount: 1 });
+    }
+
+    return [...assignmentByGroup.values()];
+};
+
+const writeGroupSatelliteColors = (
+    colors: Float32Array,
+    satellites: Satellite[],
+    count: number,
+): void => {
+    const assignments = buildSatelliteGroupColorAssignments(satellites);
+    const rgbByGroup = new Map<string, Rgb01>();
+    for (const assignment of assignments) {
+        rgbByGroup.set(assignment.group, srgbToLinearRgb(unpackSrgb(assignment.colorHex)));
+    }
+    for (let i = 0; i < count; i++) {
+        const group = satellites[i].group;
+        const rgb = group ? rgbByGroup.get(group) : undefined;
+        writeRgb(colors, i, rgb ?? DEFAULT_RGB);
+    }
+};
+
+export const getGroupColorLegendRows = (
+    satellites: readonly Satellite[],
+): ColorScaleLegendRow[] =>
+    buildSatelliteGroupColorAssignments(satellites).map((assignment) => ({
+        label: assignment.group,
+        range: `${assignment.satelliteCount}`,
+        swatchCss: hexColorToCss(assignment.colorHex),
+    }));
+
+export const getGroupColorScaleLegendModel = (
+    rows: ColorScaleLegendRow[],
+): ColorScaleLegendModel => ({
+    title: 'Group',
+    gradientCss: '',
+    ticks: [],
+    markers: [],
+    rows,
+});
+
 export const writeSatellitePointColors = (
     colors: Float32Array,
     mode: SatelliteColorMode,
@@ -339,11 +411,20 @@ export const writeSatellitePointColors = (
         writeAltitudeSatelliteColors(colors, positions, count);
         return;
     }
+    if (mode === 'group') {
+        writeGroupSatelliteColors(colors, satellites, count);
+        return;
+    }
     writeDefaultSatelliteColors(colors, count);
 };
+
+const GROUP_SWATCH_GRADIENT = `linear-gradient(90deg, ${
+    Object.values(CONFIG.SATELLITE.GROUP_COLORS).map(hexColorToCss).join(', ')
+})`;
 
 export const SATELLITE_COLOR_MODE_SWATCH: Record<SatelliteColorMode, string> = {
     default: hexColorToCss(CONFIG.SATELLITE.COLOR),
     inclination: SPECTRUM_CSS_GRADIENT,
     altitude: SPECTRUM_CSS_GRADIENT,
+    group: GROUP_SWATCH_GRADIENT,
 };

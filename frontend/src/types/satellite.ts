@@ -17,6 +17,7 @@ export interface RawSatelliteData {
     BSTAR: number;
     MEAN_MOTION_DOT: number;
     MEAN_MOTION_DDOT: number;
+    GROUP_NAME?: string;
     line1?: string;
     line2?: string;
 }
@@ -40,6 +41,8 @@ export interface Satellite {
     meanMotionDot: number;
     meanMotionDDot: number;
     revAtEpoch: number;
+    // Celestrak group the row was fetched under (latest row wins when a sat is in several).
+    group?: string;
     line1?: string;
     line2?: string;
 }
@@ -51,16 +54,16 @@ export interface SatelliteLiveTrack {
     speedKmS: number | null;
 }
 
-export const SATELLITE_COLOR_MODES = ['default', 'inclination', 'altitude'] as const;
+export const SATELLITE_COLOR_MODES = ['default', 'inclination', 'altitude', 'group'] as const;
 export type SatelliteColorMode = (typeof SATELLITE_COLOR_MODES)[number];
 export const DEFAULT_SATELLITE_COLOR_MODE: SatelliteColorMode = 'inclination';
-export const SATELLITE_COLOR_SCALE_MODES = ['inclination', 'altitude'] as const;
+export const SATELLITE_COLOR_SCALE_MODES = ['inclination', 'altitude', 'group'] as const;
 export type SatelliteColorScaleMode = (typeof SATELLITE_COLOR_SCALE_MODES)[number];
 
 export const isSatelliteColorScaleMode = (
     mode: SatelliteColorMode,
 ): mode is SatelliteColorScaleMode =>
-    mode === 'inclination' || mode === 'altitude';
+    (SATELLITE_COLOR_SCALE_MODES as readonly SatelliteColorMode[]).includes(mode);
 
 // Mapper: Ham veriyi temiz veriye dönüştürür
 export const mapSatelliteData = (raw: RawSatelliteData): Satellite => {
@@ -80,6 +83,7 @@ export const mapSatelliteData = (raw: RawSatelliteData): Satellite => {
         meanMotionDot: raw.MEAN_MOTION_DOT,
         meanMotionDDot: raw.MEAN_MOTION_DDOT,
         revAtEpoch: raw.REV_AT_EPOCH,
+        group: raw.GROUP_NAME,
         line1: raw.line1,
         line2: raw.line2
     };

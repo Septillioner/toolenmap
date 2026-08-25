@@ -3,10 +3,12 @@ import { CONFIG } from '../../../../config';
 
 export type SceneClockRate = (typeof CONFIG.SCENE_CLOCK.RATES)[number];
 
+export const SCENE_CLOCK_PAUSE_RATE: SceneClockRate = 0;
+
 const DEFAULT_RATE = CONFIG.SCENE_CLOCK.DEFAULT_RATE;
+const LIVE_RATE = CONFIG.SCENE_CLOCK.LIVE_RATE;
 const DISPLAY_TICK_MS = CONFIG.SCENE_CLOCK.DISPLAY_TICK_MS;
 const MAX_FRAME_DELTA_MS = CONFIG.SCENE_CLOCK.MAX_FRAME_DELTA_MS;
-const CLOCK_RATES = CONFIG.SCENE_CLOCK.RATES;
 
 export const formatSceneClockRate = (rate: number): string => `${rate}x`;
 
@@ -23,9 +25,13 @@ export const useSceneClock = () => {
     const [paused, setPausedState] = useState(false);
     const [clockEpoch, setClockEpoch] = useState(0);
 
-    const bumpGeneration = useCallback(() => {
+    // Every rate/pause/jump change resets the wall delta and bumps the epoch so
+    // the worker pipeline and orbit/track resamplers discard stale samples.
+    const commitClockChange = useCallback(() => {
+        lastWallMsRef.current = null;
         generationRef.current += 1;
         setClockEpoch((value) => value + 1);
+        setDisplayTime(new Date(timeMsRef.current));
     }, []);
 
     const tick = useCallback((wallNow: number): number => {
@@ -43,42 +49,34 @@ export const useSceneClock = () => {
         return timeMs;
     }, []);
 
-    const setPaused = useCallback((next: boolean) => {
-        if (pausedRef.current === next) {
+    const applyPreset = useCallback((preset: SceneClockRate) => {
+        if (preset === SCENE_CLOCK_PAUSE_RATE) {
+            if (pausedRef.current) {
+                return;
+            }
+            pausedRef.current = true;
+            setPausedState(true);
+            commitClockChange();
             return;
         }
-        pausedRef.current = next;
-        setPausedState(next);
-        lastWallMsRef.current = null;
-        bumpGeneration();
-        setDisplayTime(new Date(timeMsRef.current));
-    }, [bumpGeneration]);
-
-    const setRate = useCallback((next: SceneClockRate) => {
-        if (rateRef.current === next) {
+        if (!pausedRef.current && rateRef.current === preset) {
             return;
         }
-        rateRef.current = next;
-        setRateState(next);
-        lastWallMsRef.current = null;
-        bumpGeneration();
-        setDisplayTime(new Date(timeMsRef.current));
-    }, [bumpGeneration]);
+        pausedRef.current = false;
+        setPausedState(false);
+        rateRef.current = preset;
+        setRateState(preset);
+        commitClockChange();
+    }, [commitClockChange]);
 
-    const cycleRate = useCallback((direction: -1 | 1) => {
-        const index = CLOCK_RATES.indexOf(rateRef.current);
-        const nextIndex = Math.min(CLOCK_RATES.length - 1, Math.max(0, index + direction));
-        setRate(CLOCK_RATES[nextIndex]);
-    }, [setRate]);
-
-    const jumpToNow = useCallback(() => {
+    const goLive = useCallback(() => {
         timeMsRef.current = Date.now();
-        lastWallMsRef.current = null;
-        bumpGeneration();
-        setDisplayTime(new Date(timeMsRef.current));
-    }, [bumpGeneration]);
-
-    const rateIndex = CLOCK_RATES.indexOf(rate);
+        pausedRef.current = false;
+        setPausedState(false);
+        rateRef.current = LIVE_RATE;
+        setRateState(LIVE_RATE);
+        commitClockChange();
+    }, [commitClockChange]);
 
     return {
         displayTime,
@@ -90,10 +88,7 @@ export const useSceneClock = () => {
         pausedRef,
         generationRef,
         tick,
-        setPaused,
-        cycleRate,
-        jumpToNow,
-        canSlowDown: rateIndex > 0,
-        canSpeedUp: rateIndex >= 0 && rateIndex < CLOCK_RATES.length - 1,
+        applyPreset,
+        goLive,
     };
 };
