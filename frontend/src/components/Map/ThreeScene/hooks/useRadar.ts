@@ -11,9 +11,9 @@ import {
     lookAnglesFromEarthPickLocal,
     surfaceObserverFromEarthPickLocal,
 } from '../../../../utils/lookAngles';
-import { attachToEarthPickGroup } from '../earth/createEarth';
+import { attachToEarthPickGroup, earthPickGroupLocalToWorld } from '../earth/createEarth';
 import { sphereGeometryLatLngToLocal } from '../earth/sphereGeometryCoords';
-import { readSatellitePosition, readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
+import { readSatellitePosition, type SatelliteEntry } from '../Satellites';
 import {
     applyRadarRingVisualScale,
     createRadarMesh,
@@ -54,7 +54,9 @@ interface SatelliteContext {
     satelliteDataRef: React.MutableRefObject<SatelliteEntry[]>;
 }
 
-interface RadarScanHit extends RadarNearbySatellite, RadarGuideLine {}
+interface RadarScanHit extends RadarNearbySatellite, RadarGuideLine {
+    earthLocal: THREE.Vector3;
+}
 
 const satelliteLabel = (noradId: number, names: Map<number, string>): string =>
     names.get(noradId) ?? `${MISSING_SATELLITE_LABEL} ${noradId}`;
@@ -95,6 +97,7 @@ const obtainScanHit = (pool: RadarScanHit[], index: number): RadarScanHit => {
         azimuthDeg: null,
         elevationDeg: null,
         local: new THREE.Vector3(),
+        earthLocal: new THREE.Vector3(),
     };
     pool[index] = created;
     return created;
@@ -117,12 +120,15 @@ export const useRadar = (
     const lastFingerprintRef = useRef('');
     const originScratch = useRef(new THREE.Vector3());
     const satScratch = useRef(new THREE.Vector3());
-    const worldOriginScratch = useRef(new THREE.Vector3());
     const worldUpScratch = useRef(new THREE.Vector3(0, 1, 0));
     const scanHitsRef = useRef<RadarScanHit[]>([]);
     const lastKnownSatNoradRef = useRef<number | null>(null);
     const lastKnownSatLocalRef = useRef(new THREE.Vector3());
     const hasLastKnownSatLocalRef = useRef(false);
+    const guideWorldScratch = useRef(new THREE.Vector3());
+    const lookObserverScratch = useRef({ lat: 0, lng: 0, altM: 0 });
+    const indexByNoradRef = useRef(new Map<number, number>());
+    const indexedDataRef = useRef<SatelliteEntry[] | null>(null);
 
     const [nearby, setNearby] = useState<RadarNearbySatellite[]>([]);
     const [satLocation, setSatLocation] = useState<RadarSatLocation | null>(null);
@@ -236,8 +242,16 @@ export const useRadar = (
 
             let placed = false;
             if (positions && data.length > 0) {
-                const index = data.findIndex((entry) => entry.noradId === origin.noradId);
-                if (index >= 0) {
+                if (indexedDataRef.current !== data) {
+                    const indexByNorad = indexByNoradRef.current;
+                    indexByNorad.clear();
+                    for (let i = 0; i < data.length; i++) {
+                        indexByNorad.set(data[i].noradId, i);
+                    }
+                    indexedDataRef.current = data;
+                }
+                const index = indexByNoradRef.current.get(origin.noradId);
+                if (index !== undefined) {
                     const satPos = readSatellitePosition(positions, index, originScratch.current);
                     if (isFiniteVec3(satPos)) {
                         rememberSatelliteLocal(origin.noradId, satPos);
@@ -263,6 +277,9 @@ export const useRadar = (
                 mesh.position,
                 CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
             );
+            lookObserverScratch.current.lat = satGeodetic.lat;
+            lookObserverScratch.current.lng = satGeodetic.lng;
+            lookObserverScratch.current.altM = satGeodetic.altM;
             nextSatLocation = {
                 name: nextLabel,
                 lat: satGeodetic.lat,
@@ -298,17 +315,14 @@ export const useRadar = (
             return;
         }
 
-        const originWorld = mesh.getWorldPosition(worldOriginScratch.current);
+        const originLocal = mesh.position;
         const rangeSq = radarRangeSceneUnits * radarRangeSceneUnits;
         const scanHits = scanHitsRef.current;
         const count = data.length;
         let hitCount = 0;
         const lookObserver = origin.kind === 'observer'
             ? origin
-            : surfaceObserverFromEarthPickLocal(
-                mesh.position,
-                CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
-            );
+            : lookObserverScratch.current;
 
         for (let i = 0; i < count; i++) {
             if (originNoradId !== null && data[i].noradId === originNoradId) {
@@ -325,36 +339,22 @@ export const useRadar = (
                 continue;
             }
 
-            const satLocalX = satLocal.x;
-            const satLocalY = satLocal.y;
-            const satLocalZ = satLocal.z;
-
-            readSatelliteWorldPosition(scene, positions, i, satScratch.current);
-            const satWorld = satScratch.current;
-
-            const dx = satWorld.x - originWorld.x;
-            const dy = satWorld.y - originWorld.y;
-            const dz = satWorld.z - originWorld.z;
+            const dx = satLocal.x - originLocal.x;
+            const dy = satLocal.y - originLocal.y;
+            const dz = satLocal.z - originLocal.z;
             const distSq = dx * dx + dy * dy + dz * dz;
             if (distSq > rangeSq) {
                 continue;
             }
-
-            const look = lookAnglesFromEarthPickLocal(lookObserver, {
-                x: satLocalX,
-                y: satLocalY,
-                z: satLocalZ,
-            });
 
             const hit = obtainScanHit(scanHits, hitCount);
             const noradId = data[i].noradId;
             hit.noradId = noradId;
             hit.name = satelliteLabel(noradId, namesByNorad);
             hit.distanceKm = sceneUnitsToKm(Math.sqrt(distSq));
-            hit.azimuthDeg = look?.azimuthDeg ?? null;
-            hit.elevationDeg = look?.elevationDeg ?? null;
-            hit.local.copy(satWorld);
-            mesh.worldToLocal(hit.local);
+            hit.azimuthDeg = null;
+            hit.elevationDeg = null;
+            hit.earthLocal.copy(satLocal);
             hitCount += 1;
         }
 
@@ -364,10 +364,14 @@ export const useRadar = (
         const showKm = CONFIG.RADAR.GUIDE_SHOW_KM;
         const maxGuides = CONFIG.RADAR.MAX_GUIDE_LINES;
         let guideCount = 0;
+        const guideWorld = guideWorldScratch.current;
         for (let i = 0; i < ranked.length && guideCount < maxGuides; i++) {
             if (ranked[i].distanceKm >= showKm) {
                 break;
             }
+            earthPickGroupLocalToWorld(scene, ranked[i].earthLocal, guideWorld);
+            ranked[i].local.copy(guideWorld);
+            mesh.worldToLocal(ranked[i].local);
             guideCount += 1;
         }
         writeRadarGuideLines(mesh, ranked, guideCount);
@@ -378,17 +382,23 @@ export const useRadar = (
             return;
         }
         lastListAtMsRef.current = now;
-        publishList(
-            nextLabel,
-            ranked.slice(0, CONFIG.RADAR.MAX_RESULTS).map((hit) => ({
+
+        const listedCount = Math.min(ranked.length, CONFIG.RADAR.MAX_RESULTS);
+        const listed: RadarNearbySatellite[] = [];
+        for (let i = 0; i < listedCount; i++) {
+            const hit = ranked[i];
+            const look = lookAnglesFromEarthPickLocal(lookObserver, hit.earthLocal);
+            hit.azimuthDeg = look?.azimuthDeg ?? null;
+            hit.elevationDeg = look?.elevationDeg ?? null;
+            listed.push({
                 noradId: hit.noradId,
                 name: hit.name,
                 distanceKm: hit.distanceKm,
                 azimuthDeg: hit.azimuthDeg,
                 elevationDeg: hit.elevationDeg,
-            })),
-            nextSatLocation,
-        );
+            });
+        }
+        publishList(nextLabel, listed, nextSatLocation);
     }, [
         enabled,
         origin,

@@ -7,8 +7,8 @@ export type LoadingPhase = 'scene' | 'catalog';
 const BRAND_NAME = 'ToolenMap';
 const STATUS_LABEL = 'Loading';
 const PHASE_STATUS: Record<LoadingPhase, string> = {
-    scene: 'Sahne',
-    catalog: 'Katalog',
+    scene: 'Scene',
+    catalog: 'Catalog',
 };
 
 interface LoadingScreenProps {

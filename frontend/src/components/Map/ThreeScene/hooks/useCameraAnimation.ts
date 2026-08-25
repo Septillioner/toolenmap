@@ -127,8 +127,12 @@ export const useCameraAnimation = (
     globeEnterRequestId: number,
     targetEnterRequestId: number,
     copyOrbitAimWorld: (into: THREE.Vector3) => boolean,
+    sceneTimeMsRef: React.MutableRefObject<number>,
+    clockEpoch: number,
+    displayTime: Date,
 ) => {
     const orbitLineRef = useRef<THREE.Line | null>(null);
+    const lastOrbitSceneMsRef = useRef(0);
     const prevFocusRequestIdRef = useRef(focusRequestId);
     const prevGlobeEnterRequestIdRef = useRef(globeEnterRequestId);
     const prevTargetEnterRequestIdRef = useRef(targetEnterRequestId);
@@ -155,18 +159,36 @@ export const useCameraAnimation = (
         disposeOrbit();
 
         if (selectedSatellite) {
-            // Search can select a satellite that is not in the visible Points cloud.
-            const orbitLine = createOrbit(selectedSatellite);
+            const orbitLine = createOrbit(selectedSatellite, new Date(sceneTimeMsRef.current));
             if (orbitLine) {
                 attachToEarthPickGroup(orbitLine, sceneRef.current, sceneRef.current);
                 orbitLineRef.current = orbitLine;
             }
         }
+        lastOrbitSceneMsRef.current = sceneTimeMsRef.current;
 
         return () => {
             disposeOrbit();
         };
-    }, [selectedSatellite, sceneRef]);
+    }, [selectedSatellite, sceneRef, sceneTimeMsRef, clockEpoch]);
+
+    useEffect(() => {
+        if (!selectedSatellite || !sceneRef.current || !orbitLineRef.current) {
+            return;
+        }
+        const sceneMs = displayTime.getTime();
+        if (Math.abs(sceneMs - lastOrbitSceneMsRef.current) < CONFIG.ORBIT.SELECTED_RESAMPLE_SCENE_MS) {
+            return;
+        }
+        disposeSelectedOrbit(sceneRef.current, orbitLineRef.current);
+        orbitLineRef.current = null;
+        const orbitLine = createOrbit(selectedSatellite, displayTime);
+        if (orbitLine) {
+            attachToEarthPickGroup(orbitLine, sceneRef.current, sceneRef.current);
+            orbitLineRef.current = orbitLine;
+        }
+        lastOrbitSceneMsRef.current = sceneMs;
+    }, [displayTime, selectedSatellite, sceneRef]);
 
     useEffect(() => {
         if (!homeFocusRequest) {

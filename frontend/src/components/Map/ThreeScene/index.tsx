@@ -18,6 +18,7 @@ import { useShareableCameraView } from '../../../hooks/useShareableCameraView';
 import { useThreeScene } from './hooks/useThreeScene';
 import { resetToOpeningCameraFraming } from './Controls';
 import { useSatellites } from './hooks/useSatellites';
+import { useSceneClock } from './hooks/useSceneClock';
 import { useInteraction } from './hooks/useInteraction';
 import { useCameraAnimation, type HomeFocusRequest } from './hooks/useCameraAnimation';
 import { useFollowSatellite } from './hooks/useFollowSatellite';
@@ -35,7 +36,7 @@ import type { LocationStatus } from './ui/RadarHud';
 import SatelliteGroupSidebar, { type SatelliteListStatus } from './ui/SatelliteGroupSidebar';
 import Clock from '../../UI/Clock';
 import { CONFIG } from '../../../config';
-import { readDebugColorMode, readDebugEarthLayer } from '../../../debugQuery';
+import { readDebugColorMode, readDebugEarthLayer, readDebugObserver } from '../../../debugQuery';
 import {
     beginTimedFrame,
     finishTimedFrame,
@@ -247,7 +248,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const {
         radarTarget,
         observer,
-        sceneTime,
         overlayHostRef,
         isToolHudOpen,
         activateTool,
@@ -256,11 +256,65 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         setRadarTargetToObserverIfUnset,
         setObserverFromClick,
         setObserverLocation,
-        syncSceneTime,
     } = useTools(sceneContext, isSceneReady, activeToolId, onActiveToolIdChange);
 
-    const satelliteContext = useSatellites(sceneRef, filteredSatellites, satelliteColorMode, isSceneReady);
-    useAllOrbits(sceneRef, filteredSatellites, allOrbitsEnabled, isSceneReady);
+    const sceneClock = useSceneClock();
+    const {
+        displayTime,
+        rate: sceneRate,
+        paused: scenePaused,
+        clockEpoch,
+        timeMsRef: sceneTimeMsRef,
+        tick: tickSceneClock,
+        setPaused: setScenePaused,
+        cycleRate: cycleSceneRate,
+        jumpToNow: jumpSceneToNow,
+        canSlowDown,
+        canSpeedUp,
+    } = sceneClock;
+    const tickSceneClockRef = useRef(tickSceneClock);
+    tickSceneClockRef.current = tickSceneClock;
+
+    const sceneClockDrive = useMemo(() => ({
+        timeMsRef: sceneClock.timeMsRef,
+        rateRef: sceneClock.rateRef,
+        pausedRef: sceneClock.pausedRef,
+        generationRef: sceneClock.generationRef,
+    }), [
+        sceneClock.timeMsRef,
+        sceneClock.rateRef,
+        sceneClock.pausedRef,
+        sceneClock.generationRef,
+    ]);
+
+    useEffect(() => {
+        const debugObserver = readDebugObserver();
+        if (!debugObserver) {
+            return;
+        }
+        setObserverLocation(debugObserver.lat, debugObserver.lng, 'manual');
+        setRadarTargetToObserver({
+            lat: debugObserver.lat,
+            lng: debugObserver.lng,
+            altM: CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
+        });
+    }, [setObserverLocation, setRadarTargetToObserver]);
+
+    const satelliteContext = useSatellites(
+        sceneRef,
+        filteredSatellites,
+        satelliteColorMode,
+        isSceneReady,
+        sceneClockDrive,
+    );
+    useAllOrbits(
+        sceneRef,
+        filteredSatellites,
+        allOrbitsEnabled,
+        isSceneReady,
+        sceneTimeMsRef,
+        clockEpoch,
+    );
     const { updateSatellites, getInterpolatedScenePositionRef } = satelliteContext;
     const updateSatellitesRef = useRef(updateSatellites);
     useEffect(() => {
@@ -382,6 +436,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         globeEnterRequestId,
         targetEnterRequestId,
         copyOrbitAimWorld,
+        sceneTimeMsRef,
+        clockEpoch,
+        displayTime,
     );
 
     const handleCameraOrbitModeChange = useCallback((mode: CameraOrbitModeId) => {
@@ -493,6 +550,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         activeGroups,
         radarPassObserver,
         activeToolId === 'radar',
+        sceneTimeMsRef,
     );
 
     useInteraction(
@@ -527,9 +585,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         const sample = () => {
             const scenePos = getInterpolatedScenePositionRef.current(selected.noradId);
             if (scenePos) {
-                const nowMs = performance.now();
+                const nowMs = sceneTimeMsRef.current;
                 if (prevScene) {
-                    const deltaMs = nowMs - prevScene.timeMs;
+                    const deltaMs = Math.abs(nowMs - prevScene.timeMs);
                     if (deltaMs >= MIN_SPEED_SAMPLE_MS && deltaMs <= MAX_SPEED_SAMPLE_MS) {
                         const dx = scenePos.x - prevScene.x;
                         const dy = scenePos.y - prevScene.y;
@@ -555,7 +613,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 return;
             }
             tleTrackNoradId = selected.noradId;
-            onLiveTrackChange?.(propagateSelectedLiveTrack(selected));
+            onLiveTrackChange?.(propagateSelectedLiveTrack(selected, new Date(sceneTimeMsRef.current)));
         };
 
         sample();
@@ -564,7 +622,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             window.clearInterval(intervalId);
             onLiveTrackChange?.(null);
         };
-    }, [selectedSatellite, getInterpolatedScenePositionRef, onLiveTrackChange]);
+    }, [selectedSatellite, getInterpolatedScenePositionRef, onLiveTrackChange, sceneTimeMsRef]);
 
     const satelliteCountRef = useRef(filteredSatellites.length);
     satelliteCountRef.current = filteredSatellites.length;
@@ -583,13 +641,14 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             const frameStart = TIME_ANIMATION_STAGES ? beginTimedFrame() : 0;
             let stageStart = frameStart;
 
+            const sceneNowMs = tickSceneClockRef.current(performance.now());
+            const now = new Date(sceneNowMs);
+
             updateSatellitesRef.current();
             if (TIME_ANIMATION_STAGES) {
                 stageStart = markFrameStage(FrameStage.Satellites, stageStart);
             }
 
-            const now = new Date();
-            syncSceneTime(now);
             if (sceneContext.earthUpdateRef?.current) {
                 sceneContext.earthUpdateRef.current(now);
             }
@@ -663,7 +722,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         return () => {
             renderer.setAnimationLoop(null);
         };
-    }, [isSceneReady, cameraRef, controlsRef, rendererRef, sceneRef, sceneContext.earthUpdateRef, syncSceneTime]);
+    }, [isSceneReady, cameraRef, controlsRef, rendererRef, sceneRef, sceneContext.earthUpdateRef]);
 
     useEffect(() => {
         if (!isSceneReady || !sceneContext.setEarthSettingsRef?.current) {
@@ -861,7 +920,17 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     LAT: {observer.lat.toFixed(HUD_COORD_DECIMALS)}° | LNG: {observer.lng.toFixed(HUD_COORD_DECIMALS)}°
                 </div>
             )}
-            <Clock time={sceneTime} />
+            <Clock
+                time={displayTime}
+                rate={sceneRate}
+                paused={scenePaused}
+                onTogglePause={() => setScenePaused(!scenePaused)}
+                onSlower={() => cycleSceneRate(-1)}
+                onFaster={() => cycleSceneRate(1)}
+                onJumpToNow={jumpSceneToNow}
+                canSlowDown={canSlowDown}
+                canSpeedUp={canSpeedUp}
+            />
         </div>
     );
 };

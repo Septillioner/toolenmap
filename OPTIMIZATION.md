@@ -1,8 +1,10 @@
 # ToolenMap — Ön uç performans raporu
 
-Tarih: 2026-08-25.  
+Tarih: 2026-08-25 (yeniden ölçüm aynı gün, radar origin + EarthPickGroup cache sonrası).  
 Kaynak: kod incelemesi + ölçüm. Developer Tools HUD (`perfSnapshot.ts`) rAF CPU aşamaları, FOV alt kırılımı, `frame interval` / `idle`, WebGPU timestamp query.  
 Radar listesinin 8 satırdan 512’ye çıkarılması ayrı bir **doğruluk** düzeltmesidir; rAF önerileriyle karıştırılmamalıdır.
+
+Headless koşu: `frontend/scripts/measure-perf.mjs` (`vite preview` :4173, Chrome `--headless=new --use-angle=swiftshader`, 1440×900). SwiftShader FPS/GPU/interval headed preview ile karşılaştırılmaz; CPU aşama ms değerleri karşılaştırılır.
 
 ---
 
@@ -18,52 +20,62 @@ Radar listesinin 8 satırdan 512’ye çıkarılması ayrı bir **doğruluk** d�
 ### Ne ölçülmedi
 
 - Chrome Task Manager GPU Memory (MB). `renderer.info.memory` yalnızca doku/geometri **sayısı**.
-- Radar O(N) tarama: senaryo C’de origin set edilmedi; `updateRadar` ~0.01 ms kaldı (kapalı yol).
-- Fill-rate (`dpr=1` vs 1.5): headless `devicePixelRatio` zaten 1; F ve F-dpr1 aynı.
+- Fill-rate (`dpr=1` vs 1.5): SwiftShader headless’te FPS zaten ~3; dpr ayrımı GPU için güvenilir değil.
+- Headed GPU VRAM (Task Manager MB).
 
 ---
 
 ## 2. Mimari özet
 
-Tek `renderer.setAnimationLoop(animate)`; bağımlılık `isSceneReady`. Sıra: `updateSatellites` → Earth GMST → follow → orbit pivot → radar → selection ring → `controls.update` → orbit look → FOV isimler → `renderer.render`.
+Tek `renderer.setAnimationLoop(animate)`; bağımlılık `isSceneReady`. Sıra: sahne saati `tick` → `updateSatellites` → Earth GMST → follow → orbit pivot → radar → selection ring → `controls.update` → orbit look → FOV isimler → `renderer.render`.
 
-Uydu konumları worker’da 1 Hz SGP4; ana thread interpolasyon + instanced sprite. All-orbits tek `LineSegments`. Earth 8K JPEG lazy.
+Uydu konumları worker’da ~1 Hz SGP4 (sahne zamanı); ana thread interpolasyon + instanced sprite. All-orbits tek `LineSegments`. Earth 8K JPEG lazy. EarthPickGroup `matrixWorld` karede bir kez (`updateEarth`); FOV/radar `localToWorld` cache’den okur.
 
 ---
 
-## 3. Ölçüm matrisi (production preview)
+## 3. Ölçüm matrisi
 
 Kamera uzak: `z=3.5`. Yakın: `z=1.05`. Avg ms, 1 Hz HUD penceresi.
+
+### 3a. Önce (headed production preview, radar originsiz)
 
 | Senaryo | FPS | N | CPU total | interval | idle | GPU | fovNames | getObjectByName | updateMatrixWorld | updateSatellites | textures |
 |---------|-----|---|-----------|----------|------|-----|----------|-----------------|-------------------|------------------|----------|
 | A ISS black uzak | 45 | 21 | 0.46 | 22.5 | 22.1 | 10.7 | 0.07 | 0.02 | 0.03 | 0.00 | 3 |
 | B Starlink black uzak | 44 | 8000 | 1.60 | 22.9 | 21.3 | 11.4 | 1.13 | 0.48 | 0.49 | 0.05 | 3 |
-| C B + radar URL | 43 | 8000 | 1.52 | 23.4 | 21.9 | 11.4 | 1.10 | 0.47 | 0.52 | 0.05 | 3 |
+| C B + radar URL (origin yok) | 43 | 8000 | 1.52 | 23.4 | 21.9 | 11.4 | 1.10 | 0.47 | 0.52 | 0.05 | 3 |
 | D B + altitude | 44 | 8000 | 1.74 | 22.8 | 21.1 | 11.4 | 1.07 | 0.45 | 0.45 | **0.31** | 3 |
 | E B + 8K uzak | 39 | 8000 | 1.71 | 26.4 | 24.7 | **13.9** | 1.23 | 0.59 | 0.49 | 0.07 | **8** |
 | F E + yakın zoom | 42 | 8000 | **4.30** | 24.2 | 19.9 | 12.5 | **3.88** | 1.36 | 1.43 | 0.06 | 8 |
 | F-dpr1 | 42 | 8000 | 4.32 | 24.2 | 19.9 | 12.5 | 3.89 | 1.40 | 1.52 | 0.07 | 8 |
 
-Karar kuralı (preview): her senaryoda `total` ≪ `interval` ve `idle` büyük. Headless vsync ~22–26 ms (~40–45 Hz). GPU 11–14 ms, CPU 0.5–4.3 ms. Frame bütçesinin çoğu GPU + vsync; CPU sıcak yolu yine FOV isim taraması.
+### 3b. Sonra (SwiftShader headless, cache + radar origin)
 
-Interactive DEV’de aynı FOV yolu 5.8 ms (preview B’deki 1.1 ms’nin ~5×’i) — DPR 1.5, HUD açık, headed GPU. 6.4 ms CPU + ~11 ms GPU 16.7 ms’lik 60 Hz bütçesini aşabilir.
+`obs=41,29` senaryo C’de radar taramasını gerçekten açar. FPS/interval/GPU SwiftShader; CPU aşamalarına bak.
+
+| Senaryo | FPS | N | CPU total | radarAvg | fovNames | getObjectByName | updateMatrixWorld | localToWorld | updateSatellites | textures |
+|---------|-----|---|-----------|----------|----------|-----------------|-------------------|--------------|------------------|----------|
+| A ISS black uzak | 4 | 21 | 1.65 | 0.03 | 0.15 | 0 | 0 | 0.08 | 0.08 | 4 |
+| B Starlink black uzak | 3 | 8000 | 1.67 | 0 | 0.47 | 0 | 0 | 0.27 | 0.17 | 3 |
+| C B + radar + obs | 3 | 8000 | 2.87 | **0.93** | 0.30 | 0 | 0 | 0.07 | 0.17 | 7 |
+| D B + altitude | 3 | 8000 | 2.43 | 0.03 | 0.37 | 0 | 0 | 0.20 | **1.03** | 3 |
+| E B + 8K uzak | 3 | 8000 | 1.47 | 0 | 0.37 | 0 | 0 | 0.10 | 0.13 | **8** |
+| F E + yakın zoom | 3 | 8000 | **3.27** | 0.03 | **2.13** | 0.07 | 0.13 | 0.27 | 0.13 | 8 |
+| F-dpr1 | 3 | 8000 | 2.93 | 0 | 1.87 | 0.10 | 0.03 | 0.37 | 0.17 | 8 |
+
+Sonuç: Rank 1 (`getObjectByName` + `updateMatrixWorld` × N) kapandı (~0 ms). FOV B 1.13 → 0.47 ms CPU. Radar origin açıkken `updateRadar` 0.93 ms. Yakın zoom FOV hâlâ en pahalı CPU (projeksiyon), world-position alt maliyeti yok.
 
 ---
 
 ## 4. Sıralı darboğazlar (ölçüme göre)
 
-### Rank 1 — FOV isim `worldPositions` (her rAF)
+### Rank 1 — FOV isim `worldPositions` (her rAF) — uygulandı
 
-**Ölçüm:** Preview B’de `fovNames` 1.13 / 1.60 ms CPU. F’de 3.88 / 4.30 ms (yakın zoom, daha az oklüzyon → daha çok aday dönüşümü). Interactive DEV: 5.84 / 6.38 ms, bunun 5.23 ms’si `getObjectByName` + `updateMatrixWorld`. `localToWorld` 0.18 ms.
+**Önce:** Preview B’de `fovNames` 1.13 ms; `getObjectByName` 0.48 + `updateMatrixWorld` 0.49. Interactive DEV 5.84 ms FOV.
 
-**Neden:** `earthPickGroupLocalToWorld` her uydu için `scene.getObjectByName` + `earthGroup.updateMatrixWorld()`. Matris kare boyunca sabit; `updateEarth` zaten bir kez günceller.
+**Sonra:** `resolveEarthPickGroup`; `updateEarth` `updateMatrixWorld` bir kez. Headless B: isim/matris ~0, `fovNames` 0.47, `localToWorld` 0.27.
 
-**Dosya:** `hooks/useHoverNameLabel.ts` `collectFovNameLabels`; `earth/createEarth.ts` `earthPickGroupLocalToWorld`; `Satellites.ts` `readSatelliteWorldPosition`.
-
-**Öneri:** EarthPickGroup’u karede bir kez çöz; `updateMatrixWorld` bir kez; döngüde yalnızca `applyMatrix4` / `localToWorld`. Radar taraması aynı helper’ı kullanıyor — origin varken ikinci kopya (bu koşuda doğrulanmadı).
-
-**Öncelik:** P0.
+**Dosya:** `earth/createEarth.ts`, `hooks/useHoverNameLabel.ts` `writeWorldPositionsBatch`, `Satellites.ts` `readSatelliteWorldPosition`.
 
 ### Rank 2 — 8K uncompressed textures (GPU + bellek)
 
@@ -83,11 +95,11 @@ Interactive DEV’de aynı FOV yolu 5.8 ms (preview B’deki 1.1 ms’nin ~5×�
 
 **Öncelik:** P2.
 
-### Rank 4 — Radar Az/El × N
+### Rank 4 — Radar tarama — uygulandı
 
-Kod: `useRadar` origin varken her rAF `readSatelliteWorldPosition` + Az/El. **Bu matriste doğrulanmadı** (C origin yok). Interactive DEV’de radar da ~0. Rank 1 ile aynı helper; o düzeltme radar yolunu da keser.
+**Önce:** Origin varken her rAF N× world dönüşümü + in-range Az/El. Eski C origin set etmediği için ~0 ms görünüyordu.
 
-**Öncelik:** P0 kod riski, ölçüm bekliyor.
+**Sonra:** `obs=lat,lng` + `tool=radar`. Local-space 2000 km eleme; dünya dönüşümü yalnızca kılavuz çizgileri (≤16); Az/El yalnızca liste yayınında (250 ms, ≤512). C: `updateRadar` 0.93 ms @ 8000.
 
 ### Rank 5 — `clientWidth` / `clientHeight` her rAF
 
@@ -117,31 +129,32 @@ Kod: `useRadar` origin varken her rAF `readSatelliteWorldPosition` + Az/El. **Bu
 
 ## 7. Önerilen uygulama sırası
 
-1. EarthPickGroup matrix bir kez + FOV/radar `readSatelliteWorldPosition` döngü dışı (rank 1).
-2. Radar: local mesafe, Az/El liste yenilemesinde; origin’li Starlink ile tekrar ölç.
-3. 8K → KTX2 (rank 2), Task Manager VRAM ile doğrula.
+1. EarthPickGroup matrix bir kez + FOV/radar world-position (rank 1) — **yapıldı**.
+2. Radar local mesafe + Az/El liste yayınında; origin’li Starlink ölçümü — **yapıldı**.
+3. 8K → KTX2 (rank 2), headed Task Manager VRAM ile doğrula.
 4. Canvas boyutu cache.
 5. İrtifa rengi throttle (rank 3).
-6. GPU lerp / kabuk birleştirme — ancak FOV CPU düştükten sonra GPU `idle` hâlâ düşükse.
+6. GPU lerp / kabuk birleştirme — ancak headed GPU `idle` hâlâ düşükse.
 
 ---
 
 ## 8. Nasıl ölçülür
 
 - DEV veya production `?devtools=1` (shareable URL bu anahtarı korur). HUD Rendering: `frame interval`, `idle (GPU/vsync)`, `gpu (timestamp)` + aşama ağacı. 1 Hz `console.log('[perf]', …)` ve `window.__TOOLENMAP_PERF__`.
-- Senaryo URL’leri (measurement-only: `layer`, `color`, `dpr`):
+- Senaryo URL’leri (measurement-only: `layer`, `color`, `dpr`, `obs`):
 
 ```
 ?devtools=1&lat=20&lng=40&z=3.5
 ?devtools=1&groups=starlink&lat=20&lng=40&z=3.5
-?devtools=1&groups=starlink&tool=radar&lat=20&lng=40&z=3.5
+?devtools=1&groups=starlink&tool=radar&obs=41,29&lat=20&lng=40&z=3.5
 ?devtools=1&groups=starlink&color=altitude&lat=20&lng=40&z=3.5
 ?devtools=1&groups=starlink&layer=8k&lat=20&lng=40&z=3.5
 ?devtools=1&groups=starlink&layer=8k&lat=20&lng=40&z=1.05
 ?devtools=1&groups=starlink&layer=8k&dpr=1&lat=20&lng=40&z=1.05
 ```
 
-- Hedef: Starlink + radar açıkken FOV `worldPositions` karede bir kez matrix; nearby 8’e inmesin.
+- Headless: `vite preview` + `node frontend/scripts/measure-perf.mjs` (backend :5001).
+- Hedef (karşılandı): Starlink + radar açıkken FOV `worldPositions` karede bir kez matrix; nearby 8’e inmesin.
 
 ---
 
@@ -161,7 +174,8 @@ Kod: `useRadar` origin varken her rAF `readSatelliteWorldPosition` + Az/El. **Bu
 |----|----------------|
 | rAF sırası | `frontend/src/components/Map/ThreeScene/index.tsx` — `animate` |
 | Timing | `perfSnapshot.ts`, `gpuTimestamp.ts`, `ui/DeveloperToolsHud.tsx` |
-| Measurement query | `frontend/src/debugQuery.ts` (`devtools`, `dpr`, `layer`, `color`) |
+| Measurement query | `frontend/src/debugQuery.ts` (`devtools`, `dpr`, `layer`, `color`, `obs`) |
+| Headless runner | `frontend/scripts/measure-perf.mjs` |
 | FOV isimler | `hooks/useHoverNameLabel.ts` |
 | World dönüşümü | `earth/createEarth.ts` — `earthPickGroupLocalToWorld` |
 | Radar CPU | `hooks/useRadar.ts` |

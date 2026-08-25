@@ -6,13 +6,26 @@ export const QUERY_DEVTOOLS_VALUE = '1';
 export const QUERY_DPR = 'dpr';
 export const QUERY_LAYER = 'layer';
 export const QUERY_COLOR = 'color';
+export const QUERY_OBS = 'obs';
 
 export const PRESERVED_DEBUG_QUERY_KEYS = [
     QUERY_DEVTOOLS,
     QUERY_DPR,
     QUERY_LAYER,
     QUERY_COLOR,
+    QUERY_OBS,
 ] as const;
+
+const OBS_PARTS = 2;
+const OBS_LATITUDE_MIN_DEG = -90;
+const OBS_LATITUDE_MAX_DEG = 90;
+const OBS_LONGITUDE_MIN_DEG = -180;
+const OBS_LONGITUDE_MAX_DEG = 180;
+
+export interface DebugObserver {
+    lat: number;
+    lng: number;
+}
 
 const EARTH_LAYER_IDS = new Set<string>(EARTH_LAYER_OPTIONS.map((layer) => layer.id));
 const SATELLITE_COLOR_IDS = new Set<string>(SATELLITE_COLOR_MODES);
@@ -64,6 +77,32 @@ export const readDebugColorMode = (search: string = currentSearch()): SatelliteC
         return null;
     }
     return raw as SatelliteColorMode;
+};
+
+export const readDebugObserver = (search: string = currentSearch()): DebugObserver | null => {
+    if (!measurementQueriesAllowed(search)) {
+        return null;
+    }
+    const raw = searchParamsFrom(search).get(QUERY_OBS);
+    if (raw == null || raw.trim() === '') {
+        return null;
+    }
+    const parts = raw.split(',');
+    if (parts.length !== OBS_PARTS) {
+        return null;
+    }
+    const lat = Number.parseFloat(parts[0]);
+    const lng = Number.parseFloat(parts[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return null;
+    }
+    if (lat < OBS_LATITUDE_MIN_DEG || lat > OBS_LATITUDE_MAX_DEG) {
+        return null;
+    }
+    if (lng < OBS_LONGITUDE_MIN_DEG || lng > OBS_LONGITUDE_MAX_DEG) {
+        return null;
+    }
+    return { lat, lng };
 };
 
 export const copyDebugQueryParams = (fromSearch: string, into: URLSearchParams): void => {

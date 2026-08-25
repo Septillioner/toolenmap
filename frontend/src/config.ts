@@ -4,6 +4,7 @@
 // Camera drag orbit: types/camera.ts — CameraOrbitMode (target | globe | pov), DEFAULT_CAMERA_ORBIT_MODE.
 
 import { isDeveloperToolsQueryEnabled, readDebugPixelRatio } from './debugQuery';
+import sharedConstants from '@shared/constants.json';
 
 const EARTH_RADIUS = 1;
 const SCENE_MAX_PIXEL_RATIO = 1.5;
@@ -202,7 +203,7 @@ export const CONFIG = {
         SELECTED_RING_OUTER: 5,
         SELECTED_RING_OPACITY: 1,
         UPDATE_INTERVAL_MS: 1000,
-        MAX_VISIBLE_SATELLITES: 8000,
+        MAX_VISIBLE_SATELLITES: sharedConstants.MAX_VISIBLE_SATELLITES,
         OPACITY: 1,
         // Raycaster Points.threshold is world units (Earth radius = 1). Convert these CSS-px
         // radii at camera distance so zoom does not inflate the hit cylinder (old 0.02 world
@@ -239,6 +240,8 @@ export const CONFIG = {
         MAX_ALL_ORBITS: 500,
         ALL_SEGMENTS: 72,
         ALL_OPACITY: 0.28,
+        SELECTED_RESAMPLE_SCENE_MS: 30_000,
+        ALL_RESAMPLE_SCENE_MS: 900_000,
     },
 
     // Camera Controls
@@ -283,8 +286,8 @@ export const CONFIG = {
     },
 
     SEARCH: {
-        RESULT_LIMIT: 100,
-        MIN_QUERY_LENGTH: 2,
+        RESULT_LIMIT: sharedConstants.SEARCH_RESULT_LIMIT,
+        MIN_QUERY_LENGTH: sharedConstants.SEARCH_QUERY_MIN_LENGTH,
     },
 
     RADAR: {
@@ -317,5 +320,12 @@ export const CONFIG = {
         GEOLOCATION_TIMEOUT_MS: 8000,
         GEOLOCATION_MAXIMUM_AGE_MS: 300000,
         GEOLOCATION_ENABLE_HIGH_ACCURACY: false,
+    },
+
+    SCENE_CLOCK: {
+        RATES: [-600, -60, -10, -1, 1, 10, 60, 600] as const,
+        DEFAULT_RATE: 1 as const,
+        DISPLAY_TICK_MS: 1000,
+        MAX_FRAME_DELTA_MS: 250,
     },
 };

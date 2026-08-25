@@ -68,25 +68,31 @@ export function geodeticToEarthPickLocal(geodetic: GeodeticPosition): SceneCoord
     );
 }
 
-export function sceneCoordsToGeodetic(coords: SceneCoords): GeodeticPosition {
+export function sceneCoordsToGeodetic(
+    coords: SceneCoords,
+    target?: GeodeticPosition,
+): GeodeticPosition {
     const { x, y, z } = coords;
     const sceneRadius = Math.sqrt(x * x + y * y + z * z);
     if (sceneRadius < SCENE_RADIUS_EPSILON) {
-        return {
-            latitude: 0,
-            longitude: 0,
-            height: -WGS84_EARTH_RADIUS_KM,
-        };
+        const fallback = target ?? { latitude: 0, longitude: 0, height: 0 };
+        fallback.latitude = 0;
+        fallback.longitude = 0;
+        fallback.height = -WGS84_EARTH_RADIUS_KM;
+        return fallback;
     }
 
     const horizontalRadius = Math.sqrt(x * x + z * z);
     const latitude = Math.atan2(y, horizontalRadius);
     const longitude = Math.atan2(-z, x);
-    // WGS84 equatorial radius for display km; scene SCALE still uses mean radius.
     const height = (sceneRadius - CONFIG.EARTH.RADIUS)
         * (WGS84_EARTH_RADIUS_KM / CONFIG.EARTH.RADIUS);
 
-    return { latitude, longitude, height };
+    const out = target ?? { latitude: 0, longitude: 0, height: 0 };
+    out.latitude = latitude;
+    out.longitude = longitude;
+    out.height = height;
+    return out;
 }
 
 export function sceneUnitsToKm(sceneDistance: number): number {

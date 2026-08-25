@@ -19,7 +19,7 @@ async function fetchGroupData(groupName) {
     const url = `${CELESTRAK_BASE_URL}?GROUP=${groupName}&FORMAT=tle`;
 
     try {
-        console.log(`📡 Fetching: ${groupName}...`);
+        console.log(`Fetching: ${groupName}...`);
         const response = await fetch(url);
 
         if (!response.ok) {
@@ -29,7 +29,7 @@ async function fetchGroupData(groupName) {
         const text = await response.text();
         return text;
     } catch (error) {
-        console.error(`❌ Error fetching ${groupName}:`, error.message);
+        console.error(`Error fetching ${groupName}:`, error.message);
         throw error;
     }
 }
@@ -39,8 +39,8 @@ function sleep(ms) {
 }
 
 async function main() {
-    console.log('🚀 Celestrak Database Generator Started (Flattened Mode)\n');
-    console.log(`📊 Total groups to process: ${ALL_GROUPS.length}\n`);
+    console.log('Celestrak Database Generator Started (Flattened Mode)\n');
+    console.log(`Total groups to process: ${ALL_GROUPS.length}\n`);
 
     // Veritabanını oluştur
     const db = createDatabase();
@@ -75,7 +75,7 @@ async function main() {
                 const satellites = parseTLEText(tleText);
 
                 if (satellites.length === 0) {
-                    console.log(`⚠️  No satellites found in ${groupName}`);
+                    console.log(`No satellites found in ${groupName}`);
                     insertSyncHistory(db, groupName, 0, 'empty');
                     continue;
                 }
@@ -95,7 +95,7 @@ async function main() {
                 totalSatellites += satellites.length;
                 successCount++;
 
-                console.log(`✅ ${groupName} (${category}): ${satellites.length} satellites`);
+                console.log(`${groupName} (${category}): ${satellites.length} satellites`);
 
                 if (i < ALL_GROUPS.length - 1) {
                     await sleep(DELAY_BETWEEN_REQUESTS);
@@ -104,25 +104,25 @@ async function main() {
             } catch (error) {
                 errorCount++;
                 insertSyncHistory(db, groupName, 0, 'error', error.message);
-                console.error(`❌ Failed to process ${groupName}:`, error.message);
+                console.error(`Failed to process ${groupName}:`, error.message);
             }
         }
 
     } catch (error) {
-        console.error('💥 Fatal error:', error);
+        console.error('Fatal error:', error);
     } finally {
         db.close();
     }
 
     console.log('\n' + '='.repeat(60));
-    console.log('📈 SUMMARY REPORT');
+    console.log('SUMMARY REPORT');
     console.log('='.repeat(60));
-    console.log(`✅ Successful groups: ${successCount}/${ALL_GROUPS.length}`);
-    console.log(`❌ Failed groups: ${errorCount}/${ALL_GROUPS.length}`);
-    console.log(`🛰️  Total satellites: ${totalSatellites} (denormalized)`);
-    console.log(`💾 Database: celestrak.db`);
+    console.log(`Successful groups: ${successCount}/${ALL_GROUPS.length}`);
+    console.log(`Failed groups: ${errorCount}/${ALL_GROUPS.length}`);
+    console.log(`Total satellites: ${totalSatellites} (denormalized)`);
+    console.log(`Database: celestrak.db`);
     console.log('='.repeat(60));
-    console.log('\n✨ Database generation completed!\n');
+    console.log('\nDatabase generation completed!\n');
 }
 
 main().catch(console.error);

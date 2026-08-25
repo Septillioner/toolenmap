@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import type { MutableRefObject } from 'react';
 import * as THREE from 'three';
 // @ts-ignore
 import SatelliteWorker from '../../../../workers/satellite.worker?worker';
@@ -15,8 +16,21 @@ import {
     writeAltitudeSatelliteColors,
     writeSatellitePointColors,
 } from '../satellitePointColor';
+import type { SceneClockRate } from './useSceneClock';
 
 const MAX_QUEUED_POSITION_BUFFERS = 2;
+
+interface PositionSample {
+    positions: Float32Array;
+    sceneTimeMs: number;
+}
+
+export interface SceneClockDrive {
+    timeMsRef: MutableRefObject<number>;
+    rateRef: MutableRefObject<SceneClockRate>;
+    pausedRef: MutableRefObject<boolean>;
+    generationRef: MutableRefObject<number>;
+}
 
 const applyPointColors = (
     created: SatellitePoints,
@@ -27,11 +41,14 @@ const applyPointColors = (
     created.instanceColors.needsUpdate = true;
 };
 
+const sampleStepMs = (rate: number): number => CONFIG.SATELLITE.UPDATE_INTERVAL_MS * rate;
+
 export const useSatellites = (
     sceneRef: React.MutableRefObject<THREE.Scene | null>,
     satellites: Satellite[],
     colorMode: SatelliteColorMode = DEFAULT_SATELLITE_COLOR_MODE,
     isSceneReady: boolean = false,
+    sceneClock?: SceneClockDrive,
 ) => {
     const satelliteMeshRef = useRef<THREE.Points | null>(null);
     const satelliteSceneRef = useRef<SatellitePoints | null>(null);
@@ -39,14 +56,16 @@ export const useSatellites = (
     const satelliteDataRef = useRef<SatelliteEntry[]>([]);
 
     const workerRef = useRef<Worker | null>(null);
-    const currentPositionsRef = useRef<Float32Array | null>(null);
-    const nextPositionsRef = useRef<Float32Array | null>(null);
+    const currentSampleRef = useRef<PositionSample | null>(null);
+    const nextSampleRef = useRef<PositionSample | null>(null);
 
-    const lastUpdateTimestampRef = useRef<number>(0);
     const nextTargetTimeRef = useRef<number>(0);
-    const positionQueueRef = useRef<Float32Array[]>([]);
+    const positionQueueRef = useRef<PositionSample[]>([]);
     const lastAlphaRef = useRef<number>(-1);
     const workerIdleRef = useRef(true);
+    const pendingSceneTimeRef = useRef<number | null>(null);
+    const pendingGenerationRef = useRef(0);
+    const appliedGenerationRef = useRef(-1);
     const colorModeRef = useRef(colorMode);
     const getInterpolatedScenePositionRef = useRef<(noradId: number) => { x: number; y: number; z: number } | null>(
         () => null,
@@ -60,22 +79,59 @@ export const useSatellites = (
         positionQueueRef.current.length < MAX_QUEUED_POSITION_BUFFERS,
     []);
 
+    const sceneNowMs = useCallback((): number => (
+        sceneClock?.timeMsRef.current ?? Date.now()
+    ), [sceneClock]);
+
+    const isPaused = useCallback((): boolean => (
+        sceneClock?.pausedRef.current ?? false
+    ), [sceneClock]);
+
+    const currentRate = useCallback((): number => (
+        sceneClock?.rateRef.current ?? 1
+    ), [sceneClock]);
+
+    const currentGeneration = useCallback((): number => (
+        sceneClock?.generationRef.current ?? 0
+    ), [sceneClock]);
+
     const requestNextUpdateIfIdle = useCallback(() => {
-        if (!workerIdleRef.current || !workerRef.current || !queueHasRoom()) return;
+        if (isPaused() || !workerIdleRef.current || !workerRef.current || !queueHasRoom()) {
+            return;
+        }
+        const rate = currentRate();
+        if (rate === 0) {
+            return;
+        }
+        const sampleTime = nextTargetTimeRef.current;
         workerIdleRef.current = false;
+        pendingSceneTimeRef.current = sampleTime;
+        pendingGenerationRef.current = currentGeneration();
         workerRef.current.postMessage({
             type: 'UPDATE',
-            payload: { date: nextTargetTimeRef.current }
+            payload: { date: sampleTime },
         });
-        nextTargetTimeRef.current += CONFIG.SATELLITE.UPDATE_INTERVAL_MS;
-    }, [queueHasRoom]);
+        nextTargetTimeRef.current = sampleTime + sampleStepMs(rate);
+    }, [currentGeneration, currentRate, isPaused, queueHasRoom]);
 
-    const shiftQueuedPositions = useCallback((): Float32Array | undefined => {
-        if (positionQueueRef.current.length === 0) return undefined;
+    const shiftQueuedPositions = useCallback((): PositionSample | undefined => {
+        if (positionQueueRef.current.length === 0) {
+            return undefined;
+        }
         const buffer = positionQueueRef.current.shift();
         requestNextUpdateIfIdle();
         return buffer;
     }, [requestNextUpdateIfIdle]);
+
+    const flushPositionPipeline = useCallback(() => {
+        positionQueueRef.current = [];
+        currentSampleRef.current = null;
+        nextSampleRef.current = null;
+        lastAlphaRef.current = -1;
+        pendingSceneTimeRef.current = null;
+        workerIdleRef.current = true;
+        nextTargetTimeRef.current = sceneNowMs();
+    }, [sceneNowMs]);
 
     useEffect(() => {
         if (!isSceneReady || !sceneRef.current) return;
@@ -89,15 +145,10 @@ export const useSatellites = (
         if (workerRef.current) workerRef.current.terminate();
         workerRef.current = null;
 
-        currentPositionsRef.current = null;
-        nextPositionsRef.current = null;
-        positionQueueRef.current = [];
-        lastUpdateTimestampRef.current = 0;
-        nextTargetTimeRef.current = 0;
-        lastAlphaRef.current = -1;
+        flushPositionPipeline();
+        appliedGenerationRef.current = currentGeneration();
         satellitePositionsRef.current = null;
         satelliteDataRef.current = [];
-        workerIdleRef.current = true;
 
         if (satellites.length === 0) {
             return;
@@ -109,12 +160,24 @@ export const useSatellites = (
             const { type, positions } = e.data;
 
             if (type === 'INIT_DONE') {
-                nextTargetTimeRef.current = Date.now();
+                nextTargetTimeRef.current = sceneNowMs();
                 workerIdleRef.current = true;
                 requestNextUpdateIfIdle();
             } else if (type === 'UPDATE_DONE') {
-                positionQueueRef.current.push(positions);
                 workerIdleRef.current = true;
+                if (pendingGenerationRef.current !== currentGeneration()) {
+                    requestNextUpdateIfIdle();
+                    return;
+                }
+                const sampleTime = pendingSceneTimeRef.current;
+                if (sampleTime == null) {
+                    requestNextUpdateIfIdle();
+                    return;
+                }
+                positionQueueRef.current.push({
+                    positions,
+                    sceneTimeMs: sampleTime,
+                });
                 requestNextUpdateIfIdle();
             }
         };
@@ -139,7 +202,15 @@ export const useSatellites = (
                 satelliteMeshRef.current = null;
             }
         };
-    }, [satellites, sceneRef, requestNextUpdateIfIdle, isSceneReady]);
+    }, [
+        satellites,
+        sceneRef,
+        requestNextUpdateIfIdle,
+        isSceneReady,
+        flushPositionPipeline,
+        currentGeneration,
+        sceneNowMs,
+    ]);
 
     useEffect(() => {
         const created = satelliteSceneRef.current;
@@ -154,54 +225,65 @@ export const useSatellites = (
         const writeBuffer = satellitePositionsRef.current;
         if (!points || !writeBuffer) return;
 
-        const now = Date.now();
-
-        if (!currentPositionsRef.current) {
-            const buffer = shiftQueuedPositions();
-            if (!buffer) return;
-            currentPositionsRef.current = buffer;
+        const generation = currentGeneration();
+        if (appliedGenerationRef.current !== generation) {
+            appliedGenerationRef.current = generation;
+            flushPositionPipeline();
+            requestNextUpdateIfIdle();
         }
 
-        if (!nextPositionsRef.current) {
+        const sceneNow = sceneNowMs();
+
+        if (!currentSampleRef.current) {
             const buffer = shiftQueuedPositions();
             if (!buffer) return;
-            nextPositionsRef.current = buffer;
-            lastUpdateTimestampRef.current = now;
+            currentSampleRef.current = buffer;
         }
 
-        const startTime = lastUpdateTimestampRef.current;
-        const duration = CONFIG.SATELLITE.UPDATE_INTERVAL_MS;
-        const elapsed = now - startTime;
-        let alpha = elapsed / duration;
-
-        if (alpha >= 1) {
-            currentPositionsRef.current = nextPositionsRef.current;
-
+        if (!nextSampleRef.current) {
             const buffer = shiftQueuedPositions();
-            if (buffer) {
-                nextPositionsRef.current = buffer;
-                lastUpdateTimestampRef.current = startTime + duration;
-                alpha = (now - lastUpdateTimestampRef.current) / duration;
-            } else {
-                nextPositionsRef.current = null;
+            if (!buffer) return;
+            nextSampleRef.current = buffer;
+        }
+
+        let current = currentSampleRef.current;
+        let next = nextSampleRef.current;
+        let span = next.sceneTimeMs - current.sceneTimeMs;
+        let alpha = span === 0 ? 1 : (sceneNow - current.sceneTimeMs) / span;
+
+        while (alpha >= 1) {
+            currentSampleRef.current = next;
+            current = next;
+            const buffer = shiftQueuedPositions();
+            if (!buffer) {
+                nextSampleRef.current = null;
                 alpha = 1;
+                break;
             }
+            nextSampleRef.current = buffer;
+            next = buffer;
+            span = next.sceneTimeMs - current.sceneTimeMs;
+            alpha = span === 0 ? 1 : (sceneNow - current.sceneTimeMs) / span;
         }
 
-        if (alpha === lastAlphaRef.current && alpha >= 1 && nextPositionsRef.current === null) {
+        if (alpha < 0) {
+            alpha = 0;
+        }
+
+        if (alpha === lastAlphaRef.current && alpha >= 1 && nextSampleRef.current === null) {
             return;
         }
         lastAlphaRef.current = alpha;
 
         const count = writeBuffer.length / SATELLITE_POSITION_COMPONENTS;
-        const curr = currentPositionsRef.current;
-        const next = nextPositionsRef.current || curr;
+        const curr = current.positions;
+        const nextPositions = nextSampleRef.current?.positions ?? curr;
 
         for (let i = 0; i < count; i++) {
             const idx = i * SATELLITE_POSITION_COMPONENTS;
-            writeBuffer[idx] = curr[idx] + (next[idx] - curr[idx]) * alpha;
-            writeBuffer[idx + 1] = curr[idx + 1] + (next[idx + 1] - curr[idx + 1]) * alpha;
-            writeBuffer[idx + 2] = curr[idx + 2] + (next[idx + 2] - curr[idx + 2]) * alpha;
+            writeBuffer[idx] = curr[idx] + (nextPositions[idx] - curr[idx]) * alpha;
+            writeBuffer[idx + 1] = curr[idx + 1] + (nextPositions[idx + 1] - curr[idx + 1]) * alpha;
+            writeBuffer[idx + 2] = curr[idx + 2] + (nextPositions[idx + 2] - curr[idx + 2]) * alpha;
         }
 
         const positionAttr = points.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -214,10 +296,16 @@ export const useSatellites = (
             writeAltitudeSatelliteColors(created.colors, writeBuffer, count);
             created.instanceColors.needsUpdate = true;
         }
-    }, [shiftQueuedPositions]);
+    }, [
+        currentGeneration,
+        flushPositionPipeline,
+        requestNextUpdateIfIdle,
+        sceneNowMs,
+        shiftQueuedPositions,
+    ]);
 
     getInterpolatedScenePositionRef.current = (noradId: number) => {
-        if (!currentPositionsRef.current) return null;
+        if (!currentSampleRef.current) return null;
         const positions = satellitePositionsRef.current;
         const data = satelliteDataRef.current;
         if (!positions || data.length === 0) return null;

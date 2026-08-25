@@ -255,13 +255,12 @@ export const readSatelliteWorldPosition = (
     return target;
 };
 
-export const createOrbit = (satelliteObj: Satellite): THREE.Line | null => {
+export const createOrbit = (satelliteObj: Satellite, when: Date = new Date()): THREE.Line | null => {
     if (!satelliteObj) return null;
 
-    const now = new Date();
     const segments = CONFIG.ORBIT.SEGMENTS;
     const positions = new Float32Array((segments + 1) * ORBIT_POSITION_COMPONENTS);
-    const pointCount = sampleOrbitScenePoints(satelliteObj, now, segments, positions);
+    const pointCount = sampleOrbitScenePoints(satelliteObj, when, segments, positions);
     if (pointCount < MIN_ORBIT_LINE_POINTS) {
         return null;
     }

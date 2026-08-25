@@ -10,6 +10,8 @@ export const useAllOrbits = (
     satellites: Satellite[],
     enabled: boolean,
     isSceneReady: boolean,
+    sceneTimeMsRef: MutableRefObject<number>,
+    clockEpoch: number,
 ): void => {
     useEffect(() => {
         const scene = sceneRef.current;
@@ -17,7 +19,7 @@ export const useAllOrbits = (
             return;
         }
 
-        const object = createAllOrbits(satellites);
+        const object = createAllOrbits(satellites, new Date(sceneTimeMsRef.current));
         if (object) {
             attachToEarthPickGroup(object, scene, scene);
         }
@@ -25,5 +27,5 @@ export const useAllOrbits = (
         return () => {
             disposeAllOrbits(scene, object);
         };
-    }, [sceneRef, satellites, enabled, isSceneReady]);
+    }, [sceneRef, satellites, enabled, isSceneReady, sceneTimeMsRef, clockEpoch]);
 };

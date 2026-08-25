@@ -7,7 +7,7 @@ import {
     isCanvasPointInsideFovCircle,
     ndcToCanvasPx,
 } from '../fovNameCircle';
-import { EARTH_PICK_GROUP_NAME } from '../earth/createEarth';
+import { resolveEarthPickGroup } from '../earth/createEarth';
 import {
     addFovNameSubstageMs,
     addWorldPositionSubstageMs,
@@ -47,10 +47,6 @@ const SAT_SKIPPED = 0;
 const SAT_ALIVE = 1;
 const fovNameAliveFlags = new Uint8Array(CONFIG.SATELLITE.MAX_VISIBLE_SATELLITES);
 const fovNameWorldBatch = new Float32Array(FOV_NAME_SUBSTAGE_BATCH_SIZE * POSITION_COMPONENTS);
-const fovNameEarthGroupBatch: Array<THREE.Object3D | null> = Array.from(
-    { length: FOV_NAME_SUBSTAGE_BATCH_SIZE },
-    () => null,
-);
 
 interface SceneContext {
     sceneRef: React.MutableRefObject<THREE.Scene | null>;
@@ -187,11 +183,10 @@ const cameraLocalFromWorld = (
     target: THREE.Vector3,
 ): void => {
     target.copy(camera.position);
-    const earthGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    const earthGroup = resolveEarthPickGroup(scene);
     if (!earthGroup) {
         return;
     }
-    earthGroup.updateMatrixWorld();
     earthGroup.worldToLocal(target);
 };
 
@@ -246,14 +241,7 @@ const writeWorldPositionsBatch = (
     timeSubstages: boolean,
 ): void => {
     let substageAt = timeSubstages ? performance.now() : 0;
-    for (let i = batchStart; i < batchEnd; i++) {
-        const slot = i - batchStart;
-        if (fovNameAliveFlags[i] !== SAT_ALIVE) {
-            fovNameEarthGroupBatch[slot] = null;
-            continue;
-        }
-        fovNameEarthGroupBatch[slot] = scene.getObjectByName(EARTH_PICK_GROUP_NAME) ?? null;
-    }
+    const earthGroup = resolveEarthPickGroup(scene);
     if (timeSubstages) {
         addWorldPositionSubstageMs(
             WorldPositionSubstage.GetObjectByName,
@@ -262,16 +250,6 @@ const writeWorldPositionsBatch = (
     }
 
     substageAt = timeSubstages ? performance.now() : 0;
-    for (let i = batchStart; i < batchEnd; i++) {
-        if (fovNameAliveFlags[i] !== SAT_ALIVE) {
-            continue;
-        }
-        const earthGroup = fovNameEarthGroupBatch[i - batchStart];
-        if (!earthGroup) {
-            continue;
-        }
-        earthGroup.updateMatrixWorld();
-    }
     if (timeSubstages) {
         addWorldPositionSubstageMs(
             WorldPositionSubstage.UpdateMatrixWorld,
@@ -285,7 +263,6 @@ const writeWorldPositionsBatch = (
             continue;
         }
         readSatellitePosition(positions, i, worldScratch);
-        const earthGroup = fovNameEarthGroupBatch[i - batchStart];
         if (earthGroup) {
             earthGroup.localToWorld(worldScratch);
         }

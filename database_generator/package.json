@@ -9,10 +9,12 @@
         "generate": "node index.js"
     },
     "dependencies": {
-        "better-sqlite3": "^11.7.0",
+        "better-sqlite3": "^12.11.1",
         "node-fetch": "^3.3.2"
     },
-    "devDependencies": {},
     "author": "",
-    "license": "MIT"
+    "license": "MIT",
+    "allowScripts": {
+        "better-sqlite3@12.11.1": true
+    }
 }

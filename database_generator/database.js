@@ -93,7 +93,7 @@ export function createDatabase(dbPath = join(__dirname, 'celestrak.db')) {
     CREATE INDEX IF NOT EXISTS idx_satellites_group_name ON satellites(group_name);
   `);
 
-    console.log('✅ Database schema created successfully (Flattened)');
+    console.log('Database schema created successfully (Flattened)');
     return db;
 }
 

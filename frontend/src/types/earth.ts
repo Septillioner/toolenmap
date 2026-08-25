@@ -1,4 +1,5 @@
 import type { SatelliteColorMode } from './satellite';
+import sharedConstants from '@shared/constants.json';
 
 export type EarthLayerMode = '8k' | '4k' | 'black';
 export type BorderMode = 'none' | 'outline' | 'countrylines';
@@ -35,10 +36,9 @@ export const SATELLITE_GROUPS = [
 
 export type SatelliteGroupId = (typeof SATELLITE_GROUPS)[number]['id'];
 
-export const CELESTRAK_GROUP_ALL = 'all';
+export const CELESTRAK_GROUP_ALL = sharedConstants.GROUP_QUERY_ALL;
 
-// Celestrak name for ISS / space stations. Backend DEFAULT_GROUP_NAME must match.
-export const DEFAULT_CELESTRAK_GROUP = 'stations';
+export const DEFAULT_CELESTRAK_GROUP = sharedConstants.DEFAULT_GROUP_NAME;
 
 // Groups checked in the sidebar at boot. Use Celestrak names from the groups API
 // (same strings as PINNED_CELESTRAK_GROUPS): 'stations', 'starlink', 'gps-ops',

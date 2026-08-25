@@ -1,35 +1,35 @@
 const geoip = require('geoip-lite');
 
+const LOCALHOST_ADDRESSES = new Set(['::1', '127.0.0.1', '::ffff:127.0.0.1']);
+
+const firstForwardedIp = (value) => {
+    if (typeof value !== 'string' || value.trim() === '') {
+        return null;
+    }
+    return value.split(',')[0].trim();
+};
+
 exports.getGeoIP = (req, res) => {
     try {
-        let ip = req.query.ip || req.headers['x-forwarded-for'] || req.connection.remoteAddress;
+        const queryIp = Array.isArray(req.query.ip) ? req.query.ip[0] : req.query.ip;
+        const ip = queryIp
+            || firstForwardedIp(req.headers['x-forwarded-for'])
+            || req.socket?.remoteAddress;
 
-        // If testing on localhost, you might get ::1, which geoip-lite might not handle well or return null.
-        // Ensure we have a valid IP.
-        if (!ip || ip === '::1') {
-            // Default or error? Maybe try to get public IP?
-            // For now, if no IP provided, use a google DNS IP as fallback/test or return error.
-            // But legacy code took IP as a parameter.
+        if (!ip || LOCALHOST_ADDRESSES.has(ip)) {
+            return res.json({ state: false });
         }
 
         const geo = geoip.lookup(ip);
-
-        if (geo) {
-            res.json({
-                state: true,
-                country: [geo.country, '', ''], // legacy array format: code, code3, name. geoip-lite gives country code.
-                region: [geo.region, ''], // legacy format
-                city: geo.city,
-                postal_code: '', // geoip-lite might not have postal
-                latitude: geo.ll[0],
-                longitude: geo.ll[1],
-                metro_code: '',
-                area_code: '',
-                continent_code: ''
-            });
-        } else {
-            res.json({ state: false });
+        if (!geo || !Array.isArray(geo.ll) || geo.ll.length < 2) {
+            return res.json({ state: false });
         }
+
+        res.json({
+            state: true,
+            latitude: geo.ll[0],
+            longitude: geo.ll[1],
+        });
     } catch (error) {
         console.error('Error in GeoIP:', error);
         res.status(500).json({ error: 'Internal server error' });

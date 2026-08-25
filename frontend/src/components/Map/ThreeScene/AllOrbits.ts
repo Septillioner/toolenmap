@@ -9,21 +9,20 @@ const LINE_SEGMENT_ENDPOINTS = 2;
 const MIN_ORBIT_POINTS = 2;
 const skipRaycast: THREE.LineSegments['raycast'] = () => {};
 
-export const createAllOrbits = (satellites: Satellite[]): THREE.LineSegments | null => {
+export const createAllOrbits = (satellites: Satellite[], when: Date = new Date()): THREE.LineSegments | null => {
     const capped = satellites.slice(0, CONFIG.ORBIT.MAX_ALL_ORBITS);
     if (capped.length === 0) {
         return null;
     }
 
     const segments = CONFIG.ORBIT.ALL_SEGMENTS;
-    const now = new Date();
     const scratch = new Float32Array((segments + 1) * ORBIT_POSITION_COMPONENTS);
     const maxVertices = capped.length * segments * LINE_SEGMENT_ENDPOINTS;
     const positions = new Float32Array(maxVertices * ORBIT_POSITION_COMPONENTS);
     let vertexCount = 0;
 
     for (const sat of capped) {
-        const pointCount = sampleOrbitScenePoints(sat, now, segments, scratch);
+        const pointCount = sampleOrbitScenePoints(sat, when, segments, scratch);
         if (pointCount < MIN_ORBIT_POINTS) {
             continue;
         }

@@ -24,8 +24,6 @@ export const useTools = (
 ) => {
     const [observer, setObserver] = useState<ObserverContext | null>(null);
     const [radarTarget, setRadarTarget] = useState<ToolOrigin | null>(null);
-    const [sceneTime, setSceneTime] = useState(() => new Date());
-    const sceneTimeRef = useRef(sceneTime);
     const observerRef = useRef(observer);
     observerRef.current = observer;
     const overlayHostRef = useRef<THREE.Group | null>(null);
@@ -49,21 +47,6 @@ export const useTools = (
             overlayHostRef.current = null;
         };
     }, [sceneRef, isSceneReady]);
-
-    useEffect(() => {
-        const intervalId = window.setInterval(() => {
-            const next = new Date();
-            sceneTimeRef.current = next;
-            setSceneTime(next);
-        }, CONFIG.TOOLS.SCENE_TIME_TICK_MS);
-        return () => {
-            window.clearInterval(intervalId);
-        };
-    }, []);
-
-    const syncSceneTime = useCallback((date: Date) => {
-        sceneTimeRef.current = date;
-    }, []);
 
     const setObserverLocation = useCallback((
         lat: number,
@@ -119,8 +102,6 @@ export const useTools = (
     return {
         radarTarget,
         observer,
-        sceneTime,
-        sceneTimeRef,
         overlayHostRef,
         isToolHudOpen: activeToolId !== 'none',
         activateTool,
@@ -129,6 +110,5 @@ export const useTools = (
         setRadarTargetToObserverIfUnset,
         setObserverFromClick,
         setObserverLocation,
-        syncSceneTime,
     };
 };

@@ -39,13 +39,35 @@ const localSphereHit = new THREE.Vector3();
 const worldSphereHit = new THREE.Vector3();
 const earthPickSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), CONFIG.EARTH.RADIUS);
 
+let cachedEarthPickGroup: THREE.Object3D | null = null;
+
+export const registerEarthPickGroup = (group: THREE.Object3D): void => {
+    cachedEarthPickGroup = group;
+};
+
+export const unregisterEarthPickGroup = (group: THREE.Object3D): void => {
+    if (cachedEarthPickGroup === group) {
+        cachedEarthPickGroup = null;
+    }
+};
+
+export const resolveEarthPickGroup = (scene: THREE.Scene): THREE.Object3D | null => {
+    if (cachedEarthPickGroup) {
+        return cachedEarthPickGroup;
+    }
+    const found = scene.getObjectByName(EARTH_PICK_GROUP_NAME) ?? null;
+    if (found) {
+        cachedEarthPickGroup = found;
+    }
+    return found;
+};
+
 export const attachToEarthPickGroup = (
     object: THREE.Object3D,
     scene: THREE.Scene,
     fallbackParent: THREE.Object3D,
 ): void => {
-    const earthGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
-    const parent = earthGroup ?? fallbackParent;
+    const parent = resolveEarthPickGroup(scene) ?? fallbackParent;
     if (object.parent !== parent) {
         parent.add(object);
     }
@@ -54,6 +76,7 @@ export const attachToEarthPickGroup = (
 /**
  * EarthPickGroup-local point → scene world (applies GMST yaw).
  * Satellite buffers, observer overlays, and click UV all use this local frame.
+ * Does not rebuild matrixWorld — `updateEarth` already does that once per frame.
  */
 export const earthPickGroupLocalToWorld = (
     scene: THREE.Scene,
@@ -61,11 +84,10 @@ export const earthPickGroupLocalToWorld = (
     target: THREE.Vector3,
 ): boolean => {
     target.copy(local);
-    const earthGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    const earthGroup = resolveEarthPickGroup(scene);
     if (!earthGroup) {
         return false;
     }
-    earthGroup.updateMatrixWorld();
     earthGroup.localToWorld(target);
     return true;
 };
@@ -79,11 +101,10 @@ export const earthPickGroupWorldToLocal = (
     target: THREE.Vector3,
 ): boolean => {
     target.copy(world);
-    const earthGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    const earthGroup = resolveEarthPickGroup(scene);
     if (!earthGroup) {
         return false;
     }
-    earthGroup.updateMatrixWorld();
     earthGroup.worldToLocal(target);
     return true;
 };
@@ -161,7 +182,7 @@ export const pickEarthPickGroupFrontHit = (
     scene: THREE.Scene,
     raycaster: THREE.Raycaster,
 ): THREE.Intersection | null => {
-    const earthPickGroup = scene.getObjectByName(EARTH_PICK_GROUP_NAME);
+    const earthPickGroup = resolveEarthPickGroup(scene);
     if (!earthPickGroup) {
         return null;
     }
@@ -192,6 +213,7 @@ export const createEarth = (scene: THREE.Scene) => {
     const earthGroup = new THREE.Group();
     earthGroup.name = EARTH_PICK_GROUP_NAME;
     scene.add(earthGroup);
+    registerEarthPickGroup(earthGroup);
 
     const sphereGeometry = new THREE.SphereGeometry(CONFIG.EARTH.RADIUS, CONFIG.EARTH.SEGMENTS, CONFIG.EARTH.SEGMENTS);
 
@@ -254,6 +276,7 @@ export const createEarth = (scene: THREE.Scene) => {
     const dispose = () => {
         if (isDisposed) return;
         isDisposed = true;
+        unregisterEarthPickGroup(earthGroup);
         scene.remove(earthGroup);
         realistic.dispose();
         oceanShell.dispose();

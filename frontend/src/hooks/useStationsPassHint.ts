@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { MutableRefObject } from 'react';
 import type { Satellite } from '../types/satellite';
 import type { ObserverLocation } from '../components/Map/ThreeScene/tools/types';
 import {
@@ -14,6 +15,7 @@ export const useStationsPassHint = (
     activeGroups: string[],
     observer: ObserverLocation | null,
     enabled: boolean,
+    sceneTimeMsRef: MutableRefObject<number>,
 ): NextPassHint | null => {
     const [hint, setHint] = useState<NextPassHint | null>(null);
 
@@ -30,7 +32,7 @@ export const useStationsPassHint = (
         }
 
         const compute = () => {
-            setHint(findNextPass(target, observer, new Date()));
+            setHint(findNextPass(target, observer, new Date(sceneTimeMsRef.current)));
         };
 
         compute();
@@ -38,7 +40,7 @@ export const useStationsPassHint = (
         return () => {
             window.clearInterval(intervalId);
         };
-    }, [satellites, activeGroups, observer, enabled]);
+    }, [satellites, activeGroups, observer, enabled, sceneTimeMsRef]);
 
     return hint;
 };

@@ -119,6 +119,12 @@ export const HUD_CLOCK = {
     PADDING_Y_PX: 8,
     PADDING_X_PX: 12,
     TIME_SIZE_PX: HUD_FONT.TIME_SIZE_PX,
+    BUTTON_SIZE_PX: 24,
+    ICON_SIZE_PX: 14,
+    CONTROL_GAP_PX: 2,
+    RATE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    RATE_MIN_WIDTH_PX: 36,
+    WALL_SKEW_MS: 1000,
 } as const;
 
 export const HUD_CHIP = {
@@ -280,7 +286,7 @@ export const dropupAboveTriggerStyle = (stackOffsetPx = 0): CSSProperties => ({
 });
 
 export const hudClockHeightPx = (): number =>
-    HUD_CLOCK.PADDING_Y_PX * 2 + HUD_CLOCK.TIME_SIZE_PX;
+    HUD_CLOCK.PADDING_Y_PX * 2 + Math.max(HUD_CLOCK.TIME_SIZE_PX, HUD_CLOCK.BUTTON_SIZE_PX);
 
 export const hudCoordChipBottomPx = (): number =>
     TOOLBAR.BOTTOM_OFFSET + hudClockHeightPx() + HUD_STACK.GAP_PX;

@@ -1,36 +1,20 @@
 const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
+const sharedConstants = require('../../../shared/constants.json');
 
 const SAT_DB_ENV_PATH = process.env.SAT_DB_PATH;
 const BACKEND_SAT_DB_PATH = path.join(__dirname, '../../data/sat.db');
 const GENERATOR_CELESTRAK_DB_PATH = path.join(__dirname, '../../../database_generator/celestrak.db');
 
-function resolveSatelliteDbPath() {
-    if (SAT_DB_ENV_PATH) {
-        return SAT_DB_ENV_PATH;
-    }
-    if (fs.existsSync(BACKEND_SAT_DB_PATH)) {
-        return BACKEND_SAT_DB_PATH;
-    }
-    if (fs.existsSync(GENERATOR_CELESTRAK_DB_PATH)) {
-        return GENERATOR_CELESTRAK_DB_PATH;
-    }
-    return BACKEND_SAT_DB_PATH;
-}
-
-const dbPath = resolveSatelliteDbPath();
-
-const DEFAULT_GROUP_NAME = 'stations';
-const GROUP_QUERY_ALL = 'all';
-const DEFAULT_LIST_LIMIT = 8000;
-const MAX_VISIBLE_SATELLITES = 8000;
+const DEFAULT_GROUP_NAME = sharedConstants.DEFAULT_GROUP_NAME;
+const GROUP_QUERY_ALL = sharedConstants.GROUP_QUERY_ALL;
+const MAX_VISIBLE_SATELLITES = sharedConstants.MAX_VISIBLE_SATELLITES;
 const MAX_REQUESTED_GROUPS = 32;
 const GROUPS_TABLE_NAME = 'groups';
-const SEARCH_RESULT_LIMIT = 100;
-const SEARCH_QUERY_MIN_LENGTH = 2;
+const SEARCH_RESULT_LIMIT = sharedConstants.SEARCH_RESULT_LIMIT;
+const SEARCH_QUERY_MIN_LENGTH = sharedConstants.SEARCH_QUERY_MIN_LENGTH;
 const LIKE_ESCAPE_CHAR = '!';
-// GET /satellite/list?q= returns { satellites, total }. total is unique catalog_number matches before LIMIT.
 
 const SATELLITE_SELECT_COLUMNS = `
     name as OBJECT_NAME,
@@ -54,12 +38,31 @@ const SATELLITE_SELECT_COLUMNS = `
     line2
 `;
 
+function resolveSatelliteDbPath() {
+    if (SAT_DB_ENV_PATH) {
+        return SAT_DB_ENV_PATH;
+    }
+    if (fs.existsSync(BACKEND_SAT_DB_PATH)) {
+        return BACKEND_SAT_DB_PATH;
+    }
+    if (fs.existsSync(GENERATOR_CELESTRAK_DB_PATH)) {
+        return GENERATOR_CELESTRAK_DB_PATH;
+    }
+    return null;
+}
+
+const dbPath = resolveSatelliteDbPath();
+
 let db = null;
-try {
-    db = new Database(dbPath, { readonly: true });
-    console.log('Connected to satellite database at', dbPath);
-} catch (error) {
-    console.error('Failed to connect to satellite database:', error);
+if (dbPath) {
+    try {
+        db = new Database(dbPath, { readonly: true });
+        console.log('Connected to satellite database at', dbPath);
+    } catch (error) {
+        console.error('Failed to connect to satellite database:', error);
+    }
+} else {
+    console.error('Satellite database not found. Set SAT_DB_PATH or generate celestrak.db.');
 }
 
 function tableExists(tableName) {
@@ -124,17 +127,21 @@ function parseRequestedGroups(groupQuery) {
     return names;
 }
 
+function latestRowPerCatalogSql(whereSql = '') {
+    const whereClause = whereSql ? ` WHERE ${whereSql}` : '';
+    return `
+        SELECT ${SATELLITE_SELECT_COLUMNS}
+        FROM satellites
+        WHERE id IN (
+            SELECT MAX(id) FROM satellites${whereClause}
+            GROUP BY catalog_number
+        )
+    `;
+}
+
 function fetchUniqueSatellites(groupNames, limit) {
     if (groupNames === null) {
-        const stmt = db.prepare(`
-            SELECT ${SATELLITE_SELECT_COLUMNS}
-            FROM satellites
-            WHERE id IN (
-                SELECT MAX(id) FROM satellites GROUP BY catalog_number
-            )
-            LIMIT ?
-        `);
-        return stmt.all(limit);
+        return db.prepare(`${latestRowPerCatalogSql()} LIMIT ?`).all(limit);
     }
 
     if (groupNames.length === 0) {
@@ -142,16 +149,9 @@ function fetchUniqueSatellites(groupNames, limit) {
     }
 
     const placeholders = sqlPlaceholders(groupNames.length);
-    const stmt = db.prepare(`
-        SELECT ${SATELLITE_SELECT_COLUMNS}
-        FROM satellites
-        WHERE id IN (
-            SELECT MAX(id) FROM satellites
-            WHERE group_name IN (${placeholders})
-            GROUP BY catalog_number
-        )
-        LIMIT ?
-    `);
+    const stmt = db.prepare(
+        `${latestRowPerCatalogSql(`group_name IN (${placeholders})`)} LIMIT ?`
+    );
     return stmt.all(...groupNames, limit);
 }
 
@@ -182,16 +182,9 @@ function fetchSearchResults(searchTerm, groupNames, limit) {
         )
     `).get(...params);
 
-    const satellites = db.prepare(`
-        SELECT ${SATELLITE_SELECT_COLUMNS}
-        FROM satellites
-        WHERE id IN (
-            SELECT MAX(id) FROM satellites
-            WHERE ${whereSql}
-            GROUP BY catalog_number
-        )
-        LIMIT ?
-    `).all(...params, limit);
+    const satellites = db.prepare(
+        `${latestRowPerCatalogSql(whereSql)} LIMIT ?`
+    ).all(...params, limit);
 
     return {
         satellites,
@@ -199,7 +192,11 @@ function fetchSearchResults(searchTerm, groupNames, limit) {
     };
 }
 
-exports.getList = async (req, res) => {
+function fetchLatestSatellite(whereSql, ...params) {
+    return db.prepare(`${latestRowPerCatalogSql(whereSql)} LIMIT 1`).get(...params);
+}
+
+exports.getList = (req, res) => {
     try {
         if (!db) {
             return res.status(500).json({ error: 'Database not available' });
@@ -227,15 +224,12 @@ exports.getList = async (req, res) => {
             return res.json({ satellites, total });
         }
 
-        let satellites;
-        if (wantsAll) {
-            satellites = fetchUniqueSatellites(null, MAX_VISIBLE_SATELLITES);
-        } else {
-            const groupNames = requestedGroups.length > 0
-                ? requestedGroups
-                : [DEFAULT_GROUP_NAME];
-            satellites = fetchUniqueSatellites(groupNames, DEFAULT_LIST_LIMIT);
-        }
+        const satellites = wantsAll
+            ? fetchUniqueSatellites(null, MAX_VISIBLE_SATELLITES)
+            : fetchUniqueSatellites(
+                requestedGroups.length > 0 ? requestedGroups : [DEFAULT_GROUP_NAME],
+                MAX_VISIBLE_SATELLITES
+            );
 
         res.json({ satellites });
     } catch (error) {
@@ -244,7 +238,7 @@ exports.getList = async (req, res) => {
     }
 };
 
-exports.getGroups = async (req, res) => {
+exports.getGroups = (req, res) => {
     try {
         if (!db) {
             return res.status(500).json({ error: 'Database not available' });
@@ -273,7 +267,7 @@ exports.getGroups = async (req, res) => {
     }
 };
 
-exports.getSatellite = async (req, res) => {
+exports.getSatellite = (req, res) => {
     try {
         if (!db) {
             return res.status(500).json({ error: 'Database not available' });
@@ -282,17 +276,14 @@ exports.getSatellite = async (req, res) => {
         const { sat_id, sat_name } = req.query;
         let satellite = null;
 
-        const queryBase = `
-            SELECT ${SATELLITE_SELECT_COLUMNS}
-            FROM satellites
-        `;
-
         if (sat_id) {
-            const stmt = db.prepare(`${queryBase} WHERE catalog_number = ? OR intl_designator = ? LIMIT 1`);
-            satellite = stmt.get(sat_id, sat_id);
+            satellite = fetchLatestSatellite(
+                'catalog_number = ? OR intl_designator = ?',
+                sat_id,
+                sat_id
+            );
         } else if (sat_name) {
-            const stmt = db.prepare(`${queryBase} WHERE lower(name) = lower(?) LIMIT 1`);
-            satellite = stmt.get(sat_name);
+            satellite = fetchLatestSatellite('lower(name) = lower(?)', sat_name);
         }
 
         if (!satellite) {
