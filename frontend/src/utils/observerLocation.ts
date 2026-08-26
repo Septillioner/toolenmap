@@ -18,6 +18,10 @@ const isFiniteNumber = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value);
 
 const readBrowserGeolocation = (): Promise<ObserverCoordinates | null> => {
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+        // HTTP / insecure context: skip geolocation timeout and fall through to GeoIP.
+        return Promise.resolve(null);
+    }
     if (!navigator.geolocation) {
         return Promise.resolve(null);
     }

@@ -137,23 +137,23 @@ SGP4, TLE formatı, Celestrak grupları kamu. Gizlenecek “gizli formül” yok
 
 ### Bloke (bunlar olmadan yayınlama)
 
-- [ ] HTTPS reverse proxy (Caddy / nginx / Cloudflare); frontend ve `/api` aynı sitede veya CORS allowlist
-- [ ] `HOST=127.0.0.1` (yalnız proxy); dışarıya 0.0.0.0 açma
-- [ ] CORS allowlist
-- [ ] Rate limit (`/satellite/list`, `/satellite/get`, `/geoip`)
-- [ ] `/geoip?ip=` kaldır; `trust proxy` doğru
-- [ ] Production’da `sat.db` (veya `SAT_DB_PATH`) ve TLE cron
-- [ ] `VITE_API_BASE_URL` production değeri; `npm run build` çıktısı CDN/nginx `root`
-- [ ] Gyro/geolocation HTTPS doğrulaması
-- [ ] Celestrak + doku atfı + gizlilik metni (ticari yayın)
+- [ ] HTTPS reverse proxy (Caddy / nginx / Cloudflare); frontend ve `/api` aynı sitede veya CORS allowlist — **operator**: sen kurarsın; uygulama kodu aynı-origin `/api` varsayar
+- [x] `HOST=127.0.0.1` varsayılan (yalnız proxy); LAN/dev için `HOST=0.0.0.0` — `backend/.env.example`
+- [x] CORS allowlist (`CORS_ORIGINS`); boş = same-origin only (`origin: false`)
+- [x] Rate limit (`/satellite/list|groups|get` 60/dk, `/geoip` 20/dk, genel API 120/dk; `/health` muaf; `NODE_ENV=development` skip)
+- [x] `/geoip?ip=` kaldırıldı; `TRUST_PROXY=1` ile `req.ip`
+- [x] Production katalog: PostgreSQL (`DATABASE_URL`) + TLE yenileme (`database_generator`, `crontab.example`) — SQLite `sat.db` yok
+- [x] `VITE_API_BASE_URL=/api` (`.env.production`); `npm run build` → `frontend/dist` (CDN/nginx `root` operator)
+- [x] Gyro zaten `isSecureContext`; geolocation HTTP’de atlanıp GeoIP’ye düşer (`observerLocation.ts`) — HTTPS proxy doğrulaması operator
+- [x] Celestrak + doku atfı + gizlilik (`/legal/attribution.html`, `/legal/privacy.html`, AttributionStrip)
 
 ### Güçlü öneri (ilk sprint)
 
-- [ ] `vite.config.ts`: `build.sourcemap: false`, `esbuild.drop: ['console','debugger']`
-- [ ] Production’da Developer Tools kapalı
-- [ ] Helmet + ölçülmüş CSP
-- [ ] `GET /health` (db açık mı, TLE yaşı)
-- [ ] `index.html`: `Sahne` → `Scene`; `lang`, description, OG (paylaşılan görünüm)
+- [x] `vite.config.ts`: `build.sourcemap: false`, production `esbuild.drop: ['console','debugger']`
+- [x] Production’da Developer Tools kapalı (`?devtools=1` no-op; ölçüm için `VITE_ENABLE_DEVTOOLS=true`)
+- [x] Helmet (API) + production HTML CSP (`transformIndexHtml`, yalnız `vite build`)
+- [x] `GET /health` (Postgres + TLE yaşı)
+- [x] `index.html`: `Scene`; description + OG
 - [ ] 8K’yı Git LFS veya CDN’e al; repo klon şişmesin
 - [ ] Sentry veya eşdeğeri (sourcemap private)
 - [ ] Cloudflare (veya eşdeğer) WAF + bot limiti
@@ -163,7 +163,7 @@ SGP4, TLE formatı, Celestrak grupları kamu. Gizlenecek “gizli formül” yok
 - Kullanıcı hesabı: ücretsiz harita için şart değil; Pro için şart
 - Yörüngeyi sunucuya taşımak: gizlilik kazancı yok, maliyet yüksek
 - JS obfuscation
-- Çok bölgeli API: tek SQLite okuma ile idare eder; yazma cron tek kutuda kalsın
+- Çok bölgeli API: tek PostgreSQL okuma ile idare eder; yazma cron tek kutuda kalsın
 
 ## Performans ve asset (production)
 

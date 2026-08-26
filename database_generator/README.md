@@ -73,6 +73,17 @@ Program çalıştığında:
 `groups.js` dosyasında grupları düzenleyebilirsiniz.
 `index.js` dosyasında `DELAY_BETWEEN_REQUESTS` değerini ayarlayabilirsiniz.
 
+## Production (TLE yenileme)
+
+Katalog **PostgreSQL** üzerindedir. Eski `sat.db` / `SAT_DB_PATH` (SQLite) yolu geçerli değildir.
+
+1. Backend ile aynı `DATABASE_URL` (veya `POSTGRES_*`) kullanın.
+2. Sunucuda cron ile `npm run generate` çalıştırın. Örnek: [`crontab.example`](crontab.example).
+3. Celestrak 1 istek/sn kuralı korunur; tam koşu ~1+ dakika sürer.
+4. Başarısız grup veya sıfır başarıda process `exitCode = 1` döner (cron uyarısı için).
+
+Backend `GET /health` yanıtında `tle.maxEpoch`, `tle.groupsLastUpdated` ve `tle.ageHours` ile tazeliği kontrol edin.
+
 ## Kaynaklar
 
 - [Celestrak](https://celestrak.org/)

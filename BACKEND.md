@@ -1,0 +1,206 @@
+# ToolenMap — Backend analiz raporu
+
+Tarih: 2026-08-26.
+Kapsam: `backend/` (Express API), PostgreSQL şema (`database/schema.sql`), TLE yazıcı (`database_generator/`), Docker Postgres (`docker-compose.yml`).
+İlgili: üretim checklist ve ürün vizyonu → [`PRODUCTION.md`](PRODUCTION.md). Bu dosya backend’in mimari / güvenlik / operasyon fotoğrafıdır.
+
+## Özet karar
+
+Backend, harita SPA’sına **okuma-ağırlıklı bir katalog + kaba GeoIP** sunar. Kimlik yok; SGP4 tarayıcıda. Son hardening (HOST, CORS, rate limit, helmet, health, geoip kilidi) API’yi “herkese açık demoya uygun iskelet”e yaklaştırdı.
+
+Hâlâ zayıf olanlar: **TLE tazeliğinin operatör cron’una bağlı olması**, **ağır `group=all` sorguları**, **`epoch_date` TEXT tipi**, **varsayılan DB şifresi**, **yapılandırılmış log / graceful shutdown**. Bunlar ürünü durdurmaz; production yükü ve ticari API iddiası için borçtur.
+
+## Rol
+
+```
+SPA / proxy
+    GET /health
+    GET /api/satellite/list|groups|get
+    GET /api/geoip
+        → Express (loopback varsayılan)
+            → PostgreSQL (TLE katalog)
+            → geoip-lite (MaxMind-benzeri lokal DB, paket içi)
+database_generator (cron)
+    Celestrak GP → aynı PostgreSQL
+```
+
+Backend **yörünge propagate etmez**. TLE satırları ve orbital alanlar JSON ile gider; `satellite.js` worker frontend’de çalışır. Bu bilinçli ayrım: 8000 sat için sunucu CPU’sunu rAF’a taşımaz; bedeli TLE’nin herkese açık API’de görünmesidir (kamu veri — gizlilik değil, kota/bant genişliği konusu).
+
+## Dizin ve bağımlılıklar
+
+| Yol | Görev |
+|-----|--------|
+| [`backend/server.js`](backend/server.js) | Boot, listen, `/health`, `/api` mount |
+| [`backend/src/httpSecurity.js`](backend/src/httpSecurity.js) | Trust proxy, helmet, CORS, rate-limit factory |
+| [`backend/knexfile.js`](backend/knexfile.js) | Knex client/connection; `npm run migrate` |
+| [`backend/migrations/`](backend/migrations/) | Şema (ilk dosya = `database/schema.sql` DDL, `IF NOT EXISTS`) |
+| [`backend/src/dbConfig.js`](backend/src/dbConfig.js) | `DATABASE_URL` / `POSTGRES_*` çözümü |
+| [`backend/src/db.js`](backend/src/db.js) | Knex instance + `destroy` |
+| [`backend/src/routes/api.js`](backend/src/routes/api.js) | Rota + limit katmanları |
+| [`backend/src/controllers/satelliteController.js`](backend/src/controllers/satelliteController.js) | Liste / arama / grup / tek sat (Knex `distinctOn`) |
+| [`backend/src/controllers/geoipController.js`](backend/src/controllers/geoipController.js) | Client-IP → lat/lng |
+| [`backend/src/controllers/healthController.js`](backend/src/controllers/healthController.js) | DB ping + TLE yaşı |
+| [`shared/constants.json`](shared/constants.json) | Cap’ler (frontend ile ortak) |
+| [`database/schema.sql`](database/schema.sql) | Docker ilk init; migration ile senkron tut |
+| [`database_generator/`](database_generator/) | Celestrak → Postgres yazıcı (`pg`, Knex değil) |
+
+Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rate-limit`, `geoip-lite`, `dotenv`. TypeScript yok. Test script’i placeholder. Deploy sonrası: `cd backend && npm run migrate`.
+
+## HTTP yüzeyi
+
+| Method | Path | Limit (prod) | Not |
+|--------|------|--------------|-----|
+| GET | `/` | yok | Düz metin “API is running” |
+| GET | `/health` | yok | LB / uptime; 200 veya 503 |
+| GET | `/api/satellite/list` | 120/dk genel + 60/dk sat | `group`, `q` |
+| GET | `/api/satellite/groups` | aynı | Sidebar |
+| GET | `/api/satellite/get` | aynı | `sat_id` veya `sat_name` |
+| GET | `/api/geoip` | 120 + 20/dk | Sadece client IP |
+
+`NODE_ENV=development` iken rate limit **skip**. Production’da `NODE_ENV=production` (veya development dışı) şart; aksi halde limitler kapalı kalır.
+
+### Sözleşme (frontend)
+
+- Liste: `{ satellites: RawSatelliteData[] }`; aramada ek `total`.
+- Kolon alias’ları çift tırnaklı (`"OBJECT_NAME"`, `"NORAD_CAT_ID"`, …) — PostgreSQL lowercase fold’u kırmaz.
+- Caps: `MAX_VISIBLE_SATELLITES=8000`, `SEARCH_RESULT_LIMIT=100`, `SEARCH_QUERY_MIN_LENGTH=2`, `DEFAULT_GROUP_NAME=stations`, `GROUP_QUERY_ALL=all` (`shared/constants.json`).
+- Grup filtresi: en fazla 32 isim; `group=all` → tüm katalogdan distinct, sonra LIMIT 8000.
+- TLE: `line1` / `line2` her satırda (varsa).
+
+## Veri modeli
+
+Flattened şema: bir satellit satırı = bir `(catalog_number, group_name)`. Aynı NORAD birden fazla grupta ayrı satır.
+
+```
+categories 1──* groups 1──* satellites
+groups / satellites ── sync_history (yazıcı logu)
+```
+
+İndeksler: `catalog_number`, `group_name`. Unique: `(catalog_number, group_name)`.
+
+**Liste semantiği:** `DISTINCT ON (catalog_number) … ORDER BY catalog_number, id DESC` — katalog başına en yeni satır (en yüksek `id`). Çoklu grup seçiminde “hangi grubun satırı kazanır” = o NORAD için en son insert/update’lenen satır; frontend’de `GROUP_NAME` buna bağlı.
+
+### Dikkat: `epoch_date TEXT`
+
+Şemada `epoch_date` **TEXT**. Health’teki `MAX(epoch_date)` lexicographic / ISO string sıralamasına bağlı. Generator ISO yazıyorsa çoğu zaman işe yarar; tip tutarsızlığı veya kısmi string’ler `ageHours`’u yanıltır. İleride `TIMESTAMPTZ` (veya epoch saniye) + generated column daha doğru.
+
+Health `ageHours`, `maxEpoch` ile `groupsLastUpdated` arasında “en taze” ISO’yu seçer. TLE epoch duvar saatinden ilerideyse (yaygın) **negatif age** görülebilir — “staleness” için asıl sinyal çoğu zaman `groupsLastUpdated` olmalı; ürün metriklerinde ayırmak iyi olur.
+
+## Güvenlik durumu
+
+### Yapılmış
+
+- Listen varsayılan `127.0.0.1` (proxy arkası).
+- `TRUST_PROXY=1` opt-in; aksi halde `X-Forwarded-For` yok sayılır.
+- CORS: `CORS_ORIGINS` allowlist; boş = `origin: false` (same-origin proxy).
+- Helmet (API): CSP/HSTS kapalı (SPA CSP Vite’de; HSTS proxy’de).
+- Rate limit katmanlı.
+- GeoIP: `?ip=` yok; yalnız `req.ip` / socket.
+- SQL parametreli (Knex bindings; ILIKE `ESCAPE '!'`).
+- 500 gövdeleri jenerik (`Internal server error`); stack client’a gitmez.
+
+### Kalan riskler / borçlar
+
+| Konu | Etki | Öneri |
+|------|------|--------|
+| Varsayılan `toolenmap:toolenmap` | Docker/dev sızıntısı | Production’da güçlü şifre; Postgres’i public bind etme |
+| `docker-compose` `5432:5432` | Host’a DB açık | Prod’da yalnız internal network; port publish etme |
+| `group=all` 8000 TLE JSON | CPU + bant + kota | Daha sıkı limit, cache, veya auth’lu “heavy” kota |
+| `geoip-lite` veri yaşı | Yanlış / kaba konum | Periyodik paket güncelleme veya MaxMind resmi feed |
+| Auth yok | Herkes katalog okur | Ücretsiz OK; Pro/API için API key / hesap |
+| `GET /` bilgi | Düşük | Kapat veya 404 |
+| Graceful shutdown yok | Deploy’da kesik istek | `SIGTERM` → `server.close` + `destroy()` (`db.js`) |
+| Structured logging yok | Incident debug zor | request id + status + süre |
+
+Tehdit modeli (bugün): kimlik avı / admin panel yok. Asıl saldırı **tarama + kota doldurma + ağır liste**. SQL injection birincil değil.
+
+## Performans
+
+- Pool: Knex/`pg` varsayılanları (max ~10). Tek process için yeterli; çok worker’da ayarla.
+- `fetchUniqueSatellites(null, 8000)`: full distinct-on + limit — tablolar büyüdükçe pahalı. `idx_satellites_catalog` yardımcı; partial / covering index veya materialized “latest per catalog” view düşünülebilir.
+- Arama: `ILIKE %term%` + `CAST(catalog_number AS TEXT)` — index-friendly değil; 100 limit kurtarır. İleride `pg_trgm` veya NORAD için sayısal path.
+- `getGroups`: küçük tablo; sorun değil.
+- Response compression (gzip/br) yok — reverse proxy’de açmak ucuz kazanç.
+- Cache-Control yok — TLE dakikalar–saatler değişir; kısa `private, max-age=60` list için düşünülebilir (yanlış cache shareable URL’yi bozmaz; API ayrı).
+
+## Operasyon
+
+### Env ([`backend/.env.example`](backend/.env.example))
+
+| Değişken | Anlam |
+|----------|--------|
+| `PORT` | Varsayılan 5001 |
+| `HOST` | Varsayılan `127.0.0.1` |
+| `TRUST_PROXY` | `1` = proxy arkasında |
+| `CORS_ORIGINS` | Virgüllü allowlist |
+| `DATABASE_URL` veya `POSTGRES_*` | Bağlantı |
+
+Boot’ta Knex `SELECT 1` loglar; bağlantı kopuksa process **yine dinler**, satellit rotaları 500 döner. Health 503 verir — LB buna bakmalı.
+
+### Postgres
+
+- Compose: `postgres:16`, volume `postgres_data`, init `database/schema.sql`.
+- Backend şema: `cd backend && npm run migrate` (`knex_migrations`). Docker init ve ilk migration aynı DDL (`IF NOT EXISTS`); mevcut dolu DB güvenli.
+- Generator aynı DB’ye yazar (`pg`, Knex değil); `CREATE TABLE IF NOT EXISTS` + UPSERT. Cron: [`database_generator/crontab.example`](database_generator/crontab.example). Başarısız grupta `exitCode=1`.
+- Yeni kolon/tablo: önce Knex migration, sonra `database/schema.sql` kopyala (drift yok).
+
+### Önerilen production diyagramı
+
+```
+Internet → HTTPS proxy (sen)
+              /        → frontend/dist
+              /api,/health → 127.0.0.1:5001
+         → node backend
+         → Postgres (internal)
+         → cron: database_generator
+```
+
+Backend container’ı zorunlu değil; tek Node + Compose Postgres yeter. İleride API’yi de compose’a almak deployment birliğini artırır.
+
+## Kod kalitesi (backend)
+
+Güçlü yanlar: ince yüzey, ortak constants, Knex query builder, güvenlik sabitleri isimli, controller/route ayrımı.
+
+Zayıf yanlar:
+
+- CommonJS + TS yok — frontend ile tip sözleşmesi elle (`RawSatelliteData`).
+- `express.json()` mount edilmiş; tüm public rotalar GET — zararsız gürültü.
+- Çift rate limit (router `use` + rota) bilinçli ama dokümante edilmeli (genel 120, sat 60 efektif “daha sıkı olan”).
+- Health freshest seçimi TLE epoch ile sync zamanını karıştırır.
+- Hata logları `console.error` — seviye / redaction yok.
+
+## Ticari / ürün köprüsü
+
+[`PRODUCTION.md`](PRODUCTION.md) vizyonu: ücretsiz harita + Pro/API. Backend bugün **ücretsiz katmanın tamamı**. Pro için doğal sunucu işleri:
+
+1. Kota + API key (ağır list / arama).
+2. TLE SLA (cron + health alert `groupsLastUpdated` yaşı).
+3. Geçiş / AOS-LOS arama (worker’ı sunucuya almak — CPU maliyeti).
+4. Hesap / kayıtlı gözlemci (henüz yok).
+
+Bunlar obfuscation değil; **sunucuda kalan değer**.
+
+## Checklist (backend odaklı)
+
+### Operatör (kod dışı)
+
+- [ ] HTTPS reverse proxy → `127.0.0.1:5001`
+- [ ] `NODE_ENV=production`, güçlü `DATABASE_URL`, `TRUST_PROXY=1` (proxy varsa)
+- [ ] `cd backend && npm run migrate` (Knex)
+- [ ] Postgres public port kapalı; yedekleme
+- [ ] TLE cron (`crontab.example`) + `/health` alert
+
+### Yazılım (sonraki sprint adayları)
+
+- [ ] `epoch_date` → `TIMESTAMPTZ` (yeni Knex migration; `schema.sql` senkron)
+- [ ] Health: `syncAgeHours` vs `maxTleEpoch` ayrımı
+- [ ] Graceful shutdown
+- [ ] `group=all` için ayrı / daha sıkı limit veya ETag/cache
+- [ ] Proxy’de gzip; isteğe kısa Cache-Control
+- [ ] `GET /` kapat
+- [ ] Structured request log
+- [ ] (Pro) API key middleware
+
+## Sonuç
+
+Backend sade ve doğru yerde duruyor: **katalog servisi**, simülasyon motoru değil. Güvenlik iskeleti yerinde; production’ı kilitleyen şey Express eksikleri değil, **operasyon (proxy, DB sırrı, TLE cron)** ve ileride **ağır sorgu / kota**. Ticari katman buraya eklenecek — SPA’ya değil.

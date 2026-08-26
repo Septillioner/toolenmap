@@ -21,6 +21,7 @@ const OBS_LATITUDE_MIN_DEG = -90;
 const OBS_LATITUDE_MAX_DEG = 90;
 const OBS_LONGITUDE_MIN_DEG = -180;
 const OBS_LONGITUDE_MAX_DEG = 180;
+const VITE_ENABLE_DEVTOOLS_TRUE = 'true';
 
 export interface DebugObserver {
     lat: number;
@@ -36,8 +37,19 @@ const searchParamsFrom = (search: string): URLSearchParams =>
 const currentSearch = (): string =>
     typeof window === 'undefined' ? '' : window.location.search;
 
-export const isDeveloperToolsQueryEnabled = (search: string = currentSearch()): boolean =>
-    searchParamsFrom(search).get(QUERY_DEVTOOLS) === QUERY_DEVTOOLS_VALUE;
+const isViteDevtoolsEnvEnabled = (): boolean =>
+    import.meta.env.VITE_ENABLE_DEVTOOLS === VITE_ENABLE_DEVTOOLS_TRUE;
+
+/** DEV always; production only when VITE_ENABLE_DEVTOOLS=true (measurement builds). */
+export const areDeveloperToolsAllowed = (): boolean =>
+    import.meta.env.DEV || isViteDevtoolsEnvEnabled();
+
+export const isDeveloperToolsQueryEnabled = (search: string = currentSearch()): boolean => {
+    if (!areDeveloperToolsAllowed()) {
+        return false;
+    }
+    return searchParamsFrom(search).get(QUERY_DEVTOOLS) === QUERY_DEVTOOLS_VALUE;
+};
 
 const measurementQueriesAllowed = (search: string): boolean =>
     import.meta.env.DEV || isDeveloperToolsQueryEnabled(search);
@@ -106,6 +118,9 @@ export const readDebugObserver = (search: string = currentSearch()): DebugObserv
 };
 
 export const copyDebugQueryParams = (fromSearch: string, into: URLSearchParams): void => {
+    if (!areDeveloperToolsAllowed()) {
+        return;
+    }
     const from = searchParamsFrom(fromSearch);
     for (const key of PRESERVED_DEBUG_QUERY_KEYS) {
         const value = from.get(key);

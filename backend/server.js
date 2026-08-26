@@ -5,16 +5,20 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
 const express = require('express');
-const cors = require('cors');
 const apiRoutes = require('./src/routes/api');
-const { pool } = require('./src/db');
+const healthController = require('./src/controllers/healthController');
+const { applyHttpSecurity } = require('./src/httpSecurity');
+const { knex } = require('./src/db');
 
 const app = express();
 const PORT = process.env.PORT || 5001;
-const LISTEN_HOST = process.env.HOST || '0.0.0.0';
+const LISTEN_HOST = process.env.HOST || '127.0.0.1';
 
-app.use(cors());
+applyHttpSecurity(app);
 app.use(express.json());
+
+// Unmetered: load balancers and uptime checks hit this.
+app.get('/health', healthController.getHealth);
 
 app.use('/api', apiRoutes);
 
@@ -26,7 +30,7 @@ app.listen(PORT, LISTEN_HOST, () => {
   console.log(`Server running on ${LISTEN_HOST}:${PORT}`);
 });
 
-pool.query('SELECT 1')
+knex.raw('SELECT 1')
   .then(() => {
     console.log('Connected to PostgreSQL');
   })

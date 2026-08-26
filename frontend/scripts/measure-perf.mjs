@@ -11,6 +11,10 @@ const CDP_TIMEOUT_MS = 20000;
 const VIEWPORT = { width: 1440, height: 900 };
 const DEBUG_PORT = Number(process.env.MEASURE_DEBUG_PORT ?? 9222);
 
+// Production builds ignore ?devtools=1 unless built with VITE_ENABLE_DEVTOOLS=true.
+// Example: VITE_ENABLE_DEVTOOLS=true npm run build && npm run preview
+// Then point MEASURE_ORIGIN at that preview server.
+
 const SCENARIOS = [
     { id: 'A-iss-black-far', query: 'devtools=1&lat=20&lng=40&z=3.5' },
     { id: 'B-starlink-black-far', query: 'devtools=1&groups=starlink&lat=20&lng=40&z=3.5' },

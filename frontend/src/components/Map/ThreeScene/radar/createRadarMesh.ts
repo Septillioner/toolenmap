@@ -28,7 +28,7 @@ const RING_RADIUS_KM_KEY = 'radiusKm';
 const RING_RADIUS_SCENE_KEY = 'radiusScene';
 const RING_LABEL_TANGENT_Y = 0;
 const RING_LABEL_UNIT_SUFFIX = ' km';
-const RING_LABEL_FONT_PX = 48;
+const RING_LABEL_FONT_PX = 24;
 const RING_LABEL_FONT_WEIGHT = '700';
 const RING_LABEL_FONT_FAMILY = 'ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace';
 const RING_LABEL_CANVAS_WIDTH_PX = 320;
@@ -43,7 +43,7 @@ const RING_INNER_RADIUS_EPSILON = 1e-5;
 const RING_SCALE_APPLY_EPSILON = 1e-4;
 const RING_STROKE_HALF_SCENE = 0.0012;
 
-export const RING_SCALE_MIN = 0.6;
+export const RING_SCALE_MIN = 0.15;
 export const RING_SCALE_MAX = 5;
 export const RING_SCALE_DISTANCE_NEAR = CONFIG.CONTROLS.MIN_DISTANCE;
 export const RING_SCALE_DISTANCE_FAR = CONFIG.CONTROLS.MAX_DISTANCE;

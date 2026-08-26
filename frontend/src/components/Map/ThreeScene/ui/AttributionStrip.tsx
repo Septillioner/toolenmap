@@ -17,14 +17,23 @@ const LYSEP_URL = 'https://www.lysep.com';
 const AUTHORED_BY_PREFIX = 'Authored by';
 const AUTHOR_NAME = 'septillioner';
 const AUTHOR_GITHUB_URL = 'https://github.com/septillioner';
-const CREDIT_ARIA_LABEL = 'powered by LYSEP. Authored by septillioner';
+const DATA_FROM_PREFIX = 'Data';
+const CELESTRAK_NAME = 'Celestrak';
+const CELESTRAK_URL = 'https://celestrak.org/';
+const LEGAL_LABEL = 'Legal';
+const ATTRIBUTION_HREF = '/legal/attribution.html';
+const PRIVACY_HREF = '/legal/privacy.html';
+const CREDIT_ARIA_LABEL =
+    'powered by LYSEP. Authored by septillioner. Orbital data from Celestrak. Legal.';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const EXTERNAL_LINK_REL = 'noopener noreferrer';
 const EXTERNAL_LINK_TARGET = '_blank';
+const ROW_SEPARATOR = ' · ';
 
 interface CreditLinkProps {
     href: string;
     label: string;
+    external?: boolean;
 }
 
 interface AttributionStripProps {
@@ -38,12 +47,13 @@ const creditLinkStyle = (): CSSProperties => ({
     fontWeight: HUD_CREDIT.FONT_WEIGHT,
 });
 
-const CreditLink = ({ href, label }: CreditLinkProps) => (
+const CreditLink = ({ href, label, external = false }: CreditLinkProps) => (
     <a
         className={HUD_FOCUSABLE_CLASS}
         href={href}
-        target={EXTERNAL_LINK_TARGET}
-        rel={EXTERNAL_LINK_REL}
+        {...(external
+            ? { target: EXTERNAL_LINK_TARGET, rel: EXTERNAL_LINK_REL }
+            : {})}
         style={creditLinkStyle()}
     >
         {label}
@@ -79,12 +89,20 @@ const AttributionStrip = ({ isCompact = false }: AttributionStripProps) => (
         <span>
             {POWERED_BY_PREFIX}
             {' '}
-            <CreditLink href={LYSEP_URL} label={LYSEP_NAME} />
-        </span>
-        <span>
+            <CreditLink href={LYSEP_URL} label={LYSEP_NAME} external />
+            {ROW_SEPARATOR}
             {AUTHORED_BY_PREFIX}
             {' '}
-            <CreditLink href={AUTHOR_GITHUB_URL} label={AUTHOR_NAME} />
+            <CreditLink href={AUTHOR_GITHUB_URL} label={AUTHOR_NAME} external />
+        </span>
+        <span>
+            {DATA_FROM_PREFIX}
+            {' '}
+            <CreditLink href={CELESTRAK_URL} label={CELESTRAK_NAME} external />
+            {ROW_SEPARATOR}
+            <CreditLink href={ATTRIBUTION_HREF} label={LEGAL_LABEL} />
+            {ROW_SEPARATOR}
+            <CreditLink href={PRIVACY_HREF} label="Privacy" />
         </span>
     </div>
 );

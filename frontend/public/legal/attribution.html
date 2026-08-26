@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Attribution — ToolenMap</title>
+    <meta name="description" content="Data and library attribution for ToolenMap." />
+    <style>
+      body {
+        margin: 0;
+        padding: 2rem 1.25rem 3rem;
+        max-width: 40rem;
+        margin-inline: auto;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+        color: #e8eef4;
+        background: #0a0e14;
+      }
+      a { color: #4db2ff; }
+      h1 { font-size: 1.35rem; font-weight: 600; }
+      h2 { font-size: 1.05rem; margin-top: 1.75rem; }
+      p, li { color: #b8c4d0; font-size: 0.95rem; }
+      code { font-size: 0.85em; }
+    </style>
+  </head>
+  <body>
+    <h1>Attribution</h1>
+    <p>ToolenMap builds on public orbital data and open-source libraries.</p>
+
+    <h2>Orbital data</h2>
+    <p>
+      Two-line element (TLE / GP) catalogs are sourced from
+      <a href="https://celestrak.org/" rel="noopener noreferrer" target="_blank">Celestrak</a>.
+      Review Celestrak’s current terms before commercial redistribution.
+    </p>
+
+    <h2>Libraries</h2>
+    <ul>
+      <li><a href="https://github.com/shashwatak/satellite-js" rel="noopener noreferrer" target="_blank">satellite.js</a> — SGP4 / SDP4 propagation (MIT)</li>
+      <li><a href="https://threejs.org/" rel="noopener noreferrer" target="_blank">three.js</a> — WebGPU / WebGL scene (MIT)</li>
+      <li>React and related toolchain — see project <code>package.json</code> licenses</li>
+    </ul>
+
+    <h2>Earth textures</h2>
+    <p>
+      Bundled map textures ship under paths such as
+      <code>earth_day_8192.jpg</code>, <code>earth_night_8192.jpg</code>,
+      <code>earth_clouds_8192.jpg</code>, and the 4K set under <code>/textures/planets/</code>.
+      Upstream license for these assets is not recorded in this repository.
+      Confirm the original license before commercial use; do not assume a NASA or public-domain grant from this page alone.
+    </p>
+
+    <h2>Brand</h2>
+    <p>
+      ToolenMap is powered by <a href="https://www.lysep.com">LYSEP</a>.
+      Authored by <a href="https://github.com/septillioner">septillioner</a>.
+    </p>
+    <p><a href="/">Back to map</a> · <a href="/legal/privacy.html">Privacy</a></p>
+  </body>
+</html>

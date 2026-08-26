@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const BACKEND_DEV_ORIGIN = 'http://localhost:5001';
@@ -8,33 +8,78 @@ const frontendDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(frontendDir, '..');
 const sharedDir = path.join(repoRoot, 'shared');
 
-export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@shared': sharedDir,
-    },
+const PRODUCTION_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "connect-src 'self'",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const productionCspPlugin = (): Plugin => ({
+  name: 'toolenmap-production-csp',
+  transformIndexHtml(html: string) {
+    return {
+      html,
+      tags: [
+        {
+          tag: 'meta',
+          attrs: {
+            'http-equiv': 'Content-Security-Policy',
+            content: PRODUCTION_CSP,
+          },
+          injectTo: 'head' as const,
+        },
+      ],
+    };
   },
-  server: {
-    host: "0.0.0.0",
-    // Cloudflare quick tunnels use a new *.trycloudflare.com host each run.
-    allowedHosts: ['.trycloudflare.com'],
-    fs: {
-      allow: [frontendDir, sharedDir],
-    },
-    proxy: {
-      '/api': {
-        target: BACKEND_DEV_ORIGIN,
-        changeOrigin: true,
+});
+
+export default defineConfig(({ command, mode }) => {
+  const isProductionBuild = command === 'build' && mode === 'production';
+
+  return {
+    plugins: [
+      react(),
+      ...(isProductionBuild ? [productionCspPlugin()] : []),
+    ],
+    resolve: {
+      alias: {
+        '@shared': sharedDir,
       },
     },
-  },
-  preview: {
-    proxy: {
-      '/api': {
-        target: BACKEND_DEV_ORIGIN,
-        changeOrigin: true,
+    esbuild: isProductionBuild
+      ? { drop: ['console', 'debugger'] }
+      : undefined,
+    build: {
+      sourcemap: false,
+    },
+    server: {
+      host: '0.0.0.0',
+      // Cloudflare quick tunnels use a new *.trycloudflare.com host each run.
+      allowedHosts: ['.trycloudflare.com'],
+      fs: {
+        allow: [frontendDir, sharedDir],
+      },
+      proxy: {
+        '/api': {
+          target: BACKEND_DEV_ORIGIN,
+          changeOrigin: true,
+        },
       },
     },
-  },
+    preview: {
+      proxy: {
+        '/api': {
+          target: BACKEND_DEV_ORIGIN,
+          changeOrigin: true,
+        },
+      },
+    },
+  };
 });

@@ -1,4 +1,4 @@
-const { query } = require('../db');
+const { knex } = require('../db');
 const sharedConstants = require('../../../shared/constants.json');
 
 const DEFAULT_GROUP_NAME = sharedConstants.DEFAULT_GROUP_NAME;
@@ -9,32 +9,28 @@ const SEARCH_RESULT_LIMIT = sharedConstants.SEARCH_RESULT_LIMIT;
 const SEARCH_QUERY_MIN_LENGTH = sharedConstants.SEARCH_QUERY_MIN_LENGTH;
 const LIKE_ESCAPE_CHAR = '!';
 
-const SATELLITE_SELECT_COLUMNS = `
-    name AS "OBJECT_NAME",
-    intl_designator AS "OBJECT_ID",
-    epoch_date AS "EPOCH",
-    mean_motion AS "MEAN_MOTION",
-    eccentricity AS "ECCENTRICITY",
-    inclination AS "INCLINATION",
-    right_ascension AS "RA_OF_ASC_NODE",
-    arg_of_perigee AS "ARG_OF_PERICENTER",
-    mean_anomaly AS "MEAN_ANOMALY",
-    ephemeris_type AS "EPHEMERIS_TYPE",
-    classification AS "CLASSIFICATION_TYPE",
-    catalog_number AS "NORAD_CAT_ID",
-    element_number AS "ELEMENT_SET_NO",
-    rev_number AS "REV_AT_EPOCH",
-    bstar AS "BSTAR",
-    mean_motion_dot AS "MEAN_MOTION_DOT",
-    mean_motion_ddot AS "MEAN_MOTION_DDOT",
-    group_name AS "GROUP_NAME",
-    line1,
-    line2
-`;
-
-function sqlPlaceholders(startIndex, count) {
-    return Array.from({ length: count }, (_, i) => `$${startIndex + i}`).join(', ');
-}
+const SATELLITE_SELECT = {
+    OBJECT_NAME: 'name',
+    OBJECT_ID: 'intl_designator',
+    EPOCH: 'epoch_date',
+    MEAN_MOTION: 'mean_motion',
+    ECCENTRICITY: 'eccentricity',
+    INCLINATION: 'inclination',
+    RA_OF_ASC_NODE: 'right_ascension',
+    ARG_OF_PERICENTER: 'arg_of_perigee',
+    MEAN_ANOMALY: 'mean_anomaly',
+    EPHEMERIS_TYPE: 'ephemeris_type',
+    CLASSIFICATION_TYPE: 'classification',
+    NORAD_CAT_ID: 'catalog_number',
+    ELEMENT_SET_NO: 'element_number',
+    REV_AT_EPOCH: 'rev_number',
+    BSTAR: 'bstar',
+    MEAN_MOTION_DOT: 'mean_motion_dot',
+    MEAN_MOTION_DDOT: 'mean_motion_ddot',
+    GROUP_NAME: 'group_name',
+    line1: 'line1',
+    line2: 'line2',
+};
 
 function parseSearchQuery(rawQuery) {
     if (rawQuery == null) {
@@ -82,81 +78,77 @@ function parseRequestedGroups(groupQuery) {
     return names;
 }
 
-function latestRowPerCatalogSql(whereSql = '') {
-    const whereClause = whereSql ? ` WHERE ${whereSql}` : '';
-    return `
-        SELECT DISTINCT ON (catalog_number)
-            ${SATELLITE_SELECT_COLUMNS}
-        FROM satellites
-        ${whereClause}
-        ORDER BY catalog_number, id DESC
-    `;
+function latestRowPerCatalogQuery() {
+    return knex('satellites')
+        .distinctOn('catalog_number')
+        .select(SATELLITE_SELECT)
+        .orderBy([
+            { column: 'catalog_number', order: 'asc' },
+            { column: 'id', order: 'desc' },
+        ]);
+}
+
+function applySearchMatch(builder, pattern) {
+    builder.where(function matchNameOrCatalog() {
+        this.whereRaw(`name ILIKE ? ESCAPE '${LIKE_ESCAPE_CHAR}'`, [pattern])
+            .orWhereRaw(
+                `CAST(catalog_number AS TEXT) ILIKE ? ESCAPE '${LIKE_ESCAPE_CHAR}'`,
+                [pattern],
+            );
+    });
 }
 
 async function fetchUniqueSatellites(groupNames, limit) {
     if (groupNames === null) {
-        const result = await query(`${latestRowPerCatalogSql()} LIMIT $1`, [limit]);
-        return result.rows;
+        return latestRowPerCatalogQuery().limit(limit);
     }
 
     if (groupNames.length === 0) {
         return fetchUniqueSatellites([DEFAULT_GROUP_NAME], limit);
     }
 
-    const placeholders = sqlPlaceholders(1, groupNames.length);
-    const limitParam = groupNames.length + 1;
-    const result = await query(
-        `${latestRowPerCatalogSql(`group_name IN (${placeholders})`)} LIMIT $${limitParam}`,
-        [...groupNames, limit]
-    );
-    return result.rows;
+    return latestRowPerCatalogQuery()
+        .whereIn('group_name', groupNames)
+        .limit(limit);
 }
 
 async function fetchSearchResults(searchTerm, groupNames, limit) {
     const pattern = `%${escapeLikePattern(searchTerm)}%`;
-    const matchClause = `(
-        name ILIKE $1 ESCAPE '${LIKE_ESCAPE_CHAR}'
-        OR CAST(catalog_number AS TEXT) ILIKE $2 ESCAPE '${LIKE_ESCAPE_CHAR}'
-    )`;
 
-    const params = [pattern, pattern];
-    let groupClause = '';
-
+    const countQuery = knex('satellites');
+    applySearchMatch(countQuery, pattern);
     if (groupNames !== null && groupNames.length > 0) {
-        const placeholders = sqlPlaceholders(params.length + 1, groupNames.length);
-        groupClause = ` AND group_name IN (${placeholders})`;
-        params.push(...groupNames);
+        countQuery.whereIn('group_name', groupNames);
+    }
+    const countRow = await countQuery.countDistinct('catalog_number as total').first();
+
+    const listQuery = latestRowPerCatalogQuery();
+    applySearchMatch(listQuery, pattern);
+    if (groupNames !== null && groupNames.length > 0) {
+        listQuery.whereIn('group_name', groupNames);
     }
 
-    const whereSql = `${matchClause}${groupClause}`;
-    const limitParamIndex = params.length + 1;
-
-    const countResult = await query(
-        `
-        SELECT COUNT(*)::INT AS total FROM (
-            SELECT catalog_number
-            FROM satellites
-            WHERE ${whereSql}
-            GROUP BY catalog_number
-        ) catalog_matches
-        `,
-        params
-    );
-
-    const satellitesResult = await query(
-        `${latestRowPerCatalogSql(whereSql)} LIMIT $${limitParamIndex}`,
-        [...params, limit]
-    );
+    const satellites = await listQuery.limit(limit);
 
     return {
-        satellites: satellitesResult.rows,
-        total: countResult.rows[0] ? countResult.rows[0].total : 0,
+        satellites,
+        total: countRow ? Number(countRow.total) : 0,
     };
 }
 
-async function fetchLatestSatellite(whereSql, params) {
-    const result = await query(`${latestRowPerCatalogSql(whereSql)} LIMIT 1`, params);
-    return result.rows[0] || null;
+async function fetchLatestSatelliteById(satId) {
+    return latestRowPerCatalogQuery()
+        .where(function matchId() {
+            this.whereRaw('CAST(catalog_number AS TEXT) = ?', [satId])
+                .orWhere('intl_designator', satId);
+        })
+        .first();
+}
+
+async function fetchLatestSatelliteByName(satName) {
+    return latestRowPerCatalogQuery()
+        .whereRaw('LOWER(name) = LOWER(?)', [satName])
+        .first();
 }
 
 exports.getList = async (req, res) => {
@@ -199,13 +191,12 @@ exports.getList = async (req, res) => {
 
 exports.getGroups = async (req, res) => {
     try {
-        const result = await query(`
-            SELECT name, COALESCE(satellite_count, 0) AS satellite_count
-            FROM groups
-            ORDER BY name
-        `);
+        const groups = await knex('groups')
+            .select('name')
+            .select(knex.raw('COALESCE(satellite_count, 0) AS satellite_count'))
+            .orderBy('name');
 
-        res.json({ groups: result.rows });
+        res.json({ groups });
     } catch (error) {
         console.error('Error fetching satellite groups:', error);
         res.status(500).json({ error: 'Internal server error' });
@@ -218,12 +209,9 @@ exports.getSatellite = async (req, res) => {
         let satellite = null;
 
         if (sat_id) {
-            satellite = await fetchLatestSatellite(
-                'CAST(catalog_number AS TEXT) = $1 OR intl_designator = $1',
-                [sat_id]
-            );
+            satellite = await fetchLatestSatelliteById(sat_id);
         } else if (sat_name) {
-            satellite = await fetchLatestSatellite('LOWER(name) = LOWER($1)', [sat_name]);
+            satellite = await fetchLatestSatelliteByName(sat_name);
         }
 
         if (!satellite) {

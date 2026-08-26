@@ -1,0 +1,10 @@
+# Example crontab for refreshing Celestrak TLE into PostgreSQL.
+# Celestrak: DELAY_BETWEEN_REQUESTS = 1s in index.js — a full run takes ~1+ minutes.
+# Replace REPO_ROOT with the absolute path to this repository.
+# Ensure DATABASE_URL (or POSTGRES_*) is available to the cron environment.
+
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Twice daily (UTC). Adjust to your ops window.
+15 3,15 * * * cd REPO_ROOT/database_generator && /usr/bin/npm run generate >> REPO_ROOT/database_generator/cron.log 2>&1

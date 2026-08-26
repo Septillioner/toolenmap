@@ -129,7 +129,7 @@ const ANIMATION_POV_OBSERVER_NEAR_GAP_FRACTION = 0.5;
 const ANIMATION_POV_OBSERVER_NEAR =
     EARTH_TESSELLATION_SAGITTA * ANIMATION_POV_OBSERVER_NEAR_GAP_FRACTION;
 
-const RADAR_RING_RADII_KM = [100, 500, 1000, 2000] as const;
+const RADAR_RING_RADII_KM = [150, 300, 500, 750] as const;
 const RADAR_RING_SEGMENTS = 64;
 // Leaf green (hue ~140°). Globe closed THREE.Line rings — not HUD accent #4db2ff and not teal #4db288.
 const RADAR_RING_COLOR = 0x00cc44;
@@ -213,7 +213,8 @@ const EARTH_BLACK_ATMOSPHERE_OPACITY = 0.55;
 export const CONFIG = {
     DEBUG: {
         PERF_LOG: import.meta.env.DEV,
-        // Developer Tools HUD (live rAF timings). DEV, or production via ?devtools=1.
+        // Developer Tools HUD: DEV, or a measurement build with VITE_ENABLE_DEVTOOLS=true + ?devtools=1.
+        // Default production ignores ?devtools=1.
         DEVELOPER_TOOLS: import.meta.env.DEV || isDeveloperToolsQueryEnabled(),
     },
 

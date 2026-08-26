@@ -109,6 +109,7 @@ async function main() {
         }
     } catch (error) {
         console.error('Fatal error:', error);
+        errorCount++;
     } finally {
         await pool.end();
     }
@@ -122,6 +123,14 @@ async function main() {
     console.log('Database: PostgreSQL');
     console.log('='.repeat(60));
     console.log('\nDatabase generation completed!\n');
+
+    // Non-zero so cron/systemd can alert on partial or total failure.
+    if (errorCount > 0 || successCount === 0) {
+        process.exitCode = 1;
+    }
 }
 
-main().catch(console.error);
+main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+});

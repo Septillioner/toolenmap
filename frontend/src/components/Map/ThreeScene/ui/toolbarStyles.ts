@@ -72,6 +72,7 @@ export const HUD_STACK = {
     OVERLAY_LEGEND_Z_INDEX: 1002,
     INFO_Z_INDEX: 1000,
     WATERMARK_Z_INDEX: 500,
+    POV_CROSSHAIR_Z_INDEX: 600,
     DOCK_Z_INDEX: 900,
     DROPUP_Z_INDEX: 1,
 } as const;
@@ -272,6 +273,13 @@ export const HUD_SEARCH = {
     LIST_MAX_HEIGHT_PX: 300,
     ROW_MIN_HEIGHT_PX: HUD_MOBILE.MIN_HIT_TARGET_PX,
     EDGE_INSET_PX: 12,
+} as const;
+
+export const HUD_POV_CROSSHAIR = {
+    ARM_LENGTH_PX: 12,
+    ARM_THICKNESS_PX: 1,
+    COLOR: HUD_COLORS.TEXT,
+    OPACITY: 0.85,
 } as const;
 
 export const HUD_CREDIT = {

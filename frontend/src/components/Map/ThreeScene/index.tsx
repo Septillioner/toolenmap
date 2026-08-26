@@ -36,6 +36,7 @@ import { useSelectedOverlayVisibility } from './hooks/useSelectedOverlayVisibili
 import { useTools } from './tools/useTools';
 import type { ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
+import PovCrosshair from './ui/PovCrosshair';
 import OverlayLegend from './ui/OverlayLegend';
 import ColorScaleLegend from './ui/ColorScaleLegend';
 import MapToolbar from './ui/MapToolbar';
@@ -935,6 +936,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             )}
 
             <AttributionStrip isCompact={isCompact} />
+
+            {cameraOrbitMode === CameraOrbitMode.Pov && <PovCrosshair />}
 
             <MapToolbar
                 hudRootRef={hudRootRef}

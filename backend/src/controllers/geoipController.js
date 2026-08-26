@@ -2,21 +2,25 @@ const geoip = require('geoip-lite');
 
 const LOCALHOST_ADDRESSES = new Set(['::1', '127.0.0.1', '::ffff:127.0.0.1']);
 
-const firstForwardedIp = (value) => {
+const normalizeIp = (value) => {
     if (typeof value !== 'string' || value.trim() === '') {
         return null;
     }
-    return value.split(',')[0].trim();
+    const trimmed = value.trim();
+    // Express may give IPv4-mapped IPv6 (:ffff:x.x.x.x).
+    if (trimmed.startsWith('::ffff:')) {
+        return trimmed.slice('::ffff:'.length);
+    }
+    return trimmed;
 };
 
 exports.getGeoIP = (req, res) => {
     try {
-        const queryIp = Array.isArray(req.query.ip) ? req.query.ip[0] : req.query.ip;
-        const ip = queryIp
-            || firstForwardedIp(req.headers['x-forwarded-for'])
-            || req.socket?.remoteAddress;
+        // Client IP only — never accept ?ip= (open proxy). With TRUST_PROXY=1,
+        // Express sets req.ip from X-Forwarded-For; otherwise socket address.
+        const ip = normalizeIp(req.ip) || normalizeIp(req.socket?.remoteAddress);
 
-        if (!ip || LOCALHOST_ADDRESSES.has(ip)) {
+        if (!ip || LOCALHOST_ADDRESSES.has(ip) || LOCALHOST_ADDRESSES.has(`::ffff:${ip}`)) {
             return res.json({ state: false });
         }
 
