@@ -169,9 +169,6 @@ export const HUD_CLOCK = {
     CONTROL_GAP_PX: 4,
     RATE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
     RATE_MIN_WIDTH_PX: 36,
-    // Live detection tolerance: displayTime publishes at DISPLAY_TICK_MS (1s),
-    // so scene-vs-wall skew reads up to ~1s even when tracking live.
-    LIVE_SKEW_MS: 2500,
     SIMULATION_LETTER_SPACING_PX: 1,
 } as const;
 

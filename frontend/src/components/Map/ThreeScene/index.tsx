@@ -283,6 +283,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         displayTime,
         rate: sceneRate,
         paused: scenePaused,
+        liveTracking,
         clockEpoch,
         timeMsRef: sceneTimeMsRef,
         tick: tickSceneClock,
@@ -1071,6 +1072,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 time={displayTime}
                 rate={sceneRate}
                 paused={scenePaused}
+                liveTracking={liveTracking}
                 onSelectPreset={applyScenePreset}
                 onGoLive={goSceneLive}
             />

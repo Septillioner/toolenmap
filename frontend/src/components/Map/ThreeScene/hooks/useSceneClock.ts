@@ -17,13 +17,20 @@ export const useSceneClock = () => {
     const lastWallMsRef = useRef<number | null>(null);
     const rateRef = useRef<SceneClockRate>(DEFAULT_RATE);
     const pausedRef = useRef(false);
+    const liveTrackingRef = useRef(true);
     const generationRef = useRef(0);
     const lastDisplayPublishRef = useRef(0);
 
     const [displayTime, setDisplayTime] = useState(() => new Date(timeMsRef.current));
     const [rate, setRateState] = useState<SceneClockRate>(DEFAULT_RATE);
     const [paused, setPausedState] = useState(false);
+    const [liveTracking, setLiveTrackingState] = useState(true);
     const [clockEpoch, setClockEpoch] = useState(0);
+
+    const setLiveTracking = useCallback((next: boolean) => {
+        liveTrackingRef.current = next;
+        setLiveTrackingState(next);
+    }, []);
 
     // Every rate/pause/jump change resets the wall delta and bumps the epoch so
     // the worker pipeline and orbit/track resamplers discard stale samples.
@@ -35,11 +42,15 @@ export const useSceneClock = () => {
     }, []);
 
     const tick = useCallback((wallNow: number): number => {
-        const lastWall = lastWallMsRef.current;
-        lastWallMsRef.current = wallNow;
-        if (lastWall != null && !pausedRef.current) {
-            const delta = Math.min(Math.max(0, wallNow - lastWall), MAX_FRAME_DELTA_MS);
-            timeMsRef.current += delta * rateRef.current;
+        if (liveTrackingRef.current) {
+            timeMsRef.current = Date.now();
+        } else {
+            const lastWall = lastWallMsRef.current;
+            lastWallMsRef.current = wallNow;
+            if (lastWall != null && !pausedRef.current) {
+                const delta = Math.min(Math.max(0, wallNow - lastWall), MAX_FRAME_DELTA_MS);
+                timeMsRef.current += delta * rateRef.current;
+            }
         }
         const timeMs = timeMsRef.current;
         if (wallNow - lastDisplayPublishRef.current >= DISPLAY_TICK_MS) {
@@ -56,6 +67,7 @@ export const useSceneClock = () => {
             }
             pausedRef.current = true;
             setPausedState(true);
+            setLiveTracking(false);
             commitClockChange();
             return;
         }
@@ -66,8 +78,9 @@ export const useSceneClock = () => {
         setPausedState(false);
         rateRef.current = preset;
         setRateState(preset);
+        setLiveTracking(false);
         commitClockChange();
-    }, [commitClockChange]);
+    }, [commitClockChange, setLiveTracking]);
 
     const goLive = useCallback(() => {
         timeMsRef.current = Date.now();
@@ -75,13 +88,15 @@ export const useSceneClock = () => {
         setPausedState(false);
         rateRef.current = LIVE_RATE;
         setRateState(LIVE_RATE);
+        setLiveTracking(true);
         commitClockChange();
-    }, [commitClockChange]);
+    }, [commitClockChange, setLiveTracking]);
 
     return {
         displayTime,
         rate,
         paused,
+        liveTracking,
         clockEpoch,
         timeMsRef,
         rateRef,

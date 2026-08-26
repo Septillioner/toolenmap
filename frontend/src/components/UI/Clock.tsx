@@ -39,6 +39,7 @@ interface ClockProps {
     time: Date;
     rate: SceneClockRate;
     paused: boolean;
+    liveTracking: boolean;
     onSelectPreset: (preset: SceneClockRate) => void;
     onGoLive: () => void;
 }
@@ -141,14 +142,14 @@ const Clock: React.FC<ClockProps> = ({
     time,
     rate,
     paused,
+    liveTracking,
     onSelectPreset,
     onGoLive,
 }) => {
     const [isSpeedOpen, setIsSpeedOpen] = useState(false);
     const stripRef = useRef<HTMLDivElement>(null);
 
-    const wallSkewMs = Math.abs(time.getTime() - Date.now());
-    const isLive = !paused && rate === LIVE_RATE && wallSkewMs <= HUD_CLOCK.LIVE_SKEW_MS;
+    const isLive = liveTracking && !paused && rate === LIVE_RATE;
     const activePreset: SceneClockRate = paused ? SCENE_CLOCK_PAUSE_RATE : rate;
     const speedIndicator = paused
         ? <Pause size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
