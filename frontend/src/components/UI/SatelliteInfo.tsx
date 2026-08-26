@@ -16,9 +16,11 @@ import {
     TOOLBAR,
     hudOffsetLeftCss,
     hudOffsetTopCss,
+    hudPanelMaxHeightCss,
     hudPanelMaxWidthCss,
     hudStripStyle,
 } from '../Map/ThreeScene/ui/toolbarStyles';
+import { useHudLayout } from '../Map/ThreeScene/hooks/useHudLayout';
 
 const CELESTRAK_GROUP_STARLINK = SATELLITE_GROUP_CELESTRAK_NAMES.starlink;
 const CELESTRAK_GROUP_STATIONS = SATELLITE_GROUP_CELESTRAK_NAMES.iss;
@@ -184,6 +186,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     onFocus,
     onSetRadarTarget,
 }) => {
+    const { isCompact } = useHudLayout();
     const [isTleOpen, setIsTleOpen] = useState(false);
     const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
@@ -210,10 +213,16 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     const canShowInGroup = Boolean(resolvedGroupId && onShowInGroup);
     const canFocus = Boolean(onFocus) && isInVisibleGroup;
     const canSetRadarTarget = Boolean(onSetRadarTarget);
+    const infoMaxHeight = isCompact
+        ? hudPanelMaxHeightCss(HUD_INFO.MAX_HEIGHT_DESKTOP_PX, {
+            isCompact: true,
+            maxVh: HUD_INFO.MAX_HEIGHT_VH,
+        })
+        : `${HUD_INFO.MAX_HEIGHT_DESKTOP_PX}px`;
 
     return (
         <div style={{
-            ...hudStripStyle(true),
+            ...hudStripStyle(true, isCompact),
             position: 'absolute',
             top: hudOffsetTopCss(HUD_INFO.TOP_PX),
             left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
@@ -222,7 +231,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
             padding: `${HUD_INFO.PADDING_PX}px`,
             width: hudPanelMaxWidthCss(HUD_INFO.MAX_WIDTH_PX),
             maxWidth: hudPanelMaxWidthCss(HUD_INFO.MAX_WIDTH_PX),
-            maxHeight: `${HUD_INFO.MAX_HEIGHT_VH}vh`,
+            maxHeight: infoMaxHeight,
             overflowY: 'auto',
             zIndex: HUD_STACK.INFO_Z_INDEX,
             color: HUD_COLORS.TEXT,

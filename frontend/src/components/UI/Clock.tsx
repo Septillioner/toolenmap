@@ -1,15 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pause } from 'lucide-react';
 import { CONFIG } from '../../config';
 import {
     DROPUP,
     HUD_CLOCK,
+    HUD_CLOCK_BLOCK_SIZE_VAR,
+    HUD_CLOCK_INLINE_SIZE_VAR,
+    HUD_CLOCK_STACK_BOTTOM_VAR,
     HUD_COLORS,
     HUD_FONT,
     HUD_STACK,
     TOOLBAR,
     dropupButtonStyle,
-    hudOffsetBottomCss,
+    hudClockBottomCss,
+    hudClockStackBottomValue,
     hudOffsetRightCss,
     hudStripStyle,
 } from '../Map/ThreeScene/ui/toolbarStyles';
@@ -30,6 +34,8 @@ const PRESET_RATES = CONFIG.SCENE_CLOCK.RATES;
 const LIVE_RATE = CONFIG.SCENE_CLOCK.LIVE_RATE;
 
 interface ClockProps {
+    hudRootRef: React.RefObject<HTMLElement | null>;
+    isCompact: boolean;
     time: Date;
     rate: SceneClockRate;
     paused: boolean;
@@ -91,7 +97,7 @@ const ClockSpeedMenu: React.FC<ClockSpeedMenuProps> = ({
             role="group"
             aria-label={SPEED_TITLE}
             style={{
-                ...hudStripStyle(true),
+                ...hudStripStyle(true, true),
                 ...clampStyle,
                 position: 'absolute',
                 right: 0,
@@ -130,6 +136,8 @@ const ClockSpeedMenu: React.FC<ClockSpeedMenuProps> = ({
 };
 
 const Clock: React.FC<ClockProps> = ({
+    hudRootRef,
+    isCompact,
     time,
     rate,
     paused,
@@ -137,6 +145,7 @@ const Clock: React.FC<ClockProps> = ({
     onGoLive,
 }) => {
     const [isSpeedOpen, setIsSpeedOpen] = useState(false);
+    const stripRef = useRef<HTMLDivElement>(null);
 
     const wallSkewMs = Math.abs(time.getTime() - Date.now());
     const isLive = !paused && rate === LIVE_RATE && wallSkewMs <= HUD_CLOCK.LIVE_SKEW_MS;
@@ -144,6 +153,7 @@ const Clock: React.FC<ClockProps> = ({
     const speedIndicator = paused
         ? <Pause size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
         : formatSceneClockRate(rate);
+    const clockBottomCss = hudClockBottomCss(isCompact);
 
     useEffect(() => {
         if (!isSpeedOpen) {
@@ -158,11 +168,42 @@ const Clock: React.FC<ClockProps> = ({
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [isSpeedOpen]);
 
+    useLayoutEffect(() => {
+        const root = hudRootRef.current;
+        if (!root) {
+            return;
+        }
+        root.style.setProperty(HUD_CLOCK_STACK_BOTTOM_VAR, hudClockStackBottomValue(isCompact));
+        return () => {
+            root.style.removeProperty(HUD_CLOCK_STACK_BOTTOM_VAR);
+        };
+    }, [hudRootRef, isCompact]);
+
+    useLayoutEffect(() => {
+        const strip = stripRef.current;
+        const root = hudRootRef.current;
+        if (!strip || !root) {
+            return;
+        }
+        const syncSize = () => {
+            root.style.setProperty(HUD_CLOCK_INLINE_SIZE_VAR, `${strip.offsetWidth}px`);
+            root.style.setProperty(HUD_CLOCK_BLOCK_SIZE_VAR, `${strip.offsetHeight}px`);
+        };
+        syncSize();
+        const observer = new ResizeObserver(syncSize);
+        observer.observe(strip);
+        return () => {
+            observer.disconnect();
+            root.style.removeProperty(HUD_CLOCK_INLINE_SIZE_VAR);
+            root.style.removeProperty(HUD_CLOCK_BLOCK_SIZE_VAR);
+        };
+    }, [hudRootRef, isCompact, isLive, isSpeedOpen]);
+
     return (
         <div
             style={{
                 position: 'absolute',
-                bottom: hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET),
+                bottom: clockBottomCss,
                 right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
                 zIndex: HUD_STACK.CLOCK_Z_INDEX,
                 pointerEvents: 'auto',
@@ -179,9 +220,10 @@ const Clock: React.FC<ClockProps> = ({
                 />
             )}
             <div
+                ref={stripRef}
                 title={time.toUTCString()}
                 style={{
-                    ...hudStripStyle(true),
+                    ...hudStripStyle(true, isCompact),
                     padding: `${HUD_CLOCK.PADDING_Y_PX}px ${HUD_CLOCK.PADDING_X_PX}px`,
                     gap: `${HUD_CLOCK.CONTROL_GAP_PX}px`,
                     color: HUD_COLORS.ACCENT,

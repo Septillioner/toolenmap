@@ -85,6 +85,7 @@ interface DeveloperToolsHudProps {
     onClose: () => void;
     leftOffsetPx?: number;
     stackOffsetPx?: number;
+    isCompact?: boolean;
 }
 
 interface TimingRowProps {
@@ -360,6 +361,7 @@ const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
     onClose,
     leftOffsetPx = 0,
     stackOffsetPx = 0,
+    isCompact = false,
 }) => {
     const [activeTabId, setActiveTabId] = useState<DeveloperToolsTabId>(RENDERING_TAB_ID);
     const [expandedRows, setExpandedRows] = useState(createDefaultExpandedRows);
@@ -387,7 +389,7 @@ const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
                 left: `${leftOffsetPx}px`,
                 width: `${DEV_TOOLS_HUD.WIDTH_PX}px`,
                 maxWidth: hudPanelMaxWidthCss(DEV_TOOLS_HUD.WIDTH_PX),
-                maxHeight: hudPanelMaxHeightCss(DEV_TOOLS_HUD.MAX_HEIGHT_PX),
+                maxHeight: hudPanelMaxHeightCss(DEV_TOOLS_HUD.MAX_HEIGHT_PX, { isCompact }),
                 flexDirection: 'column',
                 alignItems: 'stretch',
                 gap: `${DROPUP.GAP_PX}px`,

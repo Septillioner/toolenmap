@@ -44,11 +44,12 @@ export type AzimuthElevationRad = {
  * Z up. Device: X right, Y top of the hardware, Z toward the user.
  * Look is device −Z (out the back — phone as a sky window).
  *
- * Azimuth is atan2(east, north): 0 = north, positive toward east (POV yaw).
- * Elevation is the −Z angle above the horizon (POV pitch), later clamped to
- * observer limits. W3C alpha increases toward the east; that is clockwise
- * from north, so it is the opposite of a right-handed ENU Rz — azimuth uses
- * atan2(−east, north) from that matrix.
+ * Azimuth is atan2(east, north): 0 = north, positive toward east — same as
+ * POV yaw, sky grid, and Lock POV. The W3C matrix already yields an ENU
+ * look vector; do not negate east. Elevation is the −Z angle above the
+ * horizon (POV pitch), later clamped to observer pitch limits (nadir to
+ * near-zenith). Near zenith/nadir, `atan2(east, north)` is unstable — keep
+ * `previousAzimuthRad` while `horizontal < AZIMUTH_HOLD_EPS`.
  *
  * Compass: `webkitCompassHeading` (iOS, 0 = north clockwise) replaces alpha
  * as `360 − heading`. Otherwise `alpha` minus `screen.orientation.angle` so
@@ -59,8 +60,9 @@ export type AzimuthElevationRad = {
 export const deviceOrientationToAzimuthElevation = (
     event: DeviceOrientationLike,
     screenAngleDeg: number,
+    previousAzimuthRad?: number,
 ): AzimuthElevationRad | null => {
-    const { FULL_TURN_DEG, LOOK_DEGENERATE_EPS } = CONFIG.GYRO;
+    const { FULL_TURN_DEG, LOOK_DEGENERATE_EPS, AZIMUTH_HOLD_EPS } = CONFIG.GYRO;
     const betaDeg = event.beta;
     const gammaDeg = event.gamma;
     if (
@@ -103,8 +105,14 @@ export const deviceOrientationToAzimuthElevation = (
         return null;
     }
 
+    const canHoldAzimuth = typeof previousAzimuthRad === 'number'
+        && Number.isFinite(previousAzimuthRad);
+    const azimuthRad = horizontal < AZIMUTH_HOLD_EPS && canHoldAzimuth
+        ? previousAzimuthRad
+        : Math.atan2(deviceBackEast, deviceBackNorth);
+
     return {
-        azimuthRad: Math.atan2(-deviceBackEast, deviceBackNorth),
+        azimuthRad,
         elevationRad: Math.atan2(deviceBackUp, horizontal),
     };
 };

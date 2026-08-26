@@ -66,7 +66,7 @@ const DEG_TO_RAD = Math.PI / 180;
 const ANIMATION_POV_PITCH_MIN = -Math.PI / 2;
 const ANIMATION_POV_PITCH_MAX_DEG = 89;
 const ANIMATION_POV_PITCH_MAX = ANIMATION_POV_PITCH_MAX_DEG * DEG_TO_RAD;
-const ANIMATION_POV_OBSERVER_PITCH_MIN = 0;
+const ANIMATION_POV_OBSERVER_PITCH_MIN = ANIMATION_POV_PITCH_MIN;
 const ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG = 55;
 const ANIMATION_POV_OBSERVER_DEFAULT_PITCH =
     ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG * DEG_TO_RAD;
@@ -76,6 +76,9 @@ const ANIMATION_POV_LOOK_SPEED = CONTROLS_ROTATE_SPEED_FAR;
 // Observer-sky gyro: DeviceOrientation → az/el. Look is device −Z (out the back).
 const GYRO_FULL_TURN_DEG = 360;
 const GYRO_LOOK_DEGENERATE_EPS = 1e-6;
+// Hold yaw when |el| is within this of zenith/nadir (horizontal = cos(el) < sin(hold)).
+const GYRO_AZIMUTH_HOLD_DEG = 8;
+const GYRO_AZIMUTH_HOLD_EPS = Math.sin(GYRO_AZIMUTH_HOLD_DEG * DEG_TO_RAD);
 
 // Observer-sky POV az/el graticule (topocentric, nothing below the horizon).
 const SKY_GRID_AZIMUTH_STEP_DEG = 30;
@@ -136,6 +139,21 @@ const RADAR_GUIDE_FLOW_KM_PER_SEC = 100;
 const RADAR_GUIDE_COLOR_NEAR_KM = RADAR_RING_RADII_KM[0];
 const RADAR_GUIDE_COLOR_MID_KM = RADAR_RING_RADII_KM[1];
 const RADAR_GUIDE_COLOR_FAR_KM = RADAR_GUIDE_SHOW_KM;
+
+// Selected-sat nadir overlay (not a real light). Warm spotlight, distinct from
+// orbit blue, ground-track pink, footprint amber, and radar green.
+const NADIR_COLOR = 0xffe9b0;
+const NADIR_DROP_OPACITY = 0.85;
+const NADIR_POOL_RADIUS_KM = 250;
+const NADIR_POOL_OPACITY = 0.55;
+const NADIR_POOL_SEGMENTS = 48;
+const NADIR_MARKER_RADIUS_KM = 80;
+const NADIR_MARKER_STROKE_HALF_SCENE = 0.0012;
+const NADIR_SURFACE_LIFT = 0.005;
+const NADIR_RENDER_ORDER = 997;
+const NADIR_DASH_KM = 40;
+const NADIR_GAP_KM = 24;
+const NADIR_FLOW_KM_PER_SEC = 400;
 // List safety cap after RANGE_KM cull, nearest-first. Not the HUD viewport.
 const RADAR_MAX_RESULTS = 512;
 const TOOLS_HUD_VISIBLE_ROWS = 8;
@@ -395,6 +413,7 @@ export const CONFIG = {
     GYRO: {
         FULL_TURN_DEG: GYRO_FULL_TURN_DEG,
         LOOK_DEGENERATE_EPS: GYRO_LOOK_DEGENERATE_EPS,
+        AZIMUTH_HOLD_EPS: GYRO_AZIMUTH_HOLD_EPS,
     },
 
     // Local az/el dome at the geographic observer while skyInteriorView is on.
@@ -475,6 +494,24 @@ export const CONFIG = {
         SURFACE_LIFT_KM: 25,
         RESAMPLE_SCENE_MS: 30_000,
         RENDER_ORDER: 996,
+    },
+
+    // Selected-satellite nadir spotlight: overlay only, not a PointLight /
+    // SpotLight (black/neon shells are unlit; 8K night mix is sun-only). Drop
+    // line + additive pool + marker ring at the live subsatellite point.
+    NADIR: {
+        COLOR: NADIR_COLOR,
+        DROP_OPACITY: NADIR_DROP_OPACITY,
+        POOL_RADIUS_KM: NADIR_POOL_RADIUS_KM,
+        POOL_OPACITY: NADIR_POOL_OPACITY,
+        POOL_SEGMENTS: NADIR_POOL_SEGMENTS,
+        MARKER_RADIUS_KM: NADIR_MARKER_RADIUS_KM,
+        MARKER_STROKE_HALF_SCENE: NADIR_MARKER_STROKE_HALF_SCENE,
+        SURFACE_LIFT: NADIR_SURFACE_LIFT,
+        RENDER_ORDER: NADIR_RENDER_ORDER,
+        DASH_KM: NADIR_DASH_KM,
+        GAP_KM: NADIR_GAP_KM,
+        FLOW_KM_PER_SEC: NADIR_FLOW_KM_PER_SEC,
     },
 
     // Selected-satellite fading trail: ring buffer of recent EarthPickGroup-local

@@ -116,6 +116,7 @@ export const usePovGyro = (
             const sample = deviceOrientationToAzimuthElevation(
                 orientation,
                 readScreenOrientationDeg(),
+                sampleRef.current?.azimuthRad,
             );
             if (sample) {
                 sampleRef.current = sample;

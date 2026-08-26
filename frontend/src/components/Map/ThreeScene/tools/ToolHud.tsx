@@ -12,6 +12,7 @@ import {
     hudStripStyle,
     toolHudMaxHeightPx,
 } from '../ui/toolbarStyles';
+import { useHudLayout } from '../hooks/useHudLayout';
 
 interface ToolHudProps {
     title: string;
@@ -88,6 +89,7 @@ const ToolHud: React.FC<ToolHudProps> = ({
     ariaLabel,
     children,
 }) => {
+    const { isCompact } = useHudLayout();
     const panelRef = useRef<HTMLElement>(null);
     const dragRef = useRef<DragSession | null>(null);
     const [position, setPosition] = useState<ToolHudPosition | null>(
@@ -218,7 +220,7 @@ const ToolHud: React.FC<ToolHudProps> = ({
                 zIndex: HUD_STACK.TOOL_HUD_Z_INDEX,
                 width: hudPanelMaxWidthCss(TOOL_HUD.WIDTH_PX),
                 maxWidth: hudPanelMaxWidthCss(TOOL_HUD.WIDTH_PX),
-                maxHeight: hudPanelMaxHeightCss(toolHudMaxHeightPx()),
+                maxHeight: hudPanelMaxHeightCss(toolHudMaxHeightPx(), { isCompact }),
                 flexDirection: 'column',
                 alignItems: 'stretch',
                 gap: `${DROPUP.GAP_PX}px`,

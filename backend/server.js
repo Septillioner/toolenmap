@@ -7,6 +7,7 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5001;
+const LISTEN_HOST = process.env.HOST || '0.0.0.0';
 
 app.use(cors());
 app.use(express.json());
@@ -18,6 +19,6 @@ app.get('/', (req, res) => {
   res.send('ToolenMap API is running');
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+app.listen(PORT, LISTEN_HOST, () => {
+  console.log(`Server running on ${LISTEN_HOST}:${PORT}`);
 });

@@ -10,7 +10,7 @@ import {
     type GroupRecipe,
 } from '../../../types/earth';
 import { getSatelliteGroups, getSatelliteList, type SatelliteGroupInfo } from '../../../services/api';
-import { DEFAULT_SATELLITE_COLOR_MODE, mapSatelliteData } from '../../../types/satellite';
+import { DEFAULT_SATELLITE_COLOR_MODE, isSatelliteColorScaleMode, mapSatelliteData } from '../../../types/satellite';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../types/camera';
 import type { ShareableCameraPose } from '../../../utils/viewUrl';
 import { useShareableCameraView } from '../../../hooks/useShareableCameraView';
@@ -36,6 +36,7 @@ import { useTools } from './tools/useTools';
 import type { ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
 import OverlayLegend from './ui/OverlayLegend';
+import ColorScaleLegend from './ui/ColorScaleLegend';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
 import type { LocationStatus } from './ui/RadarHud';
@@ -46,11 +47,9 @@ import { readDebugColorMode, readDebugEarthLayer, readDebugObserver } from '../.
 import {
     beginTimedFrame,
     finishTimedFrame,
-    formatPerfSnapshotLog,
     FrameStage,
     markFrameStage,
     PERF_SNAPSHOT_INTERVAL_MS,
-    readPerfSnapshot,
     recordRendererStats,
 } from './perfSnapshot';
 import { requestGpuTimestampSample } from './gpuTimestamp';
@@ -67,15 +66,16 @@ import {
     HUD_CHIP,
     HUD_COLORS,
     HUD_FONT,
-    HUD_SAFE_AREA,
     HUD_STACK,
     TOOLBAR,
-    hudCoordChipBottomPx,
+    hudCompactColorLegendBottomCss,
+    hudCoordChipBottomCss,
     hudOffsetLeftCss,
     hudOffsetRightCss,
     hudOffsetTopCss,
     hudStripStyle,
 } from './ui/toolbarStyles';
+import { useHudLayout } from './hooks/useHudLayout';
 import type { LoadingPhase } from '../../UI/LoadingScreen';
 
 const HUD_WATERMARK_TOP_PX = 16;
@@ -260,6 +260,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
     const sceneContext = useThreeScene(bootCameraPose, bootCameraOrbitMode);
     const { sceneRef, rendererRef, controlsRef, cameraRef, isSceneReady } = sceneContext;
+    const hudRootRef = useRef<HTMLDivElement>(null);
+    const { isCompact, buttonSizePx } = useHudLayout();
     const didNotifyMapReady = useRef(false);
     const {
         radarTarget,
@@ -786,9 +788,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 const published = finishTimedFrame(frameStart, satelliteCountRef.current);
                 if (published) {
                     requestGpuTimestampSample(renderer);
-                    console.log('[perf]', formatPerfSnapshotLog(readPerfSnapshot()));
                 }
             } else if (CONFIG.DEBUG.PERF_LOG) {
+                // DEV-only fallback when developer-tools timing is off. Never runs in production builds.
                 frames += 1;
                 const sampleAt = performance.now();
                 if (sampleAt - lastPerfLog >= PERF_SNAPSHOT_INTERVAL_MS) {
@@ -887,7 +889,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     );
 
     return (
-        <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#000' }}>
+        <div
+            ref={hudRootRef}
+            style={{ position: 'relative', width: '100vw', height: '100dvh', overflow: 'hidden', background: '#000' }}
+        >
             <div ref={sceneContext.containerRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />
 
             {!selectedSatellite && (
@@ -912,9 +917,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 </div>
             )}
 
-            <AttributionStrip />
+            <AttributionStrip isCompact={isCompact} />
 
             <MapToolbar
+                hudRootRef={hudRootRef}
+                isCompact={isCompact}
+                buttonSizePx={buttonSizePx}
                 earthLayer={earthLayer}
                 borderMode={borderMode}
                 wireframeEnabled={wireframeEnabled}
@@ -998,9 +1006,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
             {showCoordChip && observer && (
                 <div style={{
-                    ...hudStripStyle(true),
+                    ...hudStripStyle(true, isCompact),
                     position: 'absolute',
-                    bottom: `calc(${hudCoordChipBottomPx()}px + ${HUD_SAFE_AREA.BOTTOM})`,
+                    bottom: hudCoordChipBottomCss(),
                     right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
                     pointerEvents: 'none',
                     padding: `${HUD_CHIP.PADDING_Y_PX}px ${HUD_CHIP.PADDING_X_PX}px`,
@@ -1014,13 +1022,32 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     LAT: {observer.lat.toFixed(HUD_COORD_DECIMALS)}° | LNG: {observer.lng.toFixed(HUD_COORD_DECIMALS)}°
                 </div>
             )}
-            {selectedSatellite && (
+            {isCompact && isSatelliteColorScaleMode(satelliteColorMode) && (
+                <div
+                    style={{
+                        position: 'absolute',
+                        left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
+                        bottom: hudCompactColorLegendBottomCss(isToolHudOpen),
+                        zIndex: HUD_STACK.COLOR_LEGEND_Z_INDEX,
+                        pointerEvents: 'none',
+                    }}
+                >
+                    <ColorScaleLegend
+                        colorMode={satelliteColorMode}
+                        compact
+                        groupRows={groupLegendRows}
+                    />
+                </div>
+            )}
+            {selectedSatellite && !isCompact && (
                 <OverlayLegend
                     visibility={overlayVisibility}
                     onToggle={toggleOverlay}
                 />
             )}
             <Clock
+                hudRootRef={hudRootRef}
+                isCompact={isCompact}
                 time={displayTime}
                 rate={sceneRate}
                 paused={scenePaused}

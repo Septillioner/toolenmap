@@ -4,8 +4,10 @@ import {
     HUD_CREDIT,
     HUD_FONT,
     HUD_STACK,
+    TOOLBAR,
     hudOffsetRightCss,
     hudOffsetTopCss,
+    hudPanelMaxWidthCss,
     hudStripStyle,
 } from './toolbarStyles';
 
@@ -23,6 +25,10 @@ const EXTERNAL_LINK_TARGET = '_blank';
 interface CreditLinkProps {
     href: string;
     label: string;
+}
+
+interface AttributionStripProps {
+    isCompact?: boolean;
 }
 
 const creditLinkStyle = (): CSSProperties => ({
@@ -44,11 +50,11 @@ const CreditLink = ({ href, label }: CreditLinkProps) => (
     </a>
 );
 
-const AttributionStrip = () => (
+const AttributionStrip = ({ isCompact = false }: AttributionStripProps) => (
     <div
         aria-label={CREDIT_ARIA_LABEL}
         style={{
-            ...hudStripStyle(true),
+            ...hudStripStyle(true, isCompact),
             position: 'absolute',
             top: hudOffsetTopCss(HUD_CREDIT.TOP_PX),
             right: hudOffsetRightCss(HUD_CREDIT.RIGHT_PX),
@@ -63,7 +69,11 @@ const AttributionStrip = () => (
             fontSize: `${HUD_CREDIT.FONT_SIZE_PX}px`,
             lineHeight: HUD_CREDIT.LINE_HEIGHT,
             userSelect: 'none',
-            whiteSpace: 'nowrap',
+            whiteSpace: isCompact ? 'normal' : 'nowrap',
+            maxWidth: isCompact
+                ? hudPanelMaxWidthCss(TOOLBAR.CLOCK_CLEARANCE_FALLBACK_PX)
+                : undefined,
+            textAlign: 'right',
         }}
     >
         <span>

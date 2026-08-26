@@ -56,6 +56,9 @@ const ESCAPE_KEY = 'Escape';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 interface MapToolbarProps {
+    hudRootRef: React.RefObject<HTMLElement | null>;
+    isCompact: boolean;
+    buttonSizePx: number;
     earthLayer: EarthLayerMode;
     borderMode: BorderMode;
     wireframeEnabled: boolean;
@@ -100,6 +103,7 @@ interface ToolbarIconButtonProps {
     ariaBusy?: boolean;
     active?: boolean;
     disabled?: boolean;
+    buttonSizePx: number;
     onClick: () => void;
     children: React.ReactNode;
 }
@@ -121,6 +125,7 @@ const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
     ariaBusy,
     active = false,
     disabled = false,
+    buttonSizePx,
     onClick,
     children,
 }) => (
@@ -135,7 +140,7 @@ const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
         aria-busy={ariaBusy}
         disabled={disabled}
         onClick={onClick}
-        style={stripButtonStyle(active, disabled)}
+        style={stripButtonStyle(active, disabled, buttonSizePx)}
         onMouseEnter={(event) => {
             if (active || disabled) {
                 return;
@@ -157,6 +162,9 @@ const ToolbarDivider: React.FC = () => (
 );
 
 const MapToolbar: React.FC<MapToolbarProps> = ({
+    hudRootRef,
+    isCompact,
+    buttonSizePx,
     earthLayer,
     borderMode,
     wireframeEnabled,
@@ -276,24 +284,21 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
 
     useLayoutEffect(() => {
         const strip = stripRef.current;
-        if (!strip) {
-            return;
-        }
-        const host = strip.offsetParent;
-        if (!(host instanceof HTMLElement)) {
+        const root = hudRootRef.current;
+        if (!strip || !root) {
             return;
         }
         const syncHeight = () => {
-            host.style.setProperty(HUD_TOOLBAR_HEIGHT_VAR, `${strip.offsetHeight}px`);
+            root.style.setProperty(HUD_TOOLBAR_HEIGHT_VAR, `${strip.offsetHeight}px`);
         };
         syncHeight();
         const observer = new ResizeObserver(syncHeight);
         observer.observe(strip);
         return () => {
             observer.disconnect();
-            host.style.removeProperty(HUD_TOOLBAR_HEIGHT_VAR);
+            root.style.removeProperty(HUD_TOOLBAR_HEIGHT_VAR);
         };
-    }, [showFollow, showLockPov, showGyro, showDeveloperTools]);
+    }, [buttonSizePx, hudRootRef, isCompact, showFollow, showLockPov, showGyro, showDeveloperTools]);
 
     return (
         <div
@@ -302,7 +307,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     bottom: hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET),
                     left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
                     zIndex: TOOLBAR.Z_INDEX,
-                    maxWidth: hudToolbarMaxWidthCss(),
+                    maxWidth: hudToolbarMaxWidthCss(isCompact),
                     pointerEvents: 'auto',
                     touchAction: 'manipulation',
                 }}
@@ -311,12 +316,18 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         >
             <div
                 ref={stripRef}
-                style={{ ...hudStripStyle(), position: 'relative', overflow: 'visible', maxWidth: '100%' }}
+                style={{
+                    ...hudStripStyle(false, isCompact),
+                    position: 'relative',
+                    overflow: 'visible',
+                    maxWidth: '100%',
+                }}
             >
             <ToolbarIconButton
                 title={HOME_TITLE}
                 ariaBusy={isHomePending}
                 active={isHomePending}
+                buttonSizePx={buttonSizePx}
                 onClick={onFocusHome}
             >
                 <House size={TOOLBAR.ICON_SIZE} />
@@ -326,6 +337,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 title={FOCUS_EARTH_TITLE}
                 ariaPressed={isEarthFocusActive}
                 active={isEarthFocusActive}
+                buttonSizePx={buttonSizePx}
                 onClick={onResetCamera}
             >
                 <Scan size={TOOLBAR.ICON_SIZE} />
@@ -336,6 +348,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 ariaLabel={ORBIT_TARGET_TITLE}
                 ariaPressed={cameraOrbitMode === CameraOrbitMode.Target}
                 active={cameraOrbitMode === CameraOrbitMode.Target}
+                buttonSizePx={buttonSizePx}
                 onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Target)}
             >
                 <Crosshair size={TOOLBAR.ICON_SIZE} />
@@ -346,6 +359,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 ariaLabel={ORBIT_GLOBE_TITLE}
                 ariaPressed={cameraOrbitMode === CameraOrbitMode.Globe}
                 active={cameraOrbitMode === CameraOrbitMode.Globe}
+                buttonSizePx={buttonSizePx}
                 onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Globe)}
             >
                 <Globe size={TOOLBAR.ICON_SIZE} />
@@ -356,6 +370,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 ariaLabel={ORBIT_POV_TITLE}
                 ariaPressed={cameraOrbitMode === CameraOrbitMode.Pov}
                 active={cameraOrbitMode === CameraOrbitMode.Pov}
+                buttonSizePx={buttonSizePx}
                 onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Pov)}
             >
                 <Eye size={TOOLBAR.ICON_SIZE} />
@@ -367,6 +382,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     ariaLabel={FOLLOW_BUTTON_TITLE}
                     ariaPressed={isFollowing}
                     active={isFollowing}
+                    buttonSizePx={buttonSizePx}
                     onClick={onFollowToggle}
                 >
                     <LocateFixed size={TOOLBAR.ICON_SIZE} />
@@ -379,6 +395,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     ariaLabel={LOCK_POV_TITLE}
                     ariaPressed={isPovLookLocked}
                     active={isPovLookLocked}
+                    buttonSizePx={buttonSizePx}
                     onClick={onPovLookLockToggle}
                 >
                     <Lock size={TOOLBAR.ICON_SIZE} />
@@ -392,6 +409,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     ariaPressed={isGyroEnabled}
                     active={isGyroEnabled}
                     disabled={!canEnableGyro && !isGyroEnabled}
+                    buttonSizePx={buttonSizePx}
                     onClick={() => {
                         void onGyroToggle();
                     }}
@@ -410,6 +428,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     ariaHasPopup="menu"
                     ariaPressed={isToolActive}
                     active={isToolsOpen || isToolActive}
+                    buttonSizePx={buttonSizePx}
                     onClick={toggleTools}
                 >
                     <Wrench size={TOOLBAR.ICON_SIZE} />
@@ -433,6 +452,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 ariaLabel={SEARCH_TITLE}
                 ariaPressed={isSearchOpen}
                 active={isSearchOpen}
+                buttonSizePx={buttonSizePx}
                 onClick={onSearchClick}
             >
                 <Search size={TOOLBAR.ICON_SIZE} />
@@ -443,6 +463,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 ariaLabel={SHOW_ALL_ORBITS_TITLE}
                 ariaPressed={allOrbitsEnabled}
                 active={allOrbitsEnabled}
+                buttonSizePx={buttonSizePx}
                 onClick={onAllOrbitsToggle}
             >
                 <Orbit size={TOOLBAR.ICON_SIZE} />
@@ -455,6 +476,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 ariaExpanded={isLayersOpen}
                 ariaHasPopup="menu"
                 active={isLayersOpen}
+                buttonSizePx={buttonSizePx}
                 onClick={toggleLayers}
             >
                 <Layers size={TOOLBAR.ICON_SIZE} />
@@ -468,12 +490,13 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     ariaHasPopup="menu"
                     ariaPressed={colorMode !== DEFAULT_SATELLITE_COLOR_MODE}
                     active={isColorOpen || colorMode !== DEFAULT_SATELLITE_COLOR_MODE}
+                    buttonSizePx={buttonSizePx}
                     onClick={toggleColor}
                 >
                     <Palette size={TOOLBAR.ICON_SIZE} />
                 </ToolbarIconButton>
 
-                {(isColorOpen || isSatelliteColorScaleMode(colorMode)) && (
+                {(isColorOpen || (!isCompact && isSatelliteColorScaleMode(colorMode))) && (
                     <div
                         style={{
                             ...dropupAboveTriggerStyle(),
@@ -489,7 +512,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                                 onColorModeChange={onColorModeChange}
                             />
                         )}
-                        {isSatelliteColorScaleMode(colorMode) && (
+                        {!isCompact && isSatelliteColorScaleMode(colorMode) && (
                             <ColorScaleLegend
                                 colorMode={colorMode}
                                 compact={!isColorOpen}
@@ -526,6 +549,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                         ariaExpanded={isDeveloperToolsOpen}
                         ariaHasPopup="dialog"
                         active={isDeveloperToolsOpen}
+                        buttonSizePx={buttonSizePx}
                         onClick={toggleDeveloperTools}
                     >
                         <CodeXml size={TOOLBAR.ICON_SIZE} />
@@ -537,6 +561,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 <DeveloperToolsHud
                     onClose={() => setIsDeveloperToolsOpen(false)}
                     leftOffsetPx={developerToolsLeftPx}
+                    isCompact={isCompact}
                 />
             )}
             </div>

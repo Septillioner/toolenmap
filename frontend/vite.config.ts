@@ -16,6 +16,9 @@ export default defineConfig({
     },
   },
   server: {
+    host: "0.0.0.0",
+    // Cloudflare quick tunnels use a new *.trycloudflare.com host each run.
+    allowedHosts: ['.trycloudflare.com'],
     fs: {
       allow: [frontendDir, sharedDir],
     },

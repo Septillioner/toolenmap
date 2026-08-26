@@ -2,7 +2,7 @@ import * as THREE from 'three';
 // @ts-ignore
 import { MeshStandardNodeMaterial, MeshBasicNodeMaterial } from 'three/webgpu';
 // @ts-ignore
-import { step, normalWorldGeometry, output, texture, vec3, vec4, normalize, positionWorld, bumpMap, cameraPosition, color, uniform, mix, max, float } from 'three/tsl';
+import { step, normalWorldGeometry, output, texture, vec3, vec4, normalize, positionWorld, bumpMap, cameraPosition, color, uniform, mix, max, float, oneMinus } from 'three/tsl';
 
 import { CONFIG } from '../../../../config';
 import { applyBorderOverlay, BORDER_NONE } from './borderOverlay';
@@ -119,7 +119,12 @@ export function createRealisticEarth(sphereGeometry: THREE.SphereGeometry): Real
     // @ts-ignore
     alpha = alpha.mul(sunOrientation.smoothstep(-0.5, 1));
     const borderActive = borderModeUniform.greaterThan(0.5);
-    const blendedAlpha = mix(alpha.mul(atmosphereBorderAlphaScale), alpha, borderActive.oneMinus());
+    // TSL mix weight: invert the border flag (r183 types reject bool.oneMinus()).
+    const blendedAlpha = mix(
+        alpha.mul(atmosphereBorderAlphaScale),
+        alpha,
+        oneMinus(float(borderActive)),
+    );
     atmosphereMaterial.outputNode = vec4(atmosphereColor, blendedAlpha);
 
     const atmosphere = new THREE.Mesh(sphereGeometry, atmosphereMaterial);

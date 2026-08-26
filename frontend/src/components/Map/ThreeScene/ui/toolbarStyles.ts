@@ -8,7 +8,17 @@ export const HUD_SAFE_AREA = {
     LEFT: 'env(safe-area-inset-left, 0px)',
 } as const;
 
+/** Viewport width below this uses compact (phone) HUD layout. */
+export const HUD_BREAKPOINT_PX = 720;
+
 export const HUD_TOOLBAR_HEIGHT_VAR = '--hud-toolbar-block-size';
+export const HUD_CLOCK_INLINE_SIZE_VAR = '--hud-clock-inline-size';
+export const HUD_CLOCK_BLOCK_SIZE_VAR = '--hud-clock-block-size';
+export const HUD_CLOCK_STACK_BOTTOM_VAR = '--hud-clock-stack-bottom';
+
+export const HUD_DESKTOP = {
+    BUTTON_SIZE_PX: 32,
+} as const;
 
 export const HUD_MOBILE = {
     MIN_HIT_TARGET_PX: 44,
@@ -18,7 +28,7 @@ export const HUD_MOBILE = {
 } as const;
 
 export const TOOLBAR = {
-    BUTTON_SIZE: HUD_MOBILE.MIN_HIT_TARGET_PX,
+    BUTTON_SIZE: HUD_DESKTOP.BUTTON_SIZE_PX,
     ICON_SIZE: 18,
     GAP: 4,
     BORDER_RADIUS: 8,
@@ -28,7 +38,8 @@ export const TOOLBAR = {
     LEFT_OFFSET: 24,
     Z_INDEX: 1001,
     STRIP_BLUR_PX: 16,
-    TRAILING_CLEARANCE_PX: 168,
+    // Until Clock publishes --hud-clock-inline-size on the scene root.
+    CLOCK_CLEARANCE_FALLBACK_PX: 320,
 } as const;
 
 const DROPUP_OFFSET_PX = 8;
@@ -55,9 +66,10 @@ export const DROPUP = {
 export const HUD_STACK = {
     GAP_PX: DROPUP.OFFSET_PX,
     TOOL_HUD_Z_INDEX: 1000,
+    COLOR_LEGEND_Z_INDEX: 1000,
     SEARCH_Z_INDEX: 1100,
     CLOCK_Z_INDEX: 1000,
-    OVERLAY_LEGEND_Z_INDEX: 1000,
+    OVERLAY_LEGEND_Z_INDEX: 1002,
     INFO_Z_INDEX: 1000,
     WATERMARK_Z_INDEX: 500,
     DOCK_Z_INDEX: 900,
@@ -232,6 +244,7 @@ export const HUD_INFO = {
     MIN_WIDTH_PX: 260,
     MAX_WIDTH_PX: 360,
     MAX_HEIGHT_VH: 40,
+    MAX_HEIGHT_DESKTOP_PX: 560,
     HEADER_SIZE_PX: 16,
     CLOSE_SIZE_PX: 18,
     CLOSE_HIT_PX: HUD_MOBILE.MIN_HIT_TARGET_PX,
@@ -271,8 +284,8 @@ export const HUD_FOCUS = {
 
 const STRIP_TRANSITION = 'all 0.2s ease';
 
-export const toolbarStripHeightPx = (): number =>
-    TOOLBAR.BUTTON_SIZE + TOOLBAR.STRIP_PADDING * 2;
+export const toolbarStripHeightPx = (buttonSizePx: number = TOOLBAR.BUTTON_SIZE): number =>
+    buttonSizePx + TOOLBAR.STRIP_PADDING * 2;
 
 export const toolHudMaxHeightPx = (): number => {
     const rowCount = TOOL_HUD.HEADER_ROW_COUNT + TOOL_HUD.ACTION_ROW_COUNT + TOOL_HUD.VISIBLE_ROWS;
@@ -310,14 +323,40 @@ export const hudAboveStripBottomPx = (): number =>
 export const hudAboveStripBottomCss = (): string =>
     `calc(${TOOLBAR.BOTTOM_OFFSET}px + var(${HUD_TOOLBAR_HEIGHT_VAR}, ${toolbarStripHeightPx()}px) + ${HUD_STACK.GAP_PX}px + ${HUD_SAFE_AREA.BOTTOM})`;
 
+export const hudCompactColorLegendBottomCss = (isToolHudOpen: boolean): string =>
+    `calc(${TOOLBAR.BOTTOM_OFFSET}px + var(${HUD_TOOLBAR_HEIGHT_VAR}, ${toolbarStripHeightPx()}px) + ${HUD_STACK.GAP_PX}px + ${toolHudStackOffsetPx(isToolHudOpen)}px + ${HUD_SAFE_AREA.BOTTOM})`;
+
 export const hudPanelMaxWidthCss = (preferredPx: number): string =>
     `min(${preferredPx}px, calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT}))`;
 
-export const hudPanelMaxHeightCss = (preferredPx: number, maxVh = HUD_MOBILE.MAX_PANEL_HEIGHT_VH): string =>
-    `min(${preferredPx}px, ${maxVh}vh)`;
+export const hudPanelMaxHeightCss = (
+    preferredPx: number,
+    options: { isCompact?: boolean; maxVh?: number } = {},
+): string => {
+    const isCompact = options.isCompact ?? true;
+    if (!isCompact) {
+        return `${preferredPx}px`;
+    }
+    const maxVh = options.maxVh ?? HUD_MOBILE.MAX_PANEL_HEIGHT_VH;
+    return `min(${preferredPx}px, ${maxVh}vh)`;
+};
 
-export const hudToolbarMaxWidthCss = (): string =>
-    `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - ${TOOLBAR.TRAILING_CLEARANCE_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
+export const hudToolbarMaxWidthCss = (isCompact: boolean): string => {
+    if (isCompact) {
+        return `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
+    }
+    return `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - var(${HUD_CLOCK_INLINE_SIZE_VAR}, ${TOOLBAR.CLOCK_CLEARANCE_FALLBACK_PX}px) - ${HUD_STACK.GAP_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
+};
+
+export const hudClockBottomCss = (isCompact: boolean): string => {
+    if (isCompact) {
+        return `calc(${TOOLBAR.BOTTOM_OFFSET}px + var(${HUD_TOOLBAR_HEIGHT_VAR}, ${toolbarStripHeightPx(HUD_MOBILE.MIN_HIT_TARGET_PX)}px) + ${HUD_STACK.GAP_PX}px + ${HUD_SAFE_AREA.BOTTOM})`;
+    }
+    return hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET);
+};
+
+export const hudClockStackBottomValue = (isCompact: boolean): string =>
+    hudClockBottomCss(isCompact);
 
 export const toolHudStackOffsetPx = (isToolHudOpen: boolean): number =>
     isToolHudOpen
@@ -345,15 +384,20 @@ export const dropupAboveTriggerStyle = (stackOffsetPx = 0): CSSProperties => ({
 export const hudClockHeightPx = (): number =>
     HUD_CLOCK.PADDING_Y_PX * 2 + Math.max(HUD_CLOCK.TIME_SIZE_PX, HUD_CLOCK.BUTTON_SIZE_PX);
 
+export const hudAboveClockBottomCss = (): string =>
+    `calc(var(${HUD_CLOCK_STACK_BOTTOM_VAR}, ${TOOLBAR.BOTTOM_OFFSET}px + ${HUD_SAFE_AREA.BOTTOM}) + var(${HUD_CLOCK_BLOCK_SIZE_VAR}, ${hudClockHeightPx()}px) + ${HUD_STACK.GAP_PX}px)`;
+
 export const hudAboveClockBottomPx = (): number =>
     TOOLBAR.BOTTOM_OFFSET + hudClockHeightPx() + HUD_STACK.GAP_PX;
 
+export const hudCoordChipBottomCss = (): string => hudAboveClockBottomCss();
+
 export const hudCoordChipBottomPx = (): number => hudAboveClockBottomPx();
 
-export const hudStripStyle = (solid = false): CSSProperties => ({
+export const hudStripStyle = (solid = false, wrap = true): CSSProperties => ({
     display: 'flex',
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: wrap ? 'wrap' : 'nowrap',
     alignItems: 'center',
     gap: `${TOOLBAR.GAP}px`,
     padding: `${TOOLBAR.STRIP_PADDING}px`,
@@ -368,11 +412,15 @@ export const hudStripStyle = (solid = false): CSSProperties => ({
 
 const STRIP_DISABLED_OPACITY = 0.4;
 
-export const stripButtonStyle = (active = false, disabled = false): CSSProperties => ({
-    width: `${TOOLBAR.BUTTON_SIZE}px`,
-    height: `${TOOLBAR.BUTTON_SIZE}px`,
-    minWidth: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
-    minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
+export const stripButtonStyle = (
+    active = false,
+    disabled = false,
+    buttonSizePx: number = TOOLBAR.BUTTON_SIZE,
+): CSSProperties => ({
+    width: `${buttonSizePx}px`,
+    height: `${buttonSizePx}px`,
+    minWidth: `${buttonSizePx}px`,
+    minHeight: `${buttonSizePx}px`,
     background: active ? HUD_COLORS.SURFACE_ACTIVE : 'transparent',
     border: `1px solid ${active ? HUD_COLORS.ACCENT : 'transparent'}`,
     borderRadius: `${TOOLBAR.BORDER_RADIUS}px`,

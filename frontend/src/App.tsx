@@ -13,6 +13,7 @@ import {
     HUD_SEARCH,
     hudInputStyle,
 } from './components/Map/ThreeScene/ui/toolbarStyles';
+import { useHudLayout } from './components/Map/ThreeScene/hooks/useHudLayout';
 import type { ToolId } from './components/Map/ThreeScene/tools/types';
 import { DEFAULT_CAMERA_ORBIT_MODE, type CameraOrbitMode as CameraOrbitModeId } from './types/camera';
 import { useShareableView } from './hooks/useShareableView';
@@ -31,6 +32,7 @@ const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 function App() {
   const { boot, inbound, inboundGeneration, syncView } = useShareableView();
+  const { isCompact } = useHudLayout();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<Satellite[]>([]);
@@ -371,7 +373,12 @@ function App() {
             marginBottom: `${SEARCH_INPUT_MARGIN_BOTTOM_PX}px`,
           }}
         />
-        <div style={{ maxHeight: `min(${HUD_SEARCH.LIST_MAX_HEIGHT_PX}px, ${HUD_MOBILE.SEARCH_MAX_HEIGHT_VH}vh)`, overflowY: 'auto' }}>
+        <div style={{
+          maxHeight: isCompact
+            ? `min(${HUD_SEARCH.LIST_MAX_HEIGHT_PX}px, ${HUD_MOBILE.SEARCH_MAX_HEIGHT_VH}vh)`
+            : `${HUD_SEARCH.LIST_MAX_HEIGHT_PX}px`,
+          overflowY: 'auto',
+        }}>
           {searchBody}
         </div>
       </DraggablePanel>

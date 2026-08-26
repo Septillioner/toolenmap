@@ -11,10 +11,9 @@ import {
     HUD_FONT,
     HUD_LEGEND,
     HUD_OVERLAY_LEGEND,
-    HUD_SAFE_AREA,
     HUD_STACK,
     TOOLBAR,
-    hudAboveClockBottomPx,
+    hudAboveClockBottomCss,
     hudOffsetRightCss,
     hudStripStyle,
 } from './toolbarStyles';
@@ -79,7 +78,7 @@ const OverlayLegend = ({ visibility, onToggle }: OverlayLegendProps) => (
         style={{
             ...hudStripStyle(true),
             position: 'absolute',
-            bottom: `calc(${hudAboveClockBottomPx()}px + ${HUD_SAFE_AREA.BOTTOM})`,
+            bottom: hudAboveClockBottomCss(),
             right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
             zIndex: HUD_STACK.OVERLAY_LEGEND_Z_INDEX,
             pointerEvents: 'auto',
