@@ -220,7 +220,7 @@ const ToolHud: React.FC<ToolHudProps> = ({
                 zIndex: HUD_STACK.TOOL_HUD_Z_INDEX,
                 width: hudPanelMaxWidthCss(TOOL_HUD.WIDTH_PX),
                 maxWidth: hudPanelMaxWidthCss(TOOL_HUD.WIDTH_PX),
-                maxHeight: hudPanelMaxHeightCss(toolHudMaxHeightPx(), { isCompact }),
+                maxHeight: hudPanelMaxHeightCss(toolHudMaxHeightPx(isCompact), { isCompact }),
                 flexDirection: 'column',
                 alignItems: 'stretch',
                 gap: `${DROPUP.GAP_PX}px`,

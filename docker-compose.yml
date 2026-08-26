@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: toolenmap-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-toolenmap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-toolenmap}
+      POSTGRES_DB: ${POSTGRES_DB:-toolenmap}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-toolenmap} -d ${POSTGRES_DB:-toolenmap}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:

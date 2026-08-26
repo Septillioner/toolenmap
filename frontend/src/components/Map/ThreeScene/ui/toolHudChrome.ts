@@ -47,13 +47,17 @@ export const toolHudRowButtonStyle = (isSelected: boolean): CSSProperties => ({
     gap: `${DROPUP.GAP_PX}px`,
 });
 
-export const toolHudTableRowStyle = (isSelected: boolean): CSSProperties => ({
+export const toolHudTableRowStyle = (isSelected: boolean, isCompact = false): CSSProperties => ({
     ...toolHudRowResetStyle(isSelected),
     display: 'grid',
     gridTemplateColumns: TOOL_HUD.TABLE_GRID_COLUMNS,
     columnGap: `${TOOL_HUD.TABLE_COL_GAP_PX}px`,
-    alignItems: 'baseline',
-    minHeight: `${TOOL_HUD.ACTION_BUTTON_HEIGHT_PX}px`,
+    alignItems: 'center',
+    boxSizing: 'border-box',
+    flexShrink: 0,
+    padding: `${isCompact ? TOOL_HUD.TABLE_ROW_PADDING_Y_COMPACT_PX : TOOL_HUD.TABLE_ROW_PADDING_Y_PX}px 0`,
+    minHeight: `${isCompact ? TOOL_HUD.TABLE_ROW_MIN_HEIGHT_COMPACT_PX : TOOL_HUD.TABLE_ROW_MIN_HEIGHT_PX}px`,
+    lineHeight: TOOL_HUD.TABLE_ROW_LINE_HEIGHT,
     touchAction: 'manipulation',
 });
 

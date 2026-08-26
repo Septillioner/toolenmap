@@ -37,6 +37,72 @@ export type AzimuthElevationRad = {
     elevationRad: number;
 };
 
+export type GyroAzimuthStabilizerState = {
+    rawAzimuthRad: number;
+    azimuthOffsetRad: number;
+};
+
+const FULL_TURN_RAD = CONFIG.GYRO.FULL_TURN_DEG * DEG_TO_RAD;
+const HALF_TURN_RAD = FULL_TURN_RAD / 2;
+
+export const wrapToPi = (radians: number): number => {
+    const wrapped = ((radians + HALF_TURN_RAD) % FULL_TURN_RAD + FULL_TURN_RAD) % FULL_TURN_RAD;
+    return wrapped - HALF_TURN_RAD;
+};
+
+/**
+ * iOS: difference between compass-north alpha (`360 − heading`) and raw `alpha`.
+ * Frozen by the gyro hook after a short circular mean — not applied per sample.
+ */
+export const compassAlphaOffsetDeg = (event: DeviceOrientationLike): number | null => {
+    const { FULL_TURN_DEG } = CONFIG.GYRO;
+    const compassHeadingDeg = event.webkitCompassHeading;
+    const alphaDeg = event.alpha;
+    if (
+        typeof compassHeadingDeg !== 'number'
+        || !Number.isFinite(compassHeadingDeg)
+        || typeof alphaDeg !== 'number'
+        || !Number.isFinite(alphaDeg)
+    ) {
+        return null;
+    }
+    return wrapDegrees((FULL_TURN_DEG - compassHeadingDeg) - alphaDeg);
+};
+
+/**
+ * Absorb a one-sample Euler/compass azimuth jump at the horizon (beta ~ 90)
+ * into an offset so look yaw stays continuous. Later samples follow raw+offset
+ * so yaw still tracks the phone after the crossing.
+ */
+export const stabilizeGyroAzimuth = (
+    rawAzimuthRad: number,
+    elevationRad: number,
+    previous: (GyroAzimuthStabilizerState & { elevationRad: number }) | null,
+): GyroAzimuthStabilizerState & { azimuthRad: number } => {
+    if (previous === null) {
+        return {
+            rawAzimuthRad,
+            azimuthOffsetRad: 0,
+            azimuthRad: wrapToPi(rawAzimuthRad),
+        };
+    }
+
+    const { AZIMUTH_JUMP_RAD, HORIZON_EL_RAD } = CONFIG.GYRO;
+    const delta = wrapToPi(rawAzimuthRad - previous.rawAzimuthRad);
+    const crossedHorizon = previous.elevationRad * elevationRad < 0;
+    const nearHorizon = Math.abs(elevationRad) < HORIZON_EL_RAD;
+    const isJump = Math.abs(delta) > AZIMUTH_JUMP_RAD && (crossedHorizon || nearHorizon);
+    const azimuthOffsetRad = isJump
+        ? previous.azimuthOffsetRad - delta
+        : previous.azimuthOffsetRad;
+
+    return {
+        rawAzimuthRad,
+        azimuthOffsetRad,
+        azimuthRad: wrapToPi(rawAzimuthRad + azimuthOffsetRad),
+    };
+};
+
 /**
  * DeviceOrientation → observer az/el (same frame as Controls.ts POV look).
  *
@@ -51,38 +117,35 @@ export type AzimuthElevationRad = {
  * near-zenith). Near zenith/nadir, `atan2(east, north)` is unstable — keep
  * `previousAzimuthRad` while `horizontal < AZIMUTH_HOLD_EPS`.
  *
- * Compass: `webkitCompassHeading` (iOS, 0 = north clockwise) replaces alpha
- * as `360 − heading`. Otherwise `alpha` minus `screen.orientation.angle` so
- * a landscape CSS frame does not yaw the heading 90°. Beta/gamma both enter
- * the matrix, so portrait and landscape tilt map to elevation without a
- * separate screen-axis swap.
+ * Compass: do not replace alpha per sample — `webkitCompassHeading` tilt-walks.
+ * The gyro hook freezes `alphaOffsetDeg` from `compassAlphaOffsetDeg` (iOS).
+ * Android (`deviceorientationabsolute`) leaves the offset at 0. Subtract
+ * `screen.orientation.angle` so a landscape CSS frame does not yaw heading
+ * 90°. Beta/gamma both enter the matrix, so portrait and landscape tilt map
+ * to elevation without a separate screen-axis swap.
  */
 export const deviceOrientationToAzimuthElevation = (
     event: DeviceOrientationLike,
     screenAngleDeg: number,
     previousAzimuthRad?: number,
+    alphaOffsetDeg = 0,
 ): AzimuthElevationRad | null => {
-    const { FULL_TURN_DEG, LOOK_DEGENERATE_EPS, AZIMUTH_HOLD_EPS } = CONFIG.GYRO;
+    const { LOOK_DEGENERATE_EPS, AZIMUTH_HOLD_EPS } = CONFIG.GYRO;
     const betaDeg = event.beta;
     const gammaDeg = event.gamma;
+    const rawAlphaDeg = event.alpha;
     if (
         betaDeg == null
         || gammaDeg == null
+        || rawAlphaDeg == null
         || !Number.isFinite(betaDeg)
         || !Number.isFinite(gammaDeg)
+        || !Number.isFinite(rawAlphaDeg)
     ) {
         return null;
     }
 
-    const compassHeadingDeg = event.webkitCompassHeading;
-    let alphaDeg: number;
-    if (typeof compassHeadingDeg === 'number' && Number.isFinite(compassHeadingDeg)) {
-        alphaDeg = FULL_TURN_DEG - compassHeadingDeg;
-    } else if (typeof event.alpha === 'number' && Number.isFinite(event.alpha)) {
-        alphaDeg = event.alpha - screenAngleDeg;
-    } else {
-        return null;
-    }
+    const alphaDeg = rawAlphaDeg + alphaOffsetDeg - screenAngleDeg;
 
     const alpha = wrapDegrees(alphaDeg) * DEG_TO_RAD;
     const beta = betaDeg * DEG_TO_RAD;

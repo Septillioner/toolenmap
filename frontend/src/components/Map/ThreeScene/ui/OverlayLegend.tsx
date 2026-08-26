@@ -32,6 +32,7 @@ interface OverlayLegendItem {
 const OVERLAY_LEGEND_ITEMS: readonly OverlayLegendItem[] = [
     { id: 'orbit', label: 'Orbit', color: CONFIG.ORBIT.SELECTED_COLOR },
     { id: 'groundTrack', label: 'Ground track', color: CONFIG.GROUND_TRACK.COLOR },
+    { id: 'nadir', label: 'Nadir', color: CONFIG.NADIR.COLOR },
     { id: 'footprint', label: 'Footprint', color: CONFIG.FOOTPRINT.COLOR },
     { id: 'trail', label: 'Trail', color: CONFIG.TRAIL.COLOR },
 ];

@@ -1,7 +1,7 @@
 {
     "name": "celestrak-database-generator",
     "version": "1.0.0",
-    "description": "Celestrak TLE data to SQLite database generator",
+    "description": "Celestrak TLE data to PostgreSQL database generator",
     "type": "module",
     "main": "index.js",
     "scripts": {
@@ -9,12 +9,10 @@
         "generate": "node index.js"
     },
     "dependencies": {
-        "better-sqlite3": "^12.11.1",
-        "node-fetch": "^3.3.2"
+        "dotenv": "^17.2.3",
+        "node-fetch": "^3.3.2",
+        "pg": "^8.16.3"
     },
     "author": "",
-    "license": "MIT",
-    "allowScripts": {
-        "better-sqlite3@12.11.1": true
-    }
+    "license": "MIT"
 }

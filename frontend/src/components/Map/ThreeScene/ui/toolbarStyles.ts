@@ -116,6 +116,14 @@ const TOOL_HUD_TABLE_AZ_COL_PX = 36;
 const TOOL_HUD_TABLE_EL_COL_PX = 42;
 const TOOL_HUD_TABLE_RANGE_COL_PX = 44;
 const TOOL_HUD_TABLE_COL_GAP_PX = 6;
+const TOOL_HUD_TABLE_ROW_GAP_PX = 2;
+const TOOL_HUD_TABLE_ROW_PADDING_Y_PX = 6;
+const TOOL_HUD_TABLE_ROW_PADDING_Y_COMPACT_PX = 8;
+const TOOL_HUD_TABLE_ROW_LINE_HEIGHT = 1;
+const TOOL_HUD_TABLE_ROW_MIN_HEIGHT_PX =
+    HUD_FONT.BODY_SIZE_PX + TOOL_HUD_TABLE_ROW_PADDING_Y_PX * 2;
+const TOOL_HUD_TABLE_ROW_MIN_HEIGHT_COMPACT_PX =
+    HUD_FONT.BODY_SIZE_PX + TOOL_HUD_TABLE_ROW_PADDING_Y_COMPACT_PX * 2;
 
 export const TOOL_HUD = {
     WIDTH_PX: CONFIG.TOOLS.HUD_WIDTH_PX,
@@ -133,6 +141,12 @@ export const TOOL_HUD = {
     TABLE_EL_COL_PX: TOOL_HUD_TABLE_EL_COL_PX,
     TABLE_RANGE_COL_PX: TOOL_HUD_TABLE_RANGE_COL_PX,
     TABLE_COL_GAP_PX: TOOL_HUD_TABLE_COL_GAP_PX,
+    TABLE_ROW_GAP_PX: TOOL_HUD_TABLE_ROW_GAP_PX,
+    TABLE_ROW_PADDING_Y_PX: TOOL_HUD_TABLE_ROW_PADDING_Y_PX,
+    TABLE_ROW_PADDING_Y_COMPACT_PX: TOOL_HUD_TABLE_ROW_PADDING_Y_COMPACT_PX,
+    TABLE_ROW_LINE_HEIGHT: TOOL_HUD_TABLE_ROW_LINE_HEIGHT,
+    TABLE_ROW_MIN_HEIGHT_PX: TOOL_HUD_TABLE_ROW_MIN_HEIGHT_PX,
+    TABLE_ROW_MIN_HEIGHT_COMPACT_PX: TOOL_HUD_TABLE_ROW_MIN_HEIGHT_COMPACT_PX,
     TABLE_GRID_COLUMNS: `minmax(0, 1fr) ${TOOL_HUD_TABLE_AZ_COL_PX}px ${TOOL_HUD_TABLE_EL_COL_PX}px ${TOOL_HUD_TABLE_RANGE_COL_PX}px`,
     ACTION_BUTTON_HEIGHT_PX: 36,
     LOOK_ANGLE_DECIMALS: CONFIG.TOOLS.LOOK_ANGLE_DECIMALS,
@@ -287,22 +301,30 @@ const STRIP_TRANSITION = 'all 0.2s ease';
 export const toolbarStripHeightPx = (buttonSizePx: number = TOOLBAR.BUTTON_SIZE): number =>
     buttonSizePx + TOOLBAR.STRIP_PADDING * 2;
 
-export const toolHudMaxHeightPx = (): number => {
-    const rowCount = TOOL_HUD.HEADER_ROW_COUNT + TOOL_HUD.ACTION_ROW_COUNT + TOOL_HUD.VISIBLE_ROWS;
-    const handleExtraPx = TOOL_HUD_DRAG.HANDLE_HEIGHT_PX - TOOL_HUD.ROW_SIZE_PX;
+export const toolHudTableRowMinHeightPx = (isCompact: boolean): number =>
+    isCompact
+        ? TOOL_HUD.TABLE_ROW_MIN_HEIGHT_COMPACT_PX
+        : TOOL_HUD.TABLE_ROW_MIN_HEIGHT_PX;
+
+export const toolHudTableMaxHeightPx = (isCompact = false): number => {
+    const rowMinHeightPx = toolHudTableRowMinHeightPx(isCompact);
     return (
-        TOOL_HUD.PADDING_Y_PX * 2
-        + rowCount * TOOL_HUD.ROW_SIZE_PX
-        + (rowCount - 1) * DROPUP.GAP_PX
-        + handleExtraPx
+        TOOL_HUD.MUTED_SIZE_PX
+        + TOOL_HUD.VISIBLE_ROWS * rowMinHeightPx
+        + TOOL_HUD.VISIBLE_ROWS * TOOL_HUD.TABLE_ROW_GAP_PX
     );
 };
 
-const TOOL_HUD_TABLE_HEADER_ROWS = 1;
-
-export const toolHudTableMaxHeightPx = (): number => {
-    const tableRows = TOOL_HUD_TABLE_HEADER_ROWS + TOOL_HUD.VISIBLE_ROWS;
-    return tableRows * TOOL_HUD.ROW_SIZE_PX + (tableRows - 1) * DROPUP.GAP_PX;
+export const toolHudMaxHeightPx = (isCompact = false): number => {
+    const chromeRowCount = TOOL_HUD.HEADER_ROW_COUNT + TOOL_HUD.ACTION_ROW_COUNT;
+    const handleExtraPx = TOOL_HUD_DRAG.HANDLE_HEIGHT_PX - TOOL_HUD.ROW_SIZE_PX;
+    return (
+        TOOL_HUD.PADDING_Y_PX * 2
+        + chromeRowCount * TOOL_HUD.ROW_SIZE_PX
+        + chromeRowCount * DROPUP.GAP_PX
+        + handleExtraPx
+        + toolHudTableMaxHeightPx(isCompact)
+    );
 };
 
 export const hudOffsetBottomCss = (offsetPx: number): string =>

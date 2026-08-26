@@ -13,7 +13,7 @@ import {
 } from './database.js';
 
 const CELESTRAK_BASE_URL = 'https://celestrak.org/NORAD/elements/gp.php';
-const DELAY_BETWEEN_REQUESTS = 1000; // 1 saniye bekleme
+const DELAY_BETWEEN_REQUESTS = 1000;
 
 async function fetchGroupData(groupName) {
     const url = `${CELESTRAK_BASE_URL}?GROUP=${groupName}&FORMAT=tle`;
@@ -38,59 +38,60 @@ function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+async function processGroup(pool, groupName, satellites) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const category = getGroupCategory(groupName);
+        const categoryId = await insertCategory(client, category);
+        const groupId = await insertOrUpdateGroup(client, groupName, categoryId);
+
+        for (const satellite of satellites) {
+            await insertSatellite(client, satellite, groupId, groupName);
+        }
+
+        await updateGroupSatelliteCount(client, groupId, groupName);
+        await insertSyncHistory(client, groupName, satellites.length, 'success');
+        await client.query('COMMIT');
+        return category;
+    } catch (error) {
+        try {
+            await client.query('ROLLBACK');
+        } catch (rollbackError) {
+            console.error('Rollback failed:', rollbackError.message);
+        }
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
 async function main() {
     console.log('Celestrak Database Generator Started (Flattened Mode)\n');
     console.log(`Total groups to process: ${ALL_GROUPS.length}\n`);
 
-    // Veritabanını oluştur
-    const db = createDatabase();
+    const pool = await createDatabase();
 
     let successCount = 0;
     let errorCount = 0;
     let totalSatellites = 0;
 
     try {
-        // Transaction başlat
-        const processGroupMeta = db.transaction((groupName) => {
-            const category = getGroupCategory(groupName);
-            const categoryId = insertCategory(db, category);
-            const groupId = insertOrUpdateGroup(db, groupName, categoryId);
-            return { groupId, category };
-        });
-
-        const processSatellites = db.transaction((sats, groupId, groupName) => {
-            for (const satellite of sats) {
-                insertSatellite(db, satellite, groupId, groupName);
-            }
-        });
-
         for (let i = 0; i < ALL_GROUPS.length; i++) {
             const groupName = ALL_GROUPS[i];
 
             try {
-                // TLE verilerini çek
                 const tleText = await fetchGroupData(groupName);
-
-                // TLE'leri parse et
                 const satellites = parseTLEText(tleText);
 
                 if (satellites.length === 0) {
                     console.log(`No satellites found in ${groupName}`);
-                    insertSyncHistory(db, groupName, 0, 'empty');
+                    await insertSyncHistory(pool, groupName, 0, 'empty');
                     continue;
                 }
 
-                // Grup ve kategori bilgilerini ekle
-                const { groupId, category } = processGroupMeta(groupName);
-
-                // Uyduları ekle
-                processSatellites(satellites, groupId, groupName);
-
-                // Grup istatistiğini güncelle
-                updateGroupSatelliteCount(db, groupId, groupName);
-
-                // Sync geçmişini kaydet
-                insertSyncHistory(db, groupName, satellites.length, 'success');
+                const category = await processGroup(pool, groupName, satellites);
 
                 totalSatellites += satellites.length;
                 successCount++;
@@ -100,18 +101,16 @@ async function main() {
                 if (i < ALL_GROUPS.length - 1) {
                     await sleep(DELAY_BETWEEN_REQUESTS);
                 }
-
             } catch (error) {
                 errorCount++;
-                insertSyncHistory(db, groupName, 0, 'error', error.message);
+                await insertSyncHistory(pool, groupName, 0, 'error', error.message);
                 console.error(`Failed to process ${groupName}:`, error.message);
             }
         }
-
     } catch (error) {
         console.error('Fatal error:', error);
     } finally {
-        db.close();
+        await pool.end();
     }
 
     console.log('\n' + '='.repeat(60));
@@ -120,7 +119,7 @@ async function main() {
     console.log(`Successful groups: ${successCount}/${ALL_GROUPS.length}`);
     console.log(`Failed groups: ${errorCount}/${ALL_GROUPS.length}`);
     console.log(`Total satellites: ${totalSatellites} (denormalized)`);
-    console.log(`Database: celestrak.db`);
+    console.log('Database: PostgreSQL');
     console.log('='.repeat(60));
     console.log('\nDatabase generation completed!\n');
 }

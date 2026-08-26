@@ -79,6 +79,13 @@ const GYRO_LOOK_DEGENERATE_EPS = 1e-6;
 // Hold yaw when |el| is within this of zenith/nadir (horizontal = cos(el) < sin(hold)).
 const GYRO_AZIMUTH_HOLD_DEG = 8;
 const GYRO_AZIMUTH_HOLD_EPS = Math.sin(GYRO_AZIMUTH_HOLD_DEG * DEG_TO_RAD);
+const GYRO_AZIMUTH_JUMP_DEG = 45;
+const GYRO_AZIMUTH_JUMP_RAD = GYRO_AZIMUTH_JUMP_DEG * DEG_TO_RAD;
+const GYRO_HORIZON_EL_DEG = 20;
+const GYRO_HORIZON_EL_RAD = GYRO_HORIZON_EL_DEG * DEG_TO_RAD;
+// Frame-dt exponential look smoothing. iOS north offset frozen after this many samples.
+const GYRO_SMOOTHING_TIME_CONSTANT_MS = 120;
+const GYRO_COMPASS_CALIBRATION_SAMPLES = 10;
 
 // Observer-sky POV az/el graticule (topocentric, nothing below the horizon).
 const SKY_GRID_AZIMUTH_STEP_DEG = 30;
@@ -142,12 +149,12 @@ const RADAR_GUIDE_COLOR_FAR_KM = RADAR_GUIDE_SHOW_KM;
 
 // Selected-sat nadir overlay (not a real light). Warm spotlight, distinct from
 // orbit blue, ground-track pink, footprint amber, and radar green.
-const NADIR_COLOR = 0xffe9b0;
-const NADIR_DROP_OPACITY = 0.85;
+const NADIR_COLOR =0xffffff;
+const NADIR_DROP_OPACITY = 0.1;
 const NADIR_POOL_RADIUS_KM = 250;
-const NADIR_POOL_OPACITY = 0.55;
+const NADIR_POOL_OPACITY = 0.05;
 const NADIR_POOL_SEGMENTS = 48;
-const NADIR_MARKER_RADIUS_KM = 80;
+const NADIR_MARKER_RADIUS_KM = 10;
 const NADIR_MARKER_STROKE_HALF_SCENE = 0.0012;
 const NADIR_SURFACE_LIFT = 0.005;
 const NADIR_RENDER_ORDER = 997;
@@ -414,6 +421,10 @@ export const CONFIG = {
         FULL_TURN_DEG: GYRO_FULL_TURN_DEG,
         LOOK_DEGENERATE_EPS: GYRO_LOOK_DEGENERATE_EPS,
         AZIMUTH_HOLD_EPS: GYRO_AZIMUTH_HOLD_EPS,
+        AZIMUTH_JUMP_RAD: GYRO_AZIMUTH_JUMP_RAD,
+        HORIZON_EL_RAD: GYRO_HORIZON_EL_RAD,
+        SMOOTHING_TIME_CONSTANT_MS: GYRO_SMOOTHING_TIME_CONSTANT_MS,
+        COMPASS_CALIBRATION_SAMPLES: GYRO_COMPASS_CALIBRATION_SAMPLES,
     },
 
     // Local az/el dome at the geographic observer while skyInteriorView is on.

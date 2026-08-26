@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 
-export type SelectedOverlayId = 'orbit' | 'groundTrack' | 'footprint' | 'trail';
+export type SelectedOverlayId = 'orbit' | 'groundTrack' | 'nadir' | 'footprint' | 'trail';
 
 export interface SelectedOverlayVisibility {
     orbit: boolean;
     groundTrack: boolean;
+    nadir: boolean;
     footprint: boolean;
     trail: boolean;
 }
@@ -12,6 +13,7 @@ export interface SelectedOverlayVisibility {
 const DEFAULT_SELECTED_OVERLAY_VISIBILITY: SelectedOverlayVisibility = {
     orbit: true,
     groundTrack: true,
+    nadir: true,
     footprint: true,
     trail: true,
 };
@@ -21,6 +23,7 @@ let sessionOverlayVisibility: SelectedOverlayVisibility = {
 };
 
 const readSessionOverlayVisibility = (): SelectedOverlayVisibility => ({
+    ...DEFAULT_SELECTED_OVERLAY_VISIBILITY,
     ...sessionOverlayVisibility,
 });
 
@@ -34,6 +37,7 @@ export const useSelectedOverlayVisibility = () => {
     const toggleOverlay = useCallback((id: SelectedOverlayId) => {
         setVisibility((current) => {
             const next: SelectedOverlayVisibility = {
+                ...DEFAULT_SELECTED_OVERLAY_VISIBILITY,
                 ...current,
                 [id]: !current[id],
             };

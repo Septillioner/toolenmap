@@ -1,12 +1,12 @@
 import React from 'react';
 import { CONFIG } from '../../../../config';
 import type { RadarNearbySatellite, RadarSatLocation } from '../hooks/useRadar';
+import { useHudLayout } from '../hooks/useHudLayout';
 import type { ObserverLocation, ToolOrigin } from '../tools/types';
 import ToolHud from '../tools/ToolHud';
 import type { NextPassHint } from '../../../../utils/nextPass';
 import { formatObserverCoordinates } from '../../../../utils/observerLocation';
 import {
-    DROPUP,
     HUD_COLORS,
     HUD_FONT,
     TOOL_HUD,
@@ -128,6 +128,7 @@ const RadarHud: React.FC<RadarHudProps> = ({
     passHint,
     onPassHintClick,
 }) => {
+    const { isCompact } = useHudLayout();
     const hasRadarOrigin = radarTarget != null;
     const listedCount = nearby.length;
     const rangeLabel = hasRadarOrigin
@@ -207,9 +208,9 @@ const RadarHud: React.FC<RadarHudProps> = ({
                 style={{
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: `${DROPUP.GAP_PX}px`,
+                    gap: `${TOOL_HUD.TABLE_ROW_GAP_PX}px`,
                     minHeight: 0,
-                    maxHeight: `${toolHudTableMaxHeightPx()}px`,
+                    maxHeight: `${toolHudTableMaxHeightPx(isCompact)}px`,
                     overflowY: 'auto',
                 }}
             >
@@ -247,7 +248,7 @@ const RadarHud: React.FC<RadarHudProps> = ({
                             role="row"
                             className={HUD_FOCUSABLE_CLASS}
                             onClick={() => onNearbyClick(entry.noradId)}
-                            style={toolHudTableRowStyle(isSelected)}
+                            style={toolHudTableRowStyle(isSelected, isCompact)}
                         >
                             <span role="cell" style={toolHudTableNameStyle}>
                                 {entry.name}

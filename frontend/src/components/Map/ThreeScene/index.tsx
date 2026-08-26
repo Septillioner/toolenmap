@@ -28,6 +28,7 @@ import { useRadar } from './hooks/useRadar';
 import { useSkyGrid } from './hooks/useSkyGrid';
 import { useSelectionRing } from './hooks/useSelectionRing';
 import { useSelectedFootprint } from './hooks/useSelectedFootprint';
+import { useSelectedNadir } from './hooks/useSelectedNadir';
 import { useSelectedTrail } from './hooks/useSelectedTrail';
 import { useGroundTrack } from './hooks/useGroundTrack';
 import { useHoverNameLabel } from './hooks/useHoverNameLabel';
@@ -467,6 +468,19 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         updateSelectedFootprintRef.current = updateSelectedFootprint;
     });
 
+    const { updateSelectedNadir } = useSelectedNadir(
+        sceneContext,
+        satelliteContext,
+        selectedSatellite || null,
+        overlayHostRef,
+        isSceneReady,
+        overlayVisibility.nadir,
+    );
+    const updateSelectedNadirRef = useRef(updateSelectedNadir);
+    useEffect(() => {
+        updateSelectedNadirRef.current = updateSelectedNadir;
+    });
+
     useGroundTrack(
         sceneRef,
         selectedSatellite || null,
@@ -751,6 +765,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             updateSelectionRingRef.current(renderer.domElement.clientHeight);
             if (overlayVisibilityRef.current.footprint) {
                 updateSelectedFootprintRef.current();
+            }
+            if (overlayVisibilityRef.current.nadir) {
+                updateSelectedNadirRef.current();
             }
             if (overlayVisibilityRef.current.trail) {
                 updateSelectedTrailRef.current();
