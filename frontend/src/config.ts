@@ -87,6 +87,11 @@ const GYRO_HORIZON_EL_RAD = GYRO_HORIZON_EL_DEG * DEG_TO_RAD;
 const GYRO_SMOOTHING_TIME_CONSTANT_MS = 120;
 const GYRO_COMPASS_CALIBRATION_SAMPLES = 10;
 
+// Observer-sky POV: CSS-composite the rear camera under the canvas (not true AR).
+const POV_CAMERA_SCENE_OPACITY = 0.5;
+const POV_CAMERA_SCENE_OPAQUE = 1;
+const POV_CAMERA_VIDEO_OPACITY = 1;
+
 // Observer-sky POV az/el graticule (topocentric, nothing below the horizon).
 const SKY_GRID_AZIMUTH_STEP_DEG = 30;
 const SKY_GRID_ELEVATION_STEP_DEG = 15;
@@ -426,6 +431,15 @@ export const CONFIG = {
         HORIZON_EL_RAD: GYRO_HORIZON_EL_RAD,
         SMOOTHING_TIME_CONSTANT_MS: GYRO_SMOOTHING_TIME_CONSTANT_MS,
         COMPASS_CALIBRATION_SAMPLES: GYRO_COMPASS_CALIBRATION_SAMPLES,
+    },
+
+    // Rear-camera feed under the canvas while skyInteriorView is on.
+    // Permission is requested only from the toolbar button (iOS user-gesture).
+    // Not optical AR: FOV is not matched; SCENE.ALPHA stays false.
+    POV_CAMERA: {
+        SCENE_OPACITY: POV_CAMERA_SCENE_OPACITY,
+        SCENE_OPAQUE: POV_CAMERA_SCENE_OPAQUE,
+        VIDEO_OPACITY: POV_CAMERA_VIDEO_OPACITY,
     },
 
     // Local az/el dome at the geographic observer while skyInteriorView is on.

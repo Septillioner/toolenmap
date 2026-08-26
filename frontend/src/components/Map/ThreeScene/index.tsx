@@ -23,6 +23,7 @@ import { useInteraction } from './hooks/useInteraction';
 import { useCameraAnimation, type HomeFocusRequest } from './hooks/useCameraAnimation';
 import { useFollowSatellite } from './hooks/useFollowSatellite';
 import { useCameraOrbitMode } from './hooks/useCameraOrbitMode';
+import { usePovCameraFeed } from './hooks/usePovCameraFeed';
 import { useAllOrbits } from './hooks/useAllOrbits';
 import { useRadar } from './hooks/useRadar';
 import { useSkyGrid } from './hooks/useSkyGrid';
@@ -376,6 +377,14 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         focusFlightUntilMsRef,
         selectedSatellite?.noradId ?? null,
     );
+    const {
+        videoRef,
+        isCameraEnabled,
+        isCameraFeedActive,
+        canEnableCamera,
+        cameraButtonTitle,
+        toggleCamera,
+    } = usePovCameraFeed(isSkyInteriorView);
     const applyOrbitPivotRef = useRef(applyOrbitPivot);
     applyOrbitPivotRef.current = applyOrbitPivot;
     const applyOrbitLookRef = useRef(applyOrbitLook);
@@ -912,7 +921,38 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             ref={hudRootRef}
             style={{ position: 'relative', width: '100vw', height: '100dvh', overflow: 'hidden', background: '#000' }}
         >
-            <div ref={sceneContext.containerRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />
+            {isCameraFeedActive && (
+                <video
+                    ref={videoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    aria-hidden="true"
+                    style={{
+                        position: 'absolute',
+                        inset: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        opacity: CONFIG.POV_CAMERA.VIDEO_OPACITY,
+                        zIndex: HUD_STACK.CAMERA_FEED_Z_INDEX,
+                        pointerEvents: 'none',
+                    }}
+                />
+            )}
+            <div
+                ref={sceneContext.containerRef}
+                style={{
+                    position: 'relative',
+                    zIndex: HUD_STACK.SCENE_CANVAS_Z_INDEX,
+                    width: '100%',
+                    height: '100%',
+                    touchAction: 'none',
+                    opacity: isCameraFeedActive
+                        ? CONFIG.POV_CAMERA.SCENE_OPACITY
+                        : CONFIG.POV_CAMERA.SCENE_OPAQUE,
+                }}
+            />
 
             {!selectedSatellite && (
                 <div
@@ -984,6 +1024,15 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 gyroButtonTitle={gyroButtonTitle}
                 onGyroToggle={() => {
                     void toggleGyro();
+                }}
+                isCameraEnabled={isCameraEnabled}
+                canEnableCamera={canEnableCamera}
+                cameraButtonTitle={cameraButtonTitle}
+                onCameraToggle={() => {
+                    if (!isCameraEnabled && !isGyroEnabled) {
+                        void toggleGyro();
+                    }
+                    void toggleCamera();
                 }}
                 allOrbitsEnabled={allOrbitsEnabled}
                 onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}

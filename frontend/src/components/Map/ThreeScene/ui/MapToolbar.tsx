@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CodeXml, Compass, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
+import { Camera, CodeXml, Compass, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
 import LayerPanel from './LayerPanel';
 import ColorModeDropup from './ColorModeDropup';
 import ColorScaleLegend from './ColorScaleLegend';
@@ -84,6 +84,10 @@ interface MapToolbarProps {
     canEnableGyro: boolean;
     gyroButtonTitle: string;
     onGyroToggle: () => void;
+    isCameraEnabled: boolean;
+    canEnableCamera: boolean;
+    cameraButtonTitle: string;
+    onCameraToggle: () => void;
     allOrbitsEnabled: boolean;
     onAllOrbitsToggle: () => void;
     activeToolId: ToolId;
@@ -190,6 +194,10 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     canEnableGyro,
     gyroButtonTitle,
     onGyroToggle,
+    isCameraEnabled,
+    canEnableCamera,
+    cameraButtonTitle,
+    onCameraToggle,
     allOrbitsEnabled,
     onAllOrbitsToggle,
     activeToolId,
@@ -275,6 +283,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     const showFollow = (canFollow || isFollowing) && cameraOrbitMode !== CameraOrbitMode.Pov;
     const showLockPov = isSkyInteriorView && (canLockPov || isPovLookLocked);
     const showGyro = isSkyInteriorView;
+    const showCamera = isSkyInteriorView;
     const hudStackOffsetPx = toolHudStackOffsetPx(isToolHudOpen);
     const isToolActive = activeToolId !== 'none';
     const developerToolsLeftPx = isToolHudOpen
@@ -298,7 +307,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
             observer.disconnect();
             root.style.removeProperty(HUD_TOOLBAR_HEIGHT_VAR);
         };
-    }, [buttonSizePx, hudRootRef, isCompact, showFollow, showLockPov, showGyro, showDeveloperTools]);
+    }, [buttonSizePx, hudRootRef, isCompact, showFollow, showLockPov, showGyro, showCamera, showDeveloperTools]);
 
     return (
         <div
@@ -415,6 +424,22 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     }}
                 >
                     <Compass size={TOOLBAR.ICON_SIZE} />
+                </ToolbarIconButton>
+            )}
+
+            {showCamera && (
+                <ToolbarIconButton
+                    title={cameraButtonTitle}
+                    ariaLabel={cameraButtonTitle}
+                    ariaPressed={isCameraEnabled}
+                    active={isCameraEnabled}
+                    disabled={!canEnableCamera && !isCameraEnabled}
+                    buttonSizePx={buttonSizePx}
+                    onClick={() => {
+                        void onCameraToggle();
+                    }}
+                >
+                    <Camera size={TOOLBAR.ICON_SIZE} />
                 </ToolbarIconButton>
             )}
 

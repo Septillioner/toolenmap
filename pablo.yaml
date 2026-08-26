@@ -1,0 +1,52 @@
+name: "toolenmap"
+version: "1.0.0"
+
+credentials:
+    ssh-lysep-com:
+        type: ssh
+        username: root
+        key: "~/.ssh/id_ed25519"
+
+profiles:
+  frontend:
+    type: static
+    environments:
+      production:
+        build:
+          path: "frontend"
+          command: "npm run build"
+        variables:
+            VITE_ALLOW_REGISTRATION: false
+            NODE_ENV: production
+            VITE_API_BASE_URL: https://toolenmap.lysep.com/api
+        remote:
+          host: lysep.com
+          credential: ssh-lysep-com
+        deploy:
+            source:
+              dir: "frontend/dist"
+            target_path: "/mnt/lysep_master/lysep_production/main-nginx/html/toolenmap.lysep.com"
+            strategy: overwrite
+            verify_checksum: true
+  backend:
+    type: docker
+    git:
+        repo: "https://git.lysep.com/septillioner/toolenmapv2.git"
+        branch: "main"
+    environments:
+        api:
+            remote:
+                host: lysep.com
+                credential: ssh-lysep-com
+            deploy:
+                target_path: "/mnt/lysep_master/lysep_production/toolenmapv2"
+                docker:
+                  compose_file: "docker-compose.prod.yml"
+                  build: true
+                  stop_before_sync: true
+                  
+            
+sequences:
+  full:
+    - frontend/production
+    - backend/api

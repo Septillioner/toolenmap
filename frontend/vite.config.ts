@@ -15,6 +15,7 @@ const PRODUCTION_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
   "connect-src 'self'",
+  "media-src 'self' blob: mediastream:",
   "font-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",

@@ -41,7 +41,7 @@ Backend **yörünge propagate etmez**. TLE satırları ve orbital alanlar JSON i
 | [`backend/src/controllers/geoipController.js`](backend/src/controllers/geoipController.js) | Client-IP → lat/lng |
 | [`backend/src/controllers/healthController.js`](backend/src/controllers/healthController.js) | DB ping + TLE yaşı |
 | [`shared/constants.json`](shared/constants.json) | Cap’ler (frontend ile ortak) |
-| [`database/schema.sql`](database/schema.sql) | Docker ilk init; migration ile senkron tut |
+| [`database/schema.sql`](database/schema.sql) | Referans DDL; şema Knex migrate |
 | [`database_generator/`](database_generator/) | Celestrak → Postgres yazıcı (`pg`, Knex değil) |
 
 Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rate-limit`, `geoip-lite`, `dotenv`. TypeScript yok. Test script’i placeholder. Deploy sonrası: `cd backend && npm run migrate`.
@@ -133,16 +133,16 @@ Tehdit modeli (bugün): kimlik avı / admin panel yok. Asıl saldırı **tarama 
 | `HOST` | Varsayılan `127.0.0.1` |
 | `TRUST_PROXY` | `1` = proxy arkasında |
 | `CORS_ORIGINS` | Virgüllü allowlist |
-| `DATABASE_URL` veya `POSTGRES_*` | Bağlantı |
+| `DATABASE_URL` veya `POSTGRES_*` | Bağlantı (backend `.env`) |
+| `POSTGRES_DATA` | Compose host bind path (kök `.env`, varsayılan `./postgres_data`) |
 
 Boot’ta Knex `SELECT 1` loglar; bağlantı kopuksa process **yine dinler**, satellit rotaları 500 döner. Health 503 verir — LB buna bakmalı.
 
 ### Postgres
 
-- Compose: `postgres:16`, volume `postgres_data`, init `database/schema.sql`.
-- Backend şema: `cd backend && npm run migrate` (`knex_migrations`). Docker init ve ilk migration aynı DDL (`IF NOT EXISTS`); mevcut dolu DB güvenli.
-- Generator aynı DB’ye yazar (`pg`, Knex değil); `CREATE TABLE IF NOT EXISTS` + UPSERT. Cron: [`database_generator/crontab.example`](database_generator/crontab.example). Başarısız grupta `exitCode=1`.
-- Yeni kolon/tablo: önce Knex migration, sonra `database/schema.sql` kopyala (drift yok).
+- Compose: `postgres:16`, data bind `${POSTGRES_DATA:-./postgres_data}` (kök `.env`). Şema: `cd backend && npm run migrate` (`knex_migrations`); boş volume’da migrate zorunlu.
+- Generator aynı DB’ye yazar (`pg`, Knex değil); UPSERT. Cron: [`database_generator/crontab.example`](database_generator/crontab.example). Başarısız grupta `exitCode=1`.
+- Yeni kolon/tablo: Knex migration. `database/schema.sql` referans dump; compose onu init etmez.
 
 ### Önerilen production diyagramı
 

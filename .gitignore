@@ -44,6 +44,7 @@ frontend/.env
 .cursor/
 
 # Generated / local databases
+postgres_data/
 *.db
 *.db-wal
 *.db-shm
