@@ -14,6 +14,7 @@ const {
 } = require('../ingestion/syncService');
 const { knex } = require('../db');
 const { ALL_GROUPS } = require('../ingestion/groups');
+const { getCelestrakGroupUrl } = require('../ingestion/celestrakClient');
 
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
@@ -100,6 +101,9 @@ exports.triggerSync = async (req, res) => {
         } catch (error) {
             res.status(HTTP_INTERNAL_SERVER_ERROR).json({
                 error: `Failed to sync group ${singleGroup}: ${error.message}`,
+                group: singleGroup,
+                url: error.url || getCelestrakGroupUrl(singleGroup),
+                status: error.status || null,
             });
         }
         return;

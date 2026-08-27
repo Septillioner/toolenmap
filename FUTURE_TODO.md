@@ -1,0 +1,2 @@
+-zoom in POV mode
+-crosshair and sattelite locking not working properly

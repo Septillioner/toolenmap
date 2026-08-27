@@ -10,6 +10,7 @@ import {
     ChevronDown,
     ChevronRight,
     Database,
+    ExternalLink,
     Layers,
     Loader2,
     Play,
@@ -392,29 +393,42 @@ export default function OverviewView({
                                                                     <AlertCircle size={ICON_SIZE_SMALL_PX} />
                                                                     <span>{isError ? 'Error Diagnostic' : 'Diagnostic Info'}</span>
                                                                 </div>
-                                                                {onTriggerSync && (
-                                                                    <button
-                                                                        type="button"
-                                                                        className="btn secondary small"
-                                                                        disabled={isEngineRunning}
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            void onTriggerSync(item.group_name);
-                                                                        }}
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                                    <a
+                                                                        href={`https://celestrak.org/NORAD/elements/gp.php?GROUP=${encodeURIComponent(item.group_name)}&FORMAT=tle`}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="btn ghost small"
+                                                                        onClick={(e) => e.stopPropagation()}
+                                                                        title={`Open Celestrak endpoint for ${item.group_name} in new tab`}
                                                                     >
-                                                                        {isRetrying ? (
-                                                                            <>
-                                                                                <Loader2 size={ICON_SIZE_SMALL_PX} className="spinning" />
-                                                                                <span>Retrying...</span>
-                                                                            </>
-                                                                        ) : (
-                                                                            <>
-                                                                                <RotateCcw size={ICON_SIZE_SMALL_PX} />
-                                                                                <span>Retry</span>
-                                                                            </>
-                                                                        )}
-                                                                    </button>
-                                                                )}
+                                                                        <ExternalLink size={ICON_SIZE_SMALL_PX} />
+                                                                        <span>Open URL</span>
+                                                                    </a>
+                                                                    {onTriggerSync && (
+                                                                        <button
+                                                                            type="button"
+                                                                            className="btn secondary small"
+                                                                            disabled={isEngineRunning}
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                void onTriggerSync(item.group_name);
+                                                                            }}
+                                                                        >
+                                                                            {isRetrying ? (
+                                                                                <>
+                                                                                    <Loader2 size={ICON_SIZE_SMALL_PX} className="spinning" />
+                                                                                    <span>Retrying...</span>
+                                                                                </>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <RotateCcw size={ICON_SIZE_SMALL_PX} />
+                                                                                    <span>Retry</span>
+                                                                                </>
+                                                                            )}
+                                                                        </button>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                             <div className="error-detail-pre" style={{ margin: 0 }}>
                                                                 {item.error_message}

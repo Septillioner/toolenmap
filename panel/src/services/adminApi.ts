@@ -73,6 +73,9 @@ export interface SatelliteGroupInfo {
 export interface FailedGroupInfo {
     group: string;
     error: string;
+    url?: string;
+    method?: string;
+    status?: number | null;
     stack?: string;
     timestamp?: string;
 }

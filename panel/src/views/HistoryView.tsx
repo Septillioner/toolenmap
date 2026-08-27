@@ -10,6 +10,7 @@ import {
     ChevronDown,
     ChevronRight,
     Copy,
+    ExternalLink,
     History,
     Loader2,
     RefreshCw,
@@ -354,6 +355,17 @@ export default function HistoryView({
                                                                 </span>
                                                             </div>
                                                             <div className="error-detail-actions">
+                                                                <a
+                                                                    href={`https://celestrak.org/NORAD/elements/gp.php?GROUP=${encodeURIComponent(item.group_name)}&FORMAT=tle`}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="btn ghost small"
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    title={`Open Celestrak endpoint for ${item.group_name} in new tab`}
+                                                                >
+                                                                    <ExternalLink size={ICON_SIZE_SMALL_PX} />
+                                                                    <span>Open URL</span>
+                                                                </a>
                                                                 <button
                                                                     type="button"
                                                                     className="btn ghost small"

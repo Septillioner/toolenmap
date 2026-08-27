@@ -9,6 +9,7 @@ import {
     Check,
     Copy,
     Database,
+    ExternalLink,
     ListFilter,
     Loader2,
     Play,
@@ -407,6 +408,18 @@ export default function SyncHubView({
                                             )}
                                         </div>
                                         <div className="failed-group-actions">
+                                            {item.url && (
+                                                <a
+                                                    href={item.url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="btn ghost small"
+                                                    title={`Open Celestrak endpoint in new tab: ${item.url}`}
+                                                >
+                                                    <ExternalLink size={ICON_SIZE_SMALL_PX} />
+                                                    <span>Open URL</span>
+                                                </a>
+                                            )}
                                             <button
                                                 type="button"
                                                 className="btn ghost small"

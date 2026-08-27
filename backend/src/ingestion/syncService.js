@@ -1,7 +1,15 @@
 const { knex } = require('../db');
 const { ALL_GROUPS, getGroupCategory } = require('./groups');
 const { parseTLEText } = require('./tleParser');
-const { fetchGroupTle, sleep, DEFAULT_DELAY_BETWEEN_REQUESTS_MS } = require('./celestrakClient');
+const {
+    fetchGroupTle,
+    sleep,
+    getCelestrakGroupUrl,
+    DEFAULT_DELAY_BETWEEN_REQUESTS_MS,
+    HTTP_METHOD_GET,
+    FORMAT_TLE,
+    MAX_ERROR_SNIPPET_LENGTH,
+} = require('./celestrakClient');
 
 const BATCH_CHUNK_SIZE = 100;
 const SYNC_STATUS_SUCCESS = 'success';
@@ -132,18 +140,24 @@ async function recordSyncHistory(groupName, count, status, errorMessage = null) 
 }
 
 async function syncGroup(groupName) {
+    const requestUrl = getCelestrakGroupUrl(groupName, FORMAT_TLE);
+
     try {
         const tleText = await fetchGroupTle(groupName);
         const satellites = parseTLEText(tleText);
 
         if (satellites.length === 0) {
-            let emptyReason = `No valid TLE satellite records found in Celestrak response for group "${groupName}"`;
+            const requestHeader = `Request: ${HTTP_METHOD_GET} ${requestUrl}\nParameters: GROUP=${groupName}, FORMAT=${FORMAT_TLE}`;
+            let emptyReason = `No valid TLE satellite records found in Celestrak response for group "${groupName}"\n${requestHeader}`;
+
             if (!tleText || tleText.trim() === '') {
-                emptyReason = `Celestrak returned an empty payload for group "${groupName}"`;
+                emptyReason = `Celestrak returned an empty payload for group "${groupName}"\n${requestHeader}`;
             } else if (tleText.includes('<html') || tleText.includes('<!DOCTYPE') || tleText.includes('<title>')) {
-                emptyReason = `Celestrak returned an HTML error/maintenance page instead of raw TLE data for group "${groupName}"`;
+                const preview = tleText.trim().slice(0, MAX_ERROR_SNIPPET_LENGTH);
+                emptyReason = `Celestrak returned an HTML error/maintenance page instead of raw TLE data for group "${groupName}"\n${requestHeader}\nResponse: ${preview}`;
             } else if (/No GP data found/i.test(tleText)) {
-                emptyReason = `Celestrak reported: No GP data found for group "${groupName}"`;
+                const preview = tleText.trim().slice(0, MAX_ERROR_SNIPPET_LENGTH);
+                emptyReason = `Celestrak reported: No GP data found for group "${groupName}"\n${requestHeader}\nResponse: ${preview}`;
             }
 
             await recordSyncHistory(groupName, 0, SYNC_STATUS_EMPTY, emptyReason);
@@ -153,6 +167,7 @@ async function syncGroup(groupName) {
                 satelliteCount: 0,
                 status: SYNC_STATUS_EMPTY,
                 reason: emptyReason,
+                url: requestUrl,
             };
         }
 
@@ -179,6 +194,7 @@ async function syncGroup(groupName) {
             category,
             satelliteCount: satellites.length,
             status: SYNC_STATUS_SUCCESS,
+            url: requestUrl,
         };
     } catch (error) {
         await recordSyncHistory(groupName, 0, SYNC_STATUS_ERROR, error.message).catch(() => {});
@@ -231,6 +247,9 @@ async function syncAllGroups(options = {}) {
                 const failedEntry = {
                     group: groupName,
                     error: error.message || String(error),
+                    url: error.url || getCelestrakGroupUrl(groupName, FORMAT_TLE),
+                    method: error.method || HTTP_METHOD_GET,
+                    status: error.status || null,
                     timestamp: new Date().toISOString(),
                 };
                 failedGroups.push(failedEntry);

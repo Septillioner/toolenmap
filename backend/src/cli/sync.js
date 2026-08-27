@@ -42,7 +42,8 @@ async function main() {
             if (summary.errorCount > 0) {
                 console.error('\nFailed group details:');
                 for (const item of summary.failedGroups) {
-                    console.error(`- ${item.group}: ${item.error}`);
+                    console.error(`\n--- Group: ${item.group} ---`);
+                    console.error(item.error);
                 }
                 process.exitCode = 1;
             }
