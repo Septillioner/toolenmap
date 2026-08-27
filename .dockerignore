@@ -1,0 +1,10 @@
+.git
+.cursor
+**/.env
+**/.env.*
+**/node_modules
+frontend
+postgres_data
+database_generator
+**/*.md
+pablo.yaml

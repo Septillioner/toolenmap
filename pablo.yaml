@@ -41,7 +41,7 @@ profiles:
             deploy:
                 target_path: "/mnt/lysep_master/lysep_production/toolenmapv2"
                 docker:
-                  compose_file: "docker-compose.prod.yml"
+                  compose_file: "docker-compose.yml"
                   build: true
                   stop_before_sync: true
                   

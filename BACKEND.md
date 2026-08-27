@@ -1,7 +1,7 @@
 # ToolenMap — Backend analiz raporu
 
 Tarih: 2026-08-26.
-Kapsam: `backend/` (Express API), PostgreSQL şema (`database/schema.sql`), TLE yazıcı (`database_generator/`), Docker Postgres (`docker-compose.yml`).
+Kapsam: `backend/` (Express API), PostgreSQL şema (`database/schema.sql`), TLE yazıcı (`database_generator/`), Docker stack (`docker-compose.yml`: Postgres + API).
 İlgili: üretim checklist ve ürün vizyonu → [`PRODUCTION.md`](PRODUCTION.md). Bu dosya backend’in mimari / güvenlik / operasyon fotoğrafıdır.
 
 ## Özet karar
@@ -30,6 +30,8 @@ Backend **yörünge propagate etmez**. TLE satırları ve orbital alanlar JSON i
 
 | Yol | Görev |
 |-----|--------|
+| [`backend/Dockerfile`](backend/Dockerfile) | API image (context repo root: `shared/` + `backend/`) |
+| [`backend/docker-entrypoint.sh`](backend/docker-entrypoint.sh) | `knex migrate:latest` then `node server.js` |
 | [`backend/server.js`](backend/server.js) | Boot, listen, `/health`, `/api` mount |
 | [`backend/src/httpSecurity.js`](backend/src/httpSecurity.js) | Trust proxy, helmet, CORS, rate-limit factory |
 | [`backend/knexfile.js`](backend/knexfile.js) | Knex client/connection; `npm run migrate` |
@@ -44,7 +46,7 @@ Backend **yörünge propagate etmez**. TLE satırları ve orbital alanlar JSON i
 | [`database/schema.sql`](database/schema.sql) | Referans DDL; şema Knex migrate |
 | [`database_generator/`](database_generator/) | Celestrak → Postgres yazıcı (`pg`, Knex değil) |
 
-Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rate-limit`, `geoip-lite`, `dotenv`. TypeScript yok. Test script’i placeholder. Deploy sonrası: `cd backend && npm run migrate`.
+Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rate-limit`, `geoip-lite`, `dotenv`. TypeScript yok. Test script’i placeholder. Compose backend start: migrate + `node server.js`. Bare Node: `cd backend && npm run migrate`.
 
 ## HTTP yüzeyi
 
@@ -125,37 +127,36 @@ Tehdit modeli (bugün): kimlik avı / admin panel yok. Asıl saldırı **tarama 
 
 ## Operasyon
 
-### Env ([`backend/.env.example`](backend/.env.example))
+### Env (kök [`.env.example`](.env.example); bare Node also [`backend/.env.example`](backend/.env.example))
 
 | Değişken | Anlam |
 |----------|--------|
-| `PORT` | Varsayılan 5001 |
-| `HOST` | Varsayılan `127.0.0.1` |
+| `PORT` | API listen / publish, varsayılan 5001 |
+| `HOST` | Bare Node listen; varsayılan `127.0.0.1`. Compose container always `0.0.0.0` |
+| `API_BIND` | Compose host bind for published port; varsayılan `127.0.0.1` |
 | `TRUST_PROXY` | `1` = proxy arkasında |
 | `CORS_ORIGINS` | Virgüllü allowlist |
-| `DATABASE_URL` veya `POSTGRES_*` | Bağlantı (backend `.env`) |
+| `DATABASE_URL` veya `POSTGRES_*` | Host Node / generator: `127.0.0.1`. Compose backend: `postgres:5432` (servis adı) |
 | `POSTGRES_DATA` | Compose host bind path (kök `.env`, varsayılan `./postgres_data`) |
 
 Boot’ta Knex `SELECT 1` loglar; bağlantı kopuksa process **yine dinler**, satellit rotaları 500 döner. Health 503 verir — LB buna bakmalı.
 
 ### Postgres
 
-- Compose: `postgres:16`, data bind `${POSTGRES_DATA:-./postgres_data}` (kök `.env`). Şema: `cd backend && npm run migrate` (`knex_migrations`); boş volume’da migrate zorunlu.
-- Generator aynı DB’ye yazar (`pg`, Knex değil); UPSERT. Cron: [`database_generator/crontab.example`](database_generator/crontab.example). Başarısız grupta `exitCode=1`.
-- Yeni kolon/tablo: Knex migration. `database/schema.sql` referans dump; compose onu init etmez.
+- Compose: `postgres:16` + `backend` (build `backend/Dockerfile`). Data bind `${POSTGRES_DATA:-./postgres_data}` (kök `.env`). Backend `depends_on` healthy Postgres; entrypoint migrate (`knex_migrations`) then listen.
+- Generator host’tan aynı DB’ye yazar (`pg`, Knex değil); UPSERT. Cron: [`database_generator/crontab.example`](database_generator/crontab.example). Başarısız grupta `exitCode=1`.
+- Yeni kolon/tablo: Knex migration. `database/schema.sql` referans dump.
 
 ### Önerilen production diyagramı
 
 ```
 Internet → HTTPS proxy (sen)
               /        → frontend/dist
-              /api,/health → 127.0.0.1:5001
-         → node backend
-         → Postgres (internal)
-         → cron: database_generator
+              /api,/health → 127.0.0.1:5001  (API_BIND)
+         → compose: backend container (HOST 0.0.0.0)
+         → compose: Postgres (hostname postgres)
+         → cron: database_generator (host → POSTGRES_PORT)
 ```
-
-Backend container’ı zorunlu değil; tek Node + Compose Postgres yeter. İleride API’yi de compose’a almak deployment birliğini artırır.
 
 ## Kod kalitesi (backend)
 
@@ -185,8 +186,8 @@ Bunlar obfuscation değil; **sunucuda kalan değer**.
 ### Operatör (kod dışı)
 
 - [ ] HTTPS reverse proxy → `127.0.0.1:5001`
-- [ ] `NODE_ENV=production`, güçlü `DATABASE_URL`, `TRUST_PROXY=1` (proxy varsa)
-- [ ] `cd backend && npm run migrate` (Knex)
+- [ ] `NODE_ENV=production`, güçlü Postgres şifresi, `TRUST_PROXY=1` (proxy varsa)
+- [ ] `docker compose up -d --build` (migrate container start)
 - [ ] Postgres public port kapalı; yedekleme
 - [ ] TLE cron (`crontab.example`) + `/health` alert
 

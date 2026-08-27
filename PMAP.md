@@ -8,11 +8,12 @@ Production go/no-go, güvenlik, kod gizleme ve ticari hizalama: `PRODUCTION.md` 
 Backend mimari / API / DB / ops analizi: `BACKEND.md` (2026-08-26).
 
 Deploy / HTTP (backend):
-- Default `HOST=127.0.0.1`, `PORT` from env. LAN: `HOST=0.0.0.0`.
+- Compose (`docker-compose.yml`): `postgres` + `backend`. Image context is repo root (`backend/Dockerfile` copies `shared/` + `backend/`). Container `HOST=0.0.0.0`; published `${API_BIND:-127.0.0.1}:${PORT:-5001}`. In-network `DATABASE_URL` uses hostname `postgres:5432` (root `.env` `DATABASE_URL` is for host Node / generator). Entrypoint runs `knex migrate:latest` then `node server.js`.
+- Bare Node: default `HOST=127.0.0.1`, `PORT` from env. LAN: `HOST=0.0.0.0`.
 - `TRUST_PROXY=1` only behind a trusted reverse proxy (`req.ip`).
 - `CORS_ORIGINS` comma allowlist; empty → `cors({ origin: false })` (same-origin `/api` proxy).
 - Helmet on API (CSP/HSTS off — SPA CSP is Vite build meta; HSTS on proxy). Rate limits in `backend/src/httpSecurity.js` + routes. `GET /health` unmetered.
-- `GET /geoip` uses client IP only (no `?ip=`). Catalog: PostgreSQL via Knex (`backend/src/db.js`, `knexfile.js`); `npm run migrate`. Refresh via `database_generator` (`pg`, `crontab.example`). Compose data dir: `POSTGRES_DATA` in repo-root `.env` (default `./postgres_data`).
+- `GET /geoip` uses client IP only (no `?ip=`). Catalog: PostgreSQL via Knex (`backend/src/db.js`, `knexfile.js`); migrate on backend container start (or `cd backend && npm run migrate`). Refresh via `database_generator` (`pg`, `crontab.example`). Compose data dir: `POSTGRES_DATA` in repo-root `.env` (default `./postgres_data`).
 
 Frontend production:
 - `.env.production` `VITE_API_BASE_URL=/api`. `build.sourcemap: false`; production `esbuild.drop` console/debugger; CSP meta only on `vite build` (`media-src 'self' blob: mediastream:` so the POV camera `MediaStream` is not blocked).
