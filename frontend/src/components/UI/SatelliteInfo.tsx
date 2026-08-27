@@ -12,6 +12,7 @@ import {
     HUD_FONT,
     HUD_INFO,
     HUD_MOBILE,
+    HUD_OVERLAY_LEGEND,
     HUD_STACK,
     TOOLBAR,
     hudOffsetLeftCss,
@@ -21,6 +22,12 @@ import {
     hudStripStyle,
 } from '../Map/ThreeScene/ui/toolbarStyles';
 import { useHudLayout } from '../Map/ThreeScene/hooks/useHudLayout';
+import HudCloseButton from '../Map/ThreeScene/ui/HudCloseButton';
+import { OverlayToggleButtons } from '../Map/ThreeScene/ui/OverlayLegend';
+import type {
+    SelectedOverlayId,
+    SelectedOverlayVisibility,
+} from '../Map/ThreeScene/hooks/useSelectedOverlayVisibility';
 
 const CELESTRAK_GROUP_STARLINK = SATELLITE_GROUP_CELESTRAK_NAMES.starlink;
 const CELESTRAK_GROUP_STATIONS = SATELLITE_GROUP_CELESTRAK_NAMES.iss;
@@ -32,6 +39,8 @@ const LAT_LNG_DECIMALS = 4;
 const ALTITUDE_DECIMALS = 1;
 const SPEED_DECIMALS = 2;
 const PERIOD_DECIMALS = 1;
+const INCLINATION_DECIMALS = 1;
+const TLE_INCLINATION_DECIMALS = 4;
 const EPOCH_AGE_DECIMALS = 1;
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
@@ -51,6 +60,11 @@ const COPIED_VIEW_LABEL = 'Copied';
 const COPY_VIEW_FAILED_LABEL = 'Copy failed';
 const FOCUS_ACTION_LABEL = 'Focus';
 const SET_RADAR_TARGET_LABEL = 'Set radar target';
+const NORAD_PREFIX = 'NORAD';
+const CLOSE_SATELLITE_LABEL = 'Close satellite info';
+const TLE_DETAILS_OPEN_LABEL = 'Hide TLE';
+const TLE_DETAILS_CLOSED_LABEL = 'TLE details';
+const INTL_DESIGNATOR_LABEL = 'Intl designator';
 const COPY_FEEDBACK_MS = 2000;
 const SHOW_IN_GROUP_BUTTON_MARGIN_TOP_PX = 10;
 const SHOW_IN_GROUP_BUTTON_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
@@ -62,10 +76,9 @@ const ACTIONS_GAP_PX = DROPUP.GAP_PX;
 const TLE_TOGGLE_MARGIN_TOP_PX = 10;
 const TLE_TOGGLE_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
 const TLE_SECTION_MARGIN_TOP_PX = 8;
+const OVERLAY_SECTION_MARGIN_TOP_PX = 10;
 const HEADER_GAP_PX = 10;
 const PRIMARY_GAP_PX = 4;
-const SECONDARY_GAP_PX = 4;
-const CLOSE_OPACITY = 0.6;
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 interface SatelliteGroupFields {
@@ -82,6 +95,8 @@ interface SatelliteInfoProps {
     viewHref?: string;
     onFocus?: () => void;
     onSetRadarTarget?: (noradId: number) => void;
+    overlayVisibility?: SelectedOverlayVisibility;
+    onOverlayToggle?: (id: SelectedOverlayId) => void;
 }
 
 function readDeclaredGroupName(satellite: Satellite): string | undefined {
@@ -144,6 +159,10 @@ function formatSignedDegrees(value: number): string {
     return `${value.toFixed(LAT_LNG_DECIMALS)}°`;
 }
 
+function formatInclinationDeg(value: number, fractionDigits: number): string {
+    return `${value.toFixed(fractionDigits)}°`;
+}
+
 function formatAltitudeKm(value: number): string {
     return `${value.toFixed(ALTITUDE_DECIMALS)} km`;
 }
@@ -185,6 +204,8 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     viewHref,
     onFocus,
     onSetRadarTarget,
+    overlayVisibility,
+    onOverlayToggle,
 }) => {
     const { isCompact } = useHudLayout();
     const [isTleOpen, setIsTleOpen] = useState(false);
@@ -213,6 +234,12 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     const canShowInGroup = Boolean(resolvedGroupId && onShowInGroup);
     const canFocus = Boolean(onFocus) && isInVisibleGroup;
     const canSetRadarTarget = Boolean(onSetRadarTarget);
+    const showOverlayToggles = Boolean(isCompact && overlayVisibility && onOverlayToggle);
+    const copyViewLabel = copyStatus === 'copied'
+        ? COPIED_VIEW_LABEL
+        : copyStatus === 'failed'
+            ? COPY_VIEW_FAILED_LABEL
+            : COPY_VIEW_LABEL;
     const infoMaxHeight = isCompact
         ? hudPanelMaxHeightCss(HUD_INFO.MAX_HEIGHT_DESKTOP_PX, {
             isCompact: true,
@@ -263,7 +290,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                         fontVariantNumeric: 'tabular-nums',
                         fontFamily: HUD_FONT.NUMERIC,
                     }}>
-                        NORAD ID: {satellite.noradId}
+                        {NORAD_PREFIX} {satellite.noradId}
                     </div>
                     {!isInVisibleGroup && (
                         <div style={{
@@ -302,38 +329,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                         </div>
                     )}
                 </div>
-                <button
-                    type="button"
-                    className={HUD_FOCUSABLE_CLASS}
-                    onClick={onClose}
-                    aria-label="Close satellite info"
-                    style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: HUD_COLORS.TEXT,
-                        fontSize: `${HUD_INFO.CLOSE_SIZE_PX}px`,
-                        cursor: 'pointer',
-                        padding: '0',
-                        lineHeight: '1',
-                        opacity: CLOSE_OPACITY,
-                        outline: 'none',
-                        minWidth: `${HUD_INFO.CLOSE_HIT_PX}px`,
-                        minHeight: `${HUD_INFO.CLOSE_HIT_PX}px`,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                        touchAction: 'manipulation',
-                    }}
-                    onMouseEnter={(event) => {
-                        event.currentTarget.style.opacity = '1';
-                    }}
-                    onMouseLeave={(event) => {
-                        event.currentTarget.style.opacity = String(CLOSE_OPACITY);
-                    }}
-                >
-                    ×
-                </button>
+                <HudCloseButton onClick={onClose} label={CLOSE_SATELLITE_LABEL} />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: `${PRIMARY_GAP_PX}px` }}>
@@ -348,6 +344,20 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                 <InfoRow
                     label="Altitude"
                     value={liveTrack ? formatAltitudeKm(liveTrack.altitudeKm) : MISSING_VALUE}
+                />
+                <InfoRow
+                    label="Speed"
+                    value={
+                        liveTrack && liveTrack.speedKmS !== null && Number.isFinite(liveTrack.speedKmS)
+                            ? formatSpeedKmS(liveTrack.speedKmS)
+                            : MISSING_VALUE
+                    }
+                />
+                <InfoRow label="Period" value={formatPeriodMinutes(satellite.meanMotion)} />
+                <InfoRow label="Epoch age" value={formatEpochAge(satellite.epoch, Date.now())} />
+                <InfoRow
+                    label="Inclination"
+                    value={formatInclinationDeg(satellite.inclination, INCLINATION_DECIMALS)}
                 />
             </div>
 
@@ -368,62 +378,34 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                 >
                     {SET_RADAR_TARGET_LABEL}
                 </CardActionButton>
+                {viewHref && (
+                    <CardActionButton
+                        onClick={() => {
+                            void navigator.clipboard.writeText(viewHref).then(
+                                () => setCopyStatus('copied'),
+                                () => setCopyStatus('failed'),
+                            );
+                        }}
+                    >
+                        {copyViewLabel}
+                    </CardActionButton>
+                )}
             </div>
 
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: `${SECONDARY_GAP_PX}px`,
-                    marginTop: `${DROPUP.GAP_PX * 2}px`,
-                    fontSize: `${HUD_FONT.TITLE_SIZE_PX}px`,
-                    color: HUD_COLORS.TEXT_MUTED,
-                }}
-            >
-                <SecondaryRow
-                    label="Speed"
-                    value={
-                        liveTrack && liveTrack.speedKmS !== null && Number.isFinite(liveTrack.speedKmS)
-                            ? formatSpeedKmS(liveTrack.speedKmS)
-                            : MISSING_VALUE
-                    }
-                />
-                <SecondaryRow label="Period" value={formatPeriodMinutes(satellite.meanMotion)} />
-                <SecondaryRow label="Epoch age" value={formatEpochAge(satellite.epoch, Date.now())} />
-            </div>
-
-            {viewHref && (
-                <button
-                    type="button"
-                    className={HUD_FOCUSABLE_CLASS}
-                    onClick={async () => {
-                        try {
-                            await navigator.clipboard.writeText(viewHref);
-                            setCopyStatus('copied');
-                        } catch {
-                            setCopyStatus('failed');
-                        }
-                    }}
+            {showOverlayToggles && overlayVisibility && onOverlayToggle && (
+                <div
                     style={{
-                        marginTop: `${SHOW_IN_GROUP_BUTTON_MARGIN_TOP_PX}px`,
-                        padding: '0',
-                        background: 'transparent',
-                        border: 'none',
-                        color: HUD_COLORS.ACCENT,
-                        cursor: 'pointer',
-                        fontFamily: 'inherit',
-                        fontSize: `${TLE_TOGGLE_FONT_SIZE_PX}px`,
-                        fontWeight: 600,
-                        textAlign: 'left',
-                        outline: 'none',
+                        marginTop: `${OVERLAY_SECTION_MARGIN_TOP_PX}px`,
+                        paddingTop: `${HUD_OVERLAY_LEGEND.PADDING_Y_PX}px`,
+                        borderTop: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
                     }}
                 >
-                    {copyStatus === 'copied'
-                        ? COPIED_VIEW_LABEL
-                        : copyStatus === 'failed'
-                            ? COPY_VIEW_FAILED_LABEL
-                            : COPY_VIEW_LABEL}
-                </button>
+                    <OverlayToggleButtons
+                        visibility={overlayVisibility}
+                        onToggle={onOverlayToggle}
+                        layout="wrap"
+                    />
+                </div>
             )}
 
             <button
@@ -444,7 +426,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                     outline: 'none',
                 }}
             >
-                {isTleOpen ? 'TLE -' : 'TLE +'}
+                {isTleOpen ? TLE_DETAILS_OPEN_LABEL : TLE_DETAILS_CLOSED_LABEL}
             </button>
 
             {isTleOpen && (
@@ -454,9 +436,12 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                     gap: `${PRIMARY_GAP_PX}px`,
                     marginTop: `${TLE_SECTION_MARGIN_TOP_PX}px`,
                 }}>
-                    <InfoRow label="Object ID" value={satellite.id} />
+                    <InfoRow label={INTL_DESIGNATOR_LABEL} value={satellite.id} />
                     <InfoRow label="Classification" value={satellite.classification} />
-                    <InfoRow label="Inclination" value={`${satellite.inclination.toFixed(4)}°`} />
+                    <InfoRow
+                        label="Inclination"
+                        value={formatInclinationDeg(satellite.inclination, TLE_INCLINATION_DECIMALS)}
+                    />
                     <InfoRow label="Eccentricity" value={satellite.eccentricity.toFixed(7)} />
                     <InfoRow label="Mean Motion" value={`${satellite.meanMotion.toFixed(8)} rev/day`} />
                     <InfoRow label="RAAN" value={`${satellite.raan.toFixed(4)}°`} />
@@ -470,10 +455,10 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
 };
 
 const CardActionButton: React.FC<{
-    disabled: boolean;
+    disabled?: boolean;
     onClick: () => void;
     children: string;
-}> = ({ disabled, onClick, children }) => (
+}> = ({ disabled = false, onClick, children }) => (
     <button
         type="button"
         className={HUD_FOCUSABLE_CLASS}
@@ -516,17 +501,6 @@ const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) =
     }}>
         <span style={{ color: HUD_COLORS.TEXT_MUTED, fontWeight: 500 }}>{label}</span>
         <span style={numericValueStyle}>{value}</span>
-    </div>
-);
-
-const SecondaryRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-    <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        gap: `${DROPUP.GAP_PX}px`,
-    }}>
-        <span>{label}</span>
-        <span style={{ ...numericValueStyle, color: HUD_COLORS.TEXT_MUTED }}>{value}</span>
     </div>
 );
 

@@ -1,0 +1,145 @@
+const { readHealthPayload } = require('./healthController');
+const {
+    isAdminAuthConfigured,
+    attachSessionCookie,
+    clearSessionCookie,
+} = require('../adminSession');
+const { authenticateUser } = require('../users');
+const {
+    isSyncRunning,
+    getCurrentSyncProgress,
+    getLastSyncSummary,
+    syncGroup,
+    syncAllGroups,
+} = require('../ingestion/syncService');
+const { knex } = require('../db');
+const { ALL_GROUPS } = require('../ingestion/groups');
+
+const HTTP_OK = 200;
+const HTTP_ACCEPTED = 202;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_CONFLICT = 409;
+const HTTP_INTERNAL_SERVER_ERROR = 500;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+
+const ERROR_NOT_CONFIGURED = 'SESSION_SECRET is not set';
+const ERROR_INVALID_BODY = 'Username and password are required';
+const ERROR_INVALID_CREDENTIALS = 'Invalid credentials';
+const ERROR_SYNC_ALREADY_RUNNING = 'Sync is already running';
+const RECENT_HISTORY_LIMIT = 50;
+
+function readStringField(body, key) {
+    if (body == null || typeof body[key] !== 'string') {
+        return null;
+    }
+    return body[key];
+}
+
+exports.login = async (req, res) => {
+    if (!isAdminAuthConfigured()) {
+        res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: ERROR_NOT_CONFIGURED });
+        return;
+    }
+
+    const username = readStringField(req.body, 'username');
+    const password = readStringField(req.body, 'password');
+    if (username == null || password == null || username.trim() === '' || password === '') {
+        res.status(HTTP_BAD_REQUEST).json({ error: ERROR_INVALID_BODY });
+        return;
+    }
+
+    const normalizedUsername = username.trim();
+    try {
+        const user = await authenticateUser(normalizedUsername, password);
+        if (user == null) {
+            res.status(HTTP_UNAUTHORIZED).json({ error: ERROR_INVALID_CREDENTIALS });
+            return;
+        }
+
+        attachSessionCookie(res, user.username);
+        res.status(HTTP_OK).json({ ok: true, username: user.username });
+    } catch (error) {
+        res.status(HTTP_INTERNAL_SERVER_ERROR).json({
+            error: `Login failed: ${error.message}`,
+        });
+    }
+};
+
+exports.logout = (req, res) => {
+    clearSessionCookie(res);
+    res.status(HTTP_OK).json({ ok: true });
+};
+
+exports.me = (req, res) => {
+    res.status(HTTP_OK).json({ ok: true, username: req.adminUsername });
+};
+
+exports.getStatus = async (req, res) => {
+    const { statusCode, body } = await readHealthPayload();
+    res.status(statusCode).json(body);
+};
+
+exports.triggerSync = async (req, res) => {
+    if (isSyncRunning()) {
+        res.status(HTTP_CONFLICT).json({
+            error: ERROR_SYNC_ALREADY_RUNNING,
+            progress: getCurrentSyncProgress(),
+        });
+        return;
+    }
+
+    const singleGroup = typeof req.body?.group === 'string' ? req.body.group.trim() : null;
+    const explicitGroups = Array.isArray(req.body?.groups) ? req.body.groups : null;
+    const runInBackground = req.body?.background !== false;
+
+    if (singleGroup && !runInBackground) {
+        try {
+            const result = await syncGroup(singleGroup);
+            res.status(HTTP_OK).json({ ok: true, result });
+        } catch (error) {
+            res.status(HTTP_INTERNAL_SERVER_ERROR).json({
+                error: `Failed to sync group ${singleGroup}: ${error.message}`,
+            });
+        }
+        return;
+    }
+
+    const syncOptions = {};
+    if (singleGroup) {
+        syncOptions.groups = [singleGroup];
+    } else if (explicitGroups) {
+        syncOptions.groups = explicitGroups;
+    }
+
+    syncAllGroups(syncOptions).catch((error) => {
+        console.error('Background sync failed:', error.message);
+    });
+
+    res.status(HTTP_ACCEPTED).json({
+        ok: true,
+        message: 'Sync started in background',
+        progress: getCurrentSyncProgress(),
+    });
+};
+
+exports.getSyncStatus = async (req, res) => {
+    try {
+        const historyRows = await knex('sync_history')
+            .select('id', 'group_name', 'satellites_count', 'status', 'error_message', 'synced_at')
+            .orderBy('synced_at', 'desc')
+            .limit(RECENT_HISTORY_LIMIT);
+
+        res.status(HTTP_OK).json({
+            running: isSyncRunning(),
+            currentProgress: getCurrentSyncProgress(),
+            lastSummary: getLastSyncSummary(),
+            recentHistory: historyRows,
+            availableGroups: ALL_GROUPS,
+        });
+    } catch (error) {
+        res.status(HTTP_INTERNAL_SERVER_ERROR).json({
+            error: `Failed to read sync status: ${error.message}`,
+        });
+    }
+};

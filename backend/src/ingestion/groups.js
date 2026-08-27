@@ -1,5 +1,4 @@
-// Celestrak'taki tüm gruplar kategorilere göre organize edilmiş
-export const CELESTRAK_GROUPS = {
+const CELESTRAK_GROUPS = {
     'Special-Interest Satellites': [
         'last-30-days',
         'stations',
@@ -9,9 +8,8 @@ export const CELESTRAK_GROUPS = {
         'cosmos-1408-debris',
         'fengyun-1c-debris',
         'iridium-33-debris',
-        'cosmos-2251-debris'
+        'cosmos-2251-debris',
     ],
-
     'Weather & Earth Resources Satellites': [
         'weather',
         'noaa',
@@ -22,9 +20,8 @@ export const CELESTRAK_GROUPS = {
         'tdrss',
         'argos',
         'planet',
-        'spire'
+        'spire',
     ],
-
     'Communications Satellites': [
         'geo',
         'intelsat',
@@ -42,9 +39,8 @@ export const CELESTRAK_GROUPS = {
         'amateur',
         'satnogs',
         'x-comm',
-        'other-comm'
+        'other-comm',
     ],
-
     'Navigation Satellites': [
         'gnss',
         'gps-ops',
@@ -53,33 +49,36 @@ export const CELESTRAK_GROUPS = {
         'beidou',
         'sbas',
         'nnss',
-        'musson'
+        'musson',
     ],
-
     'Scientific Satellites': [
         'science',
         'geodetic',
         'engineering',
-        'education'
+        'education',
     ],
-
     'Miscellaneous Satellites': [
         'military',
         'radar',
         'cubesat',
-        'other'
-    ]
+        'other',
+    ],
 };
 
-// Tüm grupları düz bir liste olarak
-export const ALL_GROUPS = Object.values(CELESTRAK_GROUPS).flat();
+const ALL_GROUPS = Object.values(CELESTRAK_GROUPS).flat();
+const DEFAULT_CATEGORY_NAME = 'Unknown';
 
-// Grup kategorisini bulmak için yardımcı fonksiyon
-export function getGroupCategory(groupName) {
+function getGroupCategory(groupName) {
     for (const [category, groups] of Object.entries(CELESTRAK_GROUPS)) {
         if (groups.includes(groupName)) {
             return category;
         }
     }
-    return 'Unknown';
+    return DEFAULT_CATEGORY_NAME;
 }
+
+module.exports = {
+    CELESTRAK_GROUPS,
+    ALL_GROUPS,
+    getGroupCategory,
+};

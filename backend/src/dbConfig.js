@@ -1,19 +1,25 @@
-const DEFAULT_POSTGRES_HOST = '127.0.0.1';
-const DEFAULT_POSTGRES_PORT = 5432;
-const DEFAULT_POSTGRES_USER = 'toolenmap';
-const DEFAULT_POSTGRES_PASSWORD = 'toolenmap';
-const DEFAULT_POSTGRES_DB = 'toolenmap';
+function readEnvTrimmed(key) {
+    const value = process.env[key];
+    return typeof value === 'string' ? value.trim() : '';
+}
 
 function resolveDatabaseUrl() {
-    if (process.env.DATABASE_URL) {
-        return process.env.DATABASE_URL;
+    const databaseUrl = readEnvTrimmed('DATABASE_URL');
+    if (databaseUrl !== '') {
+        return databaseUrl;
     }
 
-    const user = process.env.POSTGRES_USER || DEFAULT_POSTGRES_USER;
-    const password = process.env.POSTGRES_PASSWORD || DEFAULT_POSTGRES_PASSWORD;
-    const host = process.env.POSTGRES_HOST || DEFAULT_POSTGRES_HOST;
-    const port = process.env.POSTGRES_PORT || String(DEFAULT_POSTGRES_PORT);
-    const database = process.env.POSTGRES_DB || DEFAULT_POSTGRES_DB;
+    const user = readEnvTrimmed('POSTGRES_USER');
+    const password = readEnvTrimmed('POSTGRES_PASSWORD');
+    const host = readEnvTrimmed('POSTGRES_HOST');
+    const port = readEnvTrimmed('POSTGRES_PORT');
+    const database = readEnvTrimmed('POSTGRES_DB');
+
+    if (user === '' || password === '' || host === '' || port === '' || database === '') {
+        throw new Error(
+            'Database is not configured. Set DATABASE_URL or POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_HOST, POSTGRES_PORT, and POSTGRES_DB.'
+        );
+    }
 
     return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${database}`;
 }

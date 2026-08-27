@@ -4,6 +4,7 @@
 **/.env.*
 **/node_modules
 frontend
+panel
 postgres_data
 database_generator
 **/*.md

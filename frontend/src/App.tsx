@@ -18,6 +18,7 @@ import type { ToolId } from './components/Map/ThreeScene/tools/types';
 import { DEFAULT_CAMERA_ORBIT_MODE, type CameraOrbitMode as CameraOrbitModeId } from './types/camera';
 import { useShareableView } from './hooks/useShareableView';
 import { parseShareableView, shareableViewHref } from './utils/viewUrl';
+import { useSelectedOverlayVisibility } from './components/Map/ThreeScene/hooks/useSelectedOverlayVisibility';
 
 const SEARCH_RESULT_LIMIT = CONFIG.SEARCH.RESULT_LIMIT;
 const SEARCH_MIN_QUERY_LENGTH = CONFIG.SEARCH.MIN_QUERY_LENGTH;
@@ -33,6 +34,7 @@ const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 function App() {
   const { boot, inbound, inboundGeneration, syncView } = useShareableView();
   const { isCompact } = useHudLayout();
+  const { visibility: overlayVisibility, toggleOverlay } = useSelectedOverlayVisibility();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<Satellite[]>([]);
@@ -83,6 +85,9 @@ function App() {
     setSelectedSatellite(sat);
     setIsSelectedInVisibleSet(true);
     setLiveTrack(null);
+    if (sat) {
+      setIsSearchOpen(false);
+    }
     if (!sat) {
       setIsFollowing(false);
     }
@@ -294,7 +299,7 @@ function App() {
     searchBody = (
       <>
         <div style={{ ...searchHintStyle, marginBottom: `${SEARCH_COUNT_MARGIN_BOTTOM_PX}px` }}>
-          {`Showing ${shownCount} of ${matchCount} (max ${SEARCH_RESULT_LIMIT})`}
+          {`${shownCount} of ${matchCount}`}
         </div>
         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {visibleResults.map((sat) => {
@@ -343,6 +348,8 @@ function App() {
         inboundGeneration={inboundGeneration}
         onSatelliteFocusReady={handleSatelliteFocusReady}
         onSetRadarTargetReady={handleSetRadarTargetReady}
+        overlayVisibility={overlayVisibility}
+        onOverlayToggle={toggleOverlay}
       />
 
       <SatelliteInfo
@@ -354,6 +361,8 @@ function App() {
         viewHref={viewHref}
         onFocus={focusSatellite}
         onSetRadarTarget={setRadarTarget}
+        overlayVisibility={overlayVisibility}
+        onOverlayToggle={toggleOverlay}
       />
 
       <DraggablePanel

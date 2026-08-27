@@ -41,6 +41,9 @@ backend/.env
 frontend/node_modules/
 frontend/dist/
 frontend/.env
+panel/node_modules/
+panel/dist/
+panel/.env
 .cursor/
 
 # Generated / local databases

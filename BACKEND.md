@@ -6,7 +6,7 @@ Kapsam: `backend/` (Express API), PostgreSQL şema (`database/schema.sql`), TLE 
 
 ## Özet karar
 
-Backend, harita SPA’sına **okuma-ağırlıklı bir katalog + kaba GeoIP** sunar. Kimlik yok; SGP4 tarayıcıda. Son hardening (HOST, CORS, rate limit, helmet, health, geoip kilidi) API’yi “herkese açık demoya uygun iskelet”e yaklaştırdı.
+Backend, harita SPA’sına **okuma-ağırlıklı bir katalog + kaba GeoIP** sunar. Harita API’sinde kimlik yok; admin panel ayrı SPA (`panel/`) + env şifre + HMAC cookie. SGP4 tarayıcıda.
 
 Hâlâ zayıf olanlar: **TLE tazeliğinin operatör cron’una bağlı olması**, **ağır `group=all` sorguları**, **`epoch_date` TEXT tipi**, **varsayılan DB şifresi**, **yapılandırılmış log / graceful shutdown**. Bunlar ürünü durdurmaz; production yükü ve ticari API iddiası için borçtur.
 
@@ -17,11 +17,13 @@ SPA / proxy
     GET /health
     GET /api/satellite/list|groups|get
     GET /api/geoip
-        → Express (loopback varsayılan)
+    POST/GET /api/admin/*   (panel cookie)
+        → Express
             → PostgreSQL (TLE katalog)
-            → geoip-lite (MaxMind-benzeri lokal DB, paket içi)
+            → geoip-lite
 database_generator (cron)
     Celestrak GP → aynı PostgreSQL
+panel/  static /panel/  (nginx; not the map bundle)
 ```
 
 Backend **yörünge propagate etmez**. TLE satırları ve orbital alanlar JSON ile gider; `satellite.js` worker frontend’de çalışır. Bu bilinçli ayrım: 8000 sat için sunucu CPU’sunu rAF’a taşımaz; bedeli TLE’nin herkese açık API’de görünmesidir (kamu veri — gizlilik değil, kota/bant genişliği konusu).
@@ -39,12 +41,15 @@ Backend **yörünge propagate etmez**. TLE satırları ve orbital alanlar JSON i
 | [`backend/src/dbConfig.js`](backend/src/dbConfig.js) | `DATABASE_URL` / `POSTGRES_*` çözümü |
 | [`backend/src/db.js`](backend/src/db.js) | Knex instance + `destroy` |
 | [`backend/src/routes/api.js`](backend/src/routes/api.js) | Rota + limit katmanları |
+| [`backend/src/adminSession.js`](backend/src/adminSession.js) | HMAC cookie `tm_admin`; `requireAdminSession` |
+| [`backend/src/controllers/adminController.js`](backend/src/controllers/adminController.js) | login / logout / me / status |
 | [`backend/src/controllers/satelliteController.js`](backend/src/controllers/satelliteController.js) | Liste / arama / grup / tek sat (Knex `distinctOn`) |
 | [`backend/src/controllers/geoipController.js`](backend/src/controllers/geoipController.js) | Client-IP → lat/lng |
 | [`backend/src/controllers/healthController.js`](backend/src/controllers/healthController.js) | DB ping + TLE yaşı |
 | [`shared/constants.json`](shared/constants.json) | Cap’ler (frontend ile ortak) |
 | [`database/schema.sql`](database/schema.sql) | Referans DDL; şema Knex migrate |
 | [`database_generator/`](database_generator/) | Celestrak → Postgres yazıcı (`pg`, Knex değil) |
+| [`panel/`](panel/) | Admin SPA (`base` `/panel/`); map bundle değil |
 
 Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rate-limit`, `geoip-lite`, `dotenv`. TypeScript yok. Test script’i placeholder. Compose backend start: migrate + `node server.js`. Bare Node: `cd backend && npm run migrate`.
 
@@ -58,6 +63,10 @@ Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rat
 | GET | `/api/satellite/groups` | aynı | Sidebar |
 | GET | `/api/satellite/get` | aynı | `sat_id` veya `sat_name` |
 | GET | `/api/geoip` | 120 + 20/dk | Sadece client IP |
+| POST | `/api/admin/login` | 120 + 10/dk | Env `ADMIN_*`; cookie |
+| POST | `/api/admin/logout` | 120/dk genel | Cookie sil |
+| GET | `/api/admin/me` | 120/dk genel | Session |
+| GET | `/api/admin/status` | 120/dk genel | Session; health gövdesi |
 
 `NODE_ENV=development` iken rate limit **skip**. Production’da `NODE_ENV=production` (veya development dışı) şart; aksi halde limitler kapalı kalır.
 
@@ -136,6 +145,7 @@ Tehdit modeli (bugün): kimlik avı / admin panel yok. Asıl saldırı **tarama 
 | `API_BIND` | Compose host bind for published port; varsayılan `127.0.0.1` |
 | `TRUST_PROXY` | `1` = proxy arkasında |
 | `CORS_ORIGINS` | Virgüllü allowlist |
+| `ADMIN_USER` / `ADMIN_PASSWORD` / `SESSION_SECRET` | Panel login; boşsa login 503, harita API açık |
 | `DATABASE_URL` veya `POSTGRES_*` | Host Node / generator: `127.0.0.1`. Compose backend: `postgres:5432` (servis adı) |
 | `POSTGRES_DATA` | Compose host bind path (kök `.env`, varsayılan `./postgres_data`) |
 
@@ -152,11 +162,29 @@ Boot’ta Knex `SELECT 1` loglar; bağlantı kopuksa process **yine dinler**, sa
 ```
 Internet → HTTPS proxy (sen)
               /        → frontend/dist
-              /api,/health → 127.0.0.1:5001  (API_BIND)
+              /panel/  → html/toolenmap.lysep.com-panel  (Pablo sibling; map overwrite silmez)
+              /api     → 127.0.0.1:PORT  (API_BIND)
          → compose: backend container (HOST 0.0.0.0)
          → compose: Postgres (hostname postgres)
          → cron: database_generator (host → POSTGRES_PORT)
 ```
+
+Nginx (operator; `^~` static-cache regex’i çalmaz). Alias + `try_files` birlikte kırılır; named location:
+
+```
+location = /panel {
+    return 301 /panel/;
+}
+location ^~ /panel/ {
+    alias /usr/share/nginx/html/toolenmap.lysep.com-panel/;
+    try_files $uri $uri/ @panel_spa;
+}
+location @panel_spa {
+    rewrite ^ /panel/index.html last;
+}
+```
+
+Cookie: `tm_admin` HMAC-SHA256, `HttpOnly; SameSite=Lax; Path=/`; `Secure` yalnızca `NODE_ENV=production`. `TRUST_PROXY=1` reverse proxy arkasında zorunlu.
 
 ## Kod kalitesi (backend)
 
@@ -188,6 +216,8 @@ Bunlar obfuscation değil; **sunucuda kalan değer**.
 - [ ] HTTPS reverse proxy → `127.0.0.1:5001`
 - [ ] `NODE_ENV=production`, güçlü Postgres şifresi, `TRUST_PROXY=1` (proxy varsa)
 - [ ] `docker compose up -d --build` (migrate container start)
+- [ ] `ADMIN_USER`, `ADMIN_PASSWORD`, `SESSION_SECRET` (panel)
+- [ ] Nginx `/panel/` alias sibling dir (yukarıdaki snippet)
 - [ ] Postgres public port kapalı; yedekleme
 - [ ] TLE cron (`crontab.example`) + `/health` alert
 

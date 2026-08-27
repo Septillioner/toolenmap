@@ -32,17 +32,16 @@ export type { LocationStatus };
 const HINT_NO_ORIGIN = 'Press Home or Set radar target';
 const HINT_NONE_IN_RANGE = 'No satellites in range';
 const TITLE_LABEL = 'Radar';
-const RANGE_COUNT_SEPARATOR = ' · ';
+const RANGE_WITHIN_SEPARATOR = ' within ';
 const HINT_LIST_CAPPED_PREFIX = 'Closest';
 const COLUMN_NAME_LABEL = 'Name';
 const COLUMN_AZIMUTH_LABEL = 'Az';
 const COLUMN_ELEVATION_LABEL = 'El';
 const COLUMN_RANGE_LABEL = 'km';
 const EMPTY_CELL = '\u2014';
-const LOCATION_LINE_PREFIX = 'Radar Center:';
 const EARTH_KIND_LABEL = 'Earth';
 const SATELLITE_KIND_LABEL = 'Satellite';
-const KIND_VALUE_SEPARATOR = ' - ';
+const KIND_VALUE_SEPARATOR = ' \u00b7 ';
 const SAT_NAME_COORD_SEPARATOR = ' ';
 
 interface RadarHudProps {
@@ -82,7 +81,7 @@ const formatPassUntil = (hint: NextPassHint): string => {
 };
 
 const formatEarthCenterLine = (location: ObserverLocation): string =>
-    `${LOCATION_LINE_PREFIX} ${EARTH_KIND_LABEL}${KIND_VALUE_SEPARATOR}${formatObserverCoordinates(location.lat, location.lng)}`;
+    `${EARTH_KIND_LABEL}${KIND_VALUE_SEPARATOR}${formatObserverCoordinates(location.lat, location.lng)}`;
 
 const formatSatellitePosition = (sat: RadarSatLocation | null): string => {
     const coords = sat != null && sat.lat != null && sat.lng != null
@@ -95,7 +94,7 @@ const formatSatellitePosition = (sat: RadarSatLocation | null): string => {
 };
 
 const formatSatelliteCenterLine = (sat: RadarSatLocation | null): string =>
-    `${LOCATION_LINE_PREFIX} ${SATELLITE_KIND_LABEL}${KIND_VALUE_SEPARATOR}${formatSatellitePosition(sat)}`;
+    `${SATELLITE_KIND_LABEL}${KIND_VALUE_SEPARATOR}${formatSatellitePosition(sat)}`;
 
 const radarCenterLine = (
     radarTarget: ToolOrigin | null,
@@ -132,7 +131,7 @@ const RadarHud: React.FC<RadarHudProps> = ({
     const hasRadarOrigin = radarTarget != null;
     const listedCount = nearby.length;
     const rangeLabel = hasRadarOrigin
-        ? `${listedCount}${RANGE_COUNT_SEPARATOR}${CONFIG.RADAR.RANGE_KM} km`
+        ? `${listedCount}${RANGE_WITHIN_SEPARATOR}${CONFIG.RADAR.RANGE_KM} km`
         : `${CONFIG.RADAR.RANGE_KM} km`;
     const locationLine = radarCenterLine(radarTarget, satLocation);
     const isListCapped = listedCount >= CONFIG.RADAR.MAX_RESULTS;

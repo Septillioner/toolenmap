@@ -11,7 +11,7 @@ import {
     hudStripStyle,
 } from './toolbarStyles';
 
-const POWERED_BY_PREFIX = 'powered by';
+const POWERED_BY_PREFIX = 'Powered by';
 const LYSEP_NAME = 'LYSEP';
 const LYSEP_URL = 'https://www.lysep.com';
 const AUTHORED_BY_PREFIX = 'Authored by';
@@ -24,7 +24,7 @@ const LEGAL_LABEL = 'Legal';
 const ATTRIBUTION_HREF = '/legal/attribution.html';
 const PRIVACY_HREF = '/legal/privacy.html';
 const CREDIT_ARIA_LABEL =
-    'powered by LYSEP. Authored by septillioner. Orbital data from Celestrak. Legal.';
+    'Powered by LYSEP. Authored by septillioner. Orbital data from Celestrak. Legal.';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const EXTERNAL_LINK_REL = 'noopener noreferrer';
 const EXTERNAL_LINK_TARGET = '_blank';

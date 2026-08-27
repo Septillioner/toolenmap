@@ -2,14 +2,12 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Camera, CodeXml, Compass, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
 import LayerPanel from './LayerPanel';
 import ColorModeDropup from './ColorModeDropup';
-import ColorScaleLegend from './ColorScaleLegend';
 import DeveloperToolsHud from './DeveloperToolsHud';
 import ShortcutsPopover from './ShortcutsPopover';
 import ToolsDropup from '../tools/ToolsDropup';
 import { CONFIG } from '../../../../config';
 import { isDeveloperToolsQueryEnabled } from '../../../../debugQuery';
 import {
-    DROPUP,
     HUD_COLORS,
     HUD_STACK,
     HUD_TOOLBAR_HEIGHT_VAR,
@@ -28,11 +26,9 @@ import type { BorderMode, EarthLayerMode } from '../../../../types/earth';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
 import {
     DEFAULT_SATELLITE_COLOR_MODE,
-    isSatelliteColorScaleMode,
     type SatelliteColorMode,
 } from '../../../../types/satellite';
 import type { ActiveToolId, ToolId } from '../tools/types';
-import type { ColorScaleLegendRow } from '../satellitePointColor';
 
 const FOLLOW_BUTTON_TITLE = 'Follow satellite (camera chases)';
 const STOP_FOLLOW_TITLE = 'Stop following';
@@ -95,7 +91,6 @@ interface MapToolbarProps {
     onToolSelect: (toolId: ActiveToolId) => void;
     colorMode: SatelliteColorMode;
     onColorModeChange: (mode: SatelliteColorMode) => void;
-    groupLegendRows: ColorScaleLegendRow[];
 }
 
 interface ToolbarIconButtonProps {
@@ -205,7 +200,6 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     onToolSelect,
     colorMode,
     onColorModeChange,
-    groupLegendRows,
 }) => {
     const [isLayersOpen, setIsLayersOpen] = useState(false);
     const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
@@ -521,29 +515,12 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     <Palette size={TOOLBAR.ICON_SIZE} />
                 </ToolbarIconButton>
 
-                {(isColorOpen || (!isCompact && isSatelliteColorScaleMode(colorMode))) && (
-                    <div
-                        style={{
-                            ...dropupAboveTriggerStyle(),
-                            display: 'flex',
-                            flexDirection: 'column-reverse',
-                            alignItems: 'flex-start',
-                            gap: `${DROPUP.OFFSET_PX}px`,
-                        }}
-                    >
-                        {isColorOpen && (
-                            <ColorModeDropup
-                                colorMode={colorMode}
-                                onColorModeChange={onColorModeChange}
-                            />
-                        )}
-                        {!isCompact && isSatelliteColorScaleMode(colorMode) && (
-                            <ColorScaleLegend
-                                colorMode={colorMode}
-                                compact={!isColorOpen}
-                                groupRows={groupLegendRows}
-                            />
-                        )}
+                {isColorOpen && (
+                    <div style={dropupAboveTriggerStyle()}>
+                        <ColorModeDropup
+                            colorMode={colorMode}
+                            onColorModeChange={onColorModeChange}
+                        />
                     </div>
                 )}
             </div>

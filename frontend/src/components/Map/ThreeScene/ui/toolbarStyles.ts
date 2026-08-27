@@ -352,9 +352,6 @@ export const hudAboveStripBottomPx = (): number =>
 export const hudAboveStripBottomCss = (): string =>
     `calc(${TOOLBAR.BOTTOM_OFFSET}px + var(${HUD_TOOLBAR_HEIGHT_VAR}, ${toolbarStripHeightPx()}px) + ${HUD_STACK.GAP_PX}px + ${HUD_SAFE_AREA.BOTTOM})`;
 
-export const hudCompactColorLegendBottomCss = (isToolHudOpen: boolean): string =>
-    `calc(${TOOLBAR.BOTTOM_OFFSET}px + var(${HUD_TOOLBAR_HEIGHT_VAR}, ${toolbarStripHeightPx()}px) + ${HUD_STACK.GAP_PX}px + ${toolHudStackOffsetPx(isToolHudOpen)}px + ${HUD_SAFE_AREA.BOTTOM})`;
-
 export const hudPanelMaxWidthCss = (preferredPx: number): string =>
     `min(${preferredPx}px, calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT}))`;
 

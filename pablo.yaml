@@ -28,6 +28,25 @@ profiles:
             target_path: "/mnt/lysep_master/lysep_production/main-nginx/html/toolenmap.lysep.com"
             strategy: overwrite
             verify_checksum: true
+  panel:
+    type: static
+    environments:
+      production:
+        build:
+          path: "panel"
+          command: "npm run build"
+        variables:
+            NODE_ENV: production
+            VITE_API_BASE_URL: /api
+        remote:
+          host: lysep.com
+          credential: ssh-lysep-com
+        deploy:
+            source:
+              dir: "panel/dist"
+            target_path: "/mnt/lysep_master/lysep_production/main-nginx/html/toolenmap.lysep.com/panel/"
+            strategy: overwrite
+            verify_checksum: true
   backend:
     type: docker
     git:
@@ -39,7 +58,7 @@ profiles:
                 host: lysep.com
                 credential: ssh-lysep-com
             deploy:
-                target_path: "/mnt/lysep_master/lysep_production/toolenmapv2"
+                target_path: "/mnt/lysep_master/lysep_production/toolenmapv2/toolenmapv2"
                 docker:
                   compose_file: "docker-compose.yml"
                   build: true
@@ -49,4 +68,5 @@ profiles:
 sequences:
   full:
     - frontend/production
+    - panel/production
     - backend/api

@@ -33,7 +33,10 @@ import { useSelectedNadir } from './hooks/useSelectedNadir';
 import { useSelectedTrail } from './hooks/useSelectedTrail';
 import { useGroundTrack } from './hooks/useGroundTrack';
 import { useHoverNameLabel } from './hooks/useHoverNameLabel';
-import { useSelectedOverlayVisibility } from './hooks/useSelectedOverlayVisibility';
+import type {
+    SelectedOverlayId,
+    SelectedOverlayVisibility,
+} from './hooks/useSelectedOverlayVisibility';
 import { useTools } from './tools/useTools';
 import type { ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
@@ -56,7 +59,7 @@ import {
     recordRendererStats,
 } from './perfSnapshot';
 import { requestGpuTimestampSample } from './gpuTimestamp';
-import { requestObserverCoordinates, type ObserverCoordinates } from '../../../utils/observerLocation';
+import { requestObserverCoordinates, type ObserverCoordinates, formatObserverCoordinates } from '../../../utils/observerLocation';
 import { useStationsPassHint } from '../../../hooks/useStationsPassHint';
 import { propagateSelectedLiveTrack } from './Satellites';
 import { getGroupColorLegendRows } from './satellitePointColor';
@@ -71,8 +74,7 @@ import {
     HUD_FONT,
     HUD_STACK,
     TOOLBAR,
-    hudCompactColorLegendBottomCss,
-    hudCoordChipBottomCss,
+    hudAboveClockBottomCss,
     hudOffsetLeftCss,
     hudOffsetRightCss,
     hudOffsetTopCss,
@@ -83,7 +85,6 @@ import type { LoadingPhase } from '../../UI/LoadingScreen';
 
 const HUD_WATERMARK_TOP_PX = 16;
 const HUD_WATERMARK_LEFT_PX = TOOLBAR.LEFT_OFFSET;
-const HUD_COORD_DECIMALS = 4;
 const WATERMARK_LETTER_SPACING_PX = 2;
 const WATERMARK_SIZE_REM = 0.9;
 const WATERMARK_COLOR = 'rgba(255, 255, 255, 0.45)';
@@ -120,6 +121,8 @@ interface ThreeSceneProps {
     inboundGeneration: number;
     onSatelliteFocusReady?: (focusSatellite: () => void) => void;
     onSetRadarTargetReady?: (setRadarTarget: (noradId: number) => void) => void;
+    overlayVisibility: SelectedOverlayVisibility;
+    onOverlayToggle: (id: SelectedOverlayId) => void;
 }
 
 const ThreeScene: React.FC<ThreeSceneProps> = ({
@@ -147,6 +150,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     inboundGeneration,
     onSatelliteFocusReady,
     onSetRadarTargetReady,
+    overlayVisibility,
+    onOverlayToggle,
 }) => {
     const [earthLayer, setEarthLayer] = useState<EarthLayerMode>(
         () => readDebugEarthLayer() ?? DEFAULT_EARTH_LAYER,
@@ -452,7 +457,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const updateSkyGridRef = useRef(updateSkyGrid);
     updateSkyGridRef.current = updateSkyGrid;
 
-    const { visibility: overlayVisibility, toggleOverlay } = useSelectedOverlayVisibility();
     const overlayVisibilityRef = useRef(overlayVisibility);
     overlayVisibilityRef.current = overlayVisibility;
 
@@ -915,6 +919,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         && !isToolHudOpen
         && !selectedSatellite,
     );
+    const showColorLegend = isSatelliteColorScaleMode(satelliteColorMode);
+    const showOverlayLegend = Boolean(selectedSatellite) && !isCompact;
+    const showRightHudStack = showColorLegend || showOverlayLegend || showCoordChip;
 
     return (
         <div
@@ -1043,7 +1050,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 }}
                 colorMode={satelliteColorMode}
                 onColorModeChange={setSatelliteColorMode}
-                groupLegendRows={groupLegendRows}
             />
 
             {activeToolId === 'radar' && (
@@ -1074,46 +1080,49 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 onApplyRecipe={handleApplyRecipe}
             />
 
-            {showCoordChip && observer && (
-                <div style={{
-                    ...hudStripStyle(true, isCompact),
-                    position: 'absolute',
-                    bottom: hudCoordChipBottomCss(),
-                    right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
-                    pointerEvents: 'none',
-                    padding: `${HUD_CHIP.PADDING_Y_PX}px ${HUD_CHIP.PADDING_X_PX}px`,
-                    color: HUD_COLORS.TEXT,
-                    fontFamily: HUD_FONT.NUMERIC,
-                    fontSize: `${HUD_CHIP.FONT_SIZE_PX}px`,
-                    fontVariantNumeric: 'tabular-nums',
-                    zIndex: HUD_STACK.CLOCK_Z_INDEX,
-                    whiteSpace: 'nowrap',
-                }}>
-                    LAT: {observer.lat.toFixed(HUD_COORD_DECIMALS)}° | LNG: {observer.lng.toFixed(HUD_COORD_DECIMALS)}°
-                </div>
-            )}
-            {isCompact && isSatelliteColorScaleMode(satelliteColorMode) && (
+            {showRightHudStack && (
                 <div
                     style={{
                         position: 'absolute',
-                        left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
-                        bottom: hudCompactColorLegendBottomCss(isToolHudOpen),
-                        zIndex: HUD_STACK.COLOR_LEGEND_Z_INDEX,
+                        right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
+                        bottom: hudAboveClockBottomCss(),
+                        zIndex: HUD_STACK.OVERLAY_LEGEND_Z_INDEX,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-end',
+                        gap: `${HUD_STACK.GAP_PX}px`,
                         pointerEvents: 'none',
                     }}
                 >
-                    <ColorScaleLegend
-                        colorMode={satelliteColorMode}
-                        compact
-                        groupRows={groupLegendRows}
-                    />
+                    {showColorLegend && (
+                        <ColorScaleLegend
+                            colorMode={satelliteColorMode}
+                            compact={isCompact}
+                            groupRows={groupLegendRows}
+                        />
+                    )}
+                    {showOverlayLegend && (
+                        <OverlayLegend
+                            visibility={overlayVisibility}
+                            onToggle={onOverlayToggle}
+                        />
+                    )}
+                    {showCoordChip && observer && (
+                        <div
+                            style={{
+                                ...hudStripStyle(true, isCompact),
+                                padding: `${HUD_CHIP.PADDING_Y_PX}px ${HUD_CHIP.PADDING_X_PX}px`,
+                                color: HUD_COLORS.TEXT,
+                                fontFamily: HUD_FONT.NUMERIC,
+                                fontSize: `${HUD_CHIP.FONT_SIZE_PX}px`,
+                                fontVariantNumeric: 'tabular-nums',
+                                whiteSpace: 'nowrap',
+                            }}
+                        >
+                            {formatObserverCoordinates(observer.lat, observer.lng)}
+                        </div>
+                    )}
                 </div>
-            )}
-            {selectedSatellite && !isCompact && (
-                <OverlayLegend
-                    visibility={overlayVisibility}
-                    onToggle={toggleOverlay}
-                />
             )}
             <Clock
                 hudRootRef={hudRootRef}

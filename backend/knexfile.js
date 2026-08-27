@@ -8,6 +8,7 @@ const { resolveDatabaseUrl } = require('./src/dbConfig');
 
 const MIGRATIONS_DIRECTORY = path.join(__dirname, 'migrations');
 const MIGRATIONS_TABLE_NAME = 'knex_migrations';
+const SEEDS_DIRECTORY = path.join(__dirname, 'seeds');
 
 module.exports = {
     client: 'pg',
@@ -15,5 +16,8 @@ module.exports = {
     migrations: {
         directory: MIGRATIONS_DIRECTORY,
         tableName: MIGRATIONS_TABLE_NAME,
+    },
+    seeds: {
+        directory: SEEDS_DIRECTORY,
     },
 };

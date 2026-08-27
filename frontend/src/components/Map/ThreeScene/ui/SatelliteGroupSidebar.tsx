@@ -14,8 +14,10 @@ import {
     HUD_COLORS,
     HUD_DOCK,
     HUD_FONT,
+    HUD_MOBILE,
     hudInputStyle,
 } from './toolbarStyles';
+import { useHudLayout } from '../hooks/useHudLayout';
 
 export type SatelliteListStatus = 'idle' | 'loading' | 'error';
 
@@ -260,6 +262,7 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     onRetryGroups,
     onApplyRecipe,
 }) => {
+    const { isCompact } = useHudLayout();
     const [groupFilter, setGroupFilter] = useState('');
     const hasActiveGroups = activeGroups.length > 0;
     const activeCelestrakIds = useMemo(
@@ -348,6 +351,9 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
                     >
                         {GROUP_RECIPES.map((recipe) => {
                             const active = isRecipeActive(recipe, activeCelestrakIds, isAllActive);
+                            const recipeButtonHeightPx = isCompact
+                                ? HUD_MOBILE.MIN_HIT_TARGET_PX
+                                : RECIPE_BUTTON_HEIGHT_PX;
                             return (
                                 <button
                                     key={recipe.id}
@@ -355,7 +361,8 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
                                     className="hud-focusable"
                                     onClick={() => onApplyRecipe(recipe)}
                                     style={{
-                                        height: `${RECIPE_BUTTON_HEIGHT_PX}px`,
+                                        height: `${recipeButtonHeightPx}px`,
+                                        minHeight: `${recipeButtonHeightPx}px`,
                                         padding: `0 ${RECIPE_BUTTON_PAD_X_PX}px`,
                                         borderRadius: `${ROW_RADIUS_PX}px`,
                                         border: `1px solid ${active ? HUD_COLORS.ACCENT : HUD_COLORS.BORDER}`,

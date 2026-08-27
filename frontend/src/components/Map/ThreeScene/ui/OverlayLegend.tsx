@@ -10,11 +10,8 @@ import {
     HUD_COLORS,
     HUD_FONT,
     HUD_LEGEND,
+    HUD_MOBILE,
     HUD_OVERLAY_LEGEND,
-    HUD_STACK,
-    TOOLBAR,
-    hudAboveClockBottomCss,
-    hudOffsetRightCss,
     hudStripStyle,
 } from './toolbarStyles';
 
@@ -37,6 +34,14 @@ const OVERLAY_LEGEND_ITEMS: readonly OverlayLegendItem[] = [
     { id: 'trail', label: 'Trail', color: CONFIG.TRAIL.COLOR },
 ];
 
+type OverlayToggleLayout = 'stack' | 'wrap';
+
+interface OverlayToggleButtonsProps {
+    visibility: SelectedOverlayVisibility;
+    onToggle: (id: SelectedOverlayId) => void;
+    layout?: OverlayToggleLayout;
+}
+
 interface OverlayLegendProps {
     visibility: SelectedOverlayVisibility;
     onToggle: (id: SelectedOverlayId) => void;
@@ -47,8 +52,10 @@ const overlayToggleTitle = (label: string, isVisible: boolean): string => {
     return isVisible ? `${HIDE_PREFIX} ${noun}` : `${SHOW_PREFIX} ${noun}`;
 };
 
-const overlayLegendRowStyle = (isActive: boolean): CSSProperties => ({
-    height: `${HUD_OVERLAY_LEGEND.ROW_HEIGHT_PX}px`,
+const overlayLegendRowStyle = (isActive: boolean, layout: OverlayToggleLayout): CSSProperties => ({
+    height: layout === 'wrap'
+        ? `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`
+        : `${HUD_OVERLAY_LEGEND.ROW_HEIGHT_PX}px`,
     padding: `0 ${HUD_OVERLAY_LEGEND.ROW_PADDING_X_PX}px`,
     borderRadius: `${HUD_OVERLAY_LEGEND.ROW_RADIUS_PX}px`,
     background: isActive ? HUD_COLORS.ACCENT_FILL : 'transparent',
@@ -65,31 +72,29 @@ const overlayLegendRowStyle = (isActive: boolean): CSSProperties => ({
     flexShrink: 0,
     outline: 'none',
     boxSizing: 'border-box',
-    width: '100%',
+    width: layout === 'stack' ? '100%' : 'auto',
     opacity: isActive ? HUD_OVERLAY_LEGEND.ACTIVE_OPACITY : HUD_OVERLAY_LEGEND.INACTIVE_OPACITY,
     pointerEvents: 'auto',
     touchAction: 'manipulation',
-    minHeight: `${HUD_OVERLAY_LEGEND.ROW_HEIGHT_PX}px`,
+    minHeight: layout === 'wrap'
+        ? `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`
+        : `${HUD_OVERLAY_LEGEND.ROW_HEIGHT_PX}px`,
 });
 
-const OverlayLegend = ({ visibility, onToggle }: OverlayLegendProps) => (
+export const OverlayToggleButtons = ({
+    visibility,
+    onToggle,
+    layout = 'stack',
+}: OverlayToggleButtonsProps) => (
     <div
         role="group"
         aria-label={GROUP_LABEL}
         style={{
-            ...hudStripStyle(true),
-            position: 'absolute',
-            bottom: hudAboveClockBottomCss(),
-            right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
-            zIndex: HUD_STACK.OVERLAY_LEGEND_Z_INDEX,
-            pointerEvents: 'auto',
-            touchAction: 'manipulation',
-            flexDirection: 'column',
-            alignItems: 'stretch',
+            display: 'flex',
+            flexDirection: layout === 'stack' ? 'column' : 'row',
+            flexWrap: layout === 'wrap' ? 'wrap' : 'nowrap',
+            alignItems: layout === 'stack' ? 'stretch' : 'center',
             gap: `${HUD_OVERLAY_LEGEND.ROW_GAP_PX}px`,
-            padding: `${HUD_OVERLAY_LEGEND.PADDING_Y_PX}px ${HUD_OVERLAY_LEGEND.PADDING_X_PX}px`,
-            color: HUD_COLORS.TEXT,
-            userSelect: 'none',
         }}
     >
         {OVERLAY_LEGEND_ITEMS.map((item) => {
@@ -104,7 +109,7 @@ const OverlayLegend = ({ visibility, onToggle }: OverlayLegendProps) => (
                     aria-label={title}
                     title={title}
                     onClick={() => onToggle(item.id)}
-                    style={overlayLegendRowStyle(isVisible)}
+                    style={overlayLegendRowStyle(isVisible, layout)}
                 >
                     <span
                         aria-hidden
@@ -120,6 +125,24 @@ const OverlayLegend = ({ visibility, onToggle }: OverlayLegendProps) => (
                 </button>
             );
         })}
+    </div>
+);
+
+const OverlayLegend = ({ visibility, onToggle }: OverlayLegendProps) => (
+    <div
+        style={{
+            ...hudStripStyle(true),
+            pointerEvents: 'auto',
+            touchAction: 'manipulation',
+            flexDirection: 'column',
+            alignItems: 'stretch',
+            gap: `${HUD_OVERLAY_LEGEND.ROW_GAP_PX}px`,
+            padding: `${HUD_OVERLAY_LEGEND.PADDING_Y_PX}px ${HUD_OVERLAY_LEGEND.PADDING_X_PX}px`,
+            color: HUD_COLORS.TEXT,
+            userSelect: 'none',
+        }}
+    >
+        <OverlayToggleButtons visibility={visibility} onToggle={onToggle} />
     </div>
 );
 

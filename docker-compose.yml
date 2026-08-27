@@ -34,6 +34,9 @@ services:
       PORT: ${PORT:-5001}
       TRUST_PROXY: ${TRUST_PROXY:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      ADMIN_USER: ${ADMIN_USER:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
       DATABASE_URL: postgresql://${POSTGRES_USER:-toolenmap}:${POSTGRES_PASSWORD:-toolenmap}@postgres:5432/${POSTGRES_DB:-toolenmap}
     healthcheck:
       test:

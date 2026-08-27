@@ -14,8 +14,8 @@ export const SHORTCUTS_TITLE = 'Shortcuts';
 
 export const SHORTCUT_ROWS = [
     { gesture: 'Click satellite', effect: 'select' },
-    { gesture: 'Click Earth', effect: 'coordinates' },
-    { gesture: 'Press ?', effect: 'this list' },
+    { gesture: 'Click Earth', effect: 'set observer' },
+    { gesture: 'Press ?', effect: 'toggle this list' },
 ] as const;
 
 const POPOVER_WIDTH_PX = 240;

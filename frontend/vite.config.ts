@@ -73,6 +73,10 @@ export default defineConfig(({ command, mode }) => {
           changeOrigin: true,
         },
       },
+      panel: {
+        target: 'http://localhost:5174',
+        changeOrigin: false,
+      }
     },
     preview: {
       proxy: {

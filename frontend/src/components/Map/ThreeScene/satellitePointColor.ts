@@ -56,6 +56,8 @@ export const ALTITUDE_SPECTRUM_GEO_T = 2 / ALTITUDE_REGIME_BAND_COUNT;
 const RANGE_SEPARATOR = '\u2013';
 const KM_UNIT_SUFFIX = ' km';
 const HEO_RANGE_PREFIX = '>';
+const DEGREE_SYMBOL = '\u00b0';
+const INCLINATION_LEGEND_TITLE = 'Inclination';
 const INCLINATION_LEGEND_MID_DEG =
     (INCLINATION_COLOR_MIN_DEG + INCLINATION_COLOR_MAX_DEG) / 2;
 const INCLINATION_LEGEND_TICK_DEG = [
@@ -234,11 +236,11 @@ export const getColorScaleLegendModel = (mode: ColorScaleId): ColorScaleLegendMo
     if (mode === 'inclination') {
         const span = INCLINATION_COLOR_MAX_DEG - INCLINATION_COLOR_MIN_DEG;
         return {
-            title: 'Inclination (deg)',
+            title: INCLINATION_LEGEND_TITLE,
             gradientCss: SPECTRUM_CSS_GRADIENT,
             ticks: INCLINATION_LEGEND_TICK_DEG.map((deg) => ({
                 fraction: span <= 0 ? 0 : (deg - INCLINATION_COLOR_MIN_DEG) / span,
-                label: `${deg}`,
+                label: `${deg}${DEGREE_SYMBOL}`,
             })),
             ...emptyLegendExtras,
         };
