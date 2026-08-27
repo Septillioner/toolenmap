@@ -47,7 +47,7 @@ export default function AppHeader({
                 </button>
 
                 <div className="topbar-breadcrumbs">
-                    <span className="breadcrumb-root">Console</span>
+                    <span className="breadcrumb-root">Admin</span>
                     <span className="breadcrumb-separator">/</span>
                     <span className="breadcrumb-current">{activeItem.label}</span>
                 </div>

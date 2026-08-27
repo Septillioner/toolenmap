@@ -23,31 +23,31 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     {
         id: 'overview',
         label: 'Overview',
-        subtitle: 'Telemetry & status summary',
+        subtitle: 'System & sync summary',
         icon: LayoutDashboard,
     },
     {
         id: 'sync',
-        label: 'Ingestion Hub',
-        subtitle: 'Celestrak batch & live sync',
+        label: 'Sync Hub',
+        subtitle: 'Celestrak TLE ingestion',
         icon: Zap,
     },
     {
         id: 'catalog',
         label: 'Groups Catalog',
-        subtitle: 'Registered satellite groups',
+        subtitle: 'Satellite groups & counts',
         icon: Layers,
     },
     {
         id: 'history',
         label: 'Sync History',
-        subtitle: 'Audit log & error traces',
+        subtitle: 'Sync logs & error details',
         icon: History,
     },
     {
         id: 'health',
         label: 'System Health',
-        subtitle: 'Database & epoch metrics',
+        subtitle: 'Database & TLE freshness',
         icon: Activity,
     },
 ];
@@ -97,7 +97,7 @@ export default function Sidebar({
                         </div>
                         <div className="brand-text-block">
                             <span className="brand-title">ToolenMap</span>
-                            <span className="brand-subtitle">Telemetry Console</span>
+                            <span className="brand-subtitle">Admin Panel</span>
                         </div>
                     </div>
                     <button
@@ -110,12 +110,12 @@ export default function Sidebar({
                     </button>
                 </div>
 
-                {/* System Telemetry Status Chip */}
+                {/* System Status Chip */}
                 <div className="sidebar-telemetry-chip">
                     <div className="telemetry-chip-status">
                         <span className={`pulse-dot ${isSyncRunning ? 'pulsing cyan' : 'pulsing'}`} />
                         <span className="telemetry-chip-text">
-                            {isSyncRunning ? 'Sync in Progress' : 'System Operational'}
+                            {isSyncRunning ? 'Sync in progress' : 'System online'}
                         </span>
                     </div>
                     {isSyncRunning && (
@@ -125,7 +125,7 @@ export default function Sidebar({
 
                 {/* Navigation Links */}
                 <nav className="sidebar-nav" aria-label="Main Navigation">
-                    <div className="nav-section-label">Operations</div>
+                    <div className="nav-section-label">Menu</div>
                     <ul className="nav-list">
                         {NAVIGATION_ITEMS.map((item) => {
                             const Icon = item.icon;
@@ -173,7 +173,7 @@ export default function Sidebar({
                 <div className="sidebar-footer">
                     {/* UTC Clock Banner */}
                     <div className="sidebar-clock-box" title="Universal Coordinated Time">
-                        <span className="clock-label">STATION UTC</span>
+                        <span className="clock-label">UTC TIME</span>
                         <span className="clock-value">{utcClockString}</span>
                     </div>
 
@@ -183,7 +183,7 @@ export default function Sidebar({
                             <Shield size={ICON_SIZE_STATUS_PX} />
                         </div>
                         <div className="operator-info">
-                            <span className="operator-label">Operator</span>
+                            <span className="operator-label">Admin</span>
                             <span className="operator-name">{username || 'Admin'}</span>
                         </div>
                     </div>
@@ -193,7 +193,7 @@ export default function Sidebar({
                         type="button"
                         className="sidebar-signout-btn"
                         onClick={onLoggedOut}
-                        title="Sign out of current terminal session"
+                        title="Sign out"
                     >
                         <LogOut size={ICON_SIZE_BUTTON_PX} />
                         <span>Sign Out</span>

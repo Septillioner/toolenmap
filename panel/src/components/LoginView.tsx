@@ -38,16 +38,16 @@ export default function LoginView({ onLoggedIn }: LoginViewProps) {
                     <div className="login-icon-box">
                         <Satellite size={ICON_SIZE_HEADER_PX} />
                     </div>
-                    <h1 className="login-title">ToolenMap Operations</h1>
+                    <h1 className="login-title">ToolenMap Admin</h1>
                     <p className="login-subtitle">
-                        Administrative terminal for catalog telemetry and Celestrak ingestion.
+                        Sign in to manage satellite catalog and Celestrak sync.
                     </p>
                 </div>
 
                 <form onSubmit={handleSubmit}>
                     <div className="form-group">
                         <label className="form-label" htmlFor="admin-username">
-                            Operator ID
+                            Username
                         </label>
                         <div className="input-with-icon">
                             <User size={ICON_SIZE_INPUT_PX} />
@@ -55,7 +55,7 @@ export default function LoginView({ onLoggedIn }: LoginViewProps) {
                                 id="admin-username"
                                 type="text"
                                 autoComplete="username"
-                                placeholder="Enter admin username"
+                                placeholder="Username"
                                 value={username}
                                 onChange={(event) => setUsername(event.target.value)}
                                 required
@@ -66,7 +66,7 @@ export default function LoginView({ onLoggedIn }: LoginViewProps) {
 
                     <div className="form-group">
                         <label className="form-label" htmlFor="admin-password">
-                            Access Key
+                            Password
                         </label>
                         <div className="input-with-icon">
                             <Lock size={ICON_SIZE_INPUT_PX} />
@@ -74,7 +74,7 @@ export default function LoginView({ onLoggedIn }: LoginViewProps) {
                                 id="admin-password"
                                 type="password"
                                 autoComplete="current-password"
-                                placeholder="Enter password"
+                                placeholder="Password"
                                 value={password}
                                 onChange={(event) => setPassword(event.target.value)}
                                 required
@@ -98,10 +98,10 @@ export default function LoginView({ onLoggedIn }: LoginViewProps) {
                         {submitting ? (
                             <>
                                 <Loader2 size={ICON_SIZE_SPINNER_PX} className="spinning" />
-                                <span>Authenticating Session...</span>
+                                <span>Signing in...</span>
                             </>
                         ) : (
-                            <span>Initialize Terminal</span>
+                            <span>Sign In</span>
                         )}
                     </button>
                 </form>
