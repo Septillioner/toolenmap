@@ -10,6 +10,7 @@ import {
     HUD_SAFE_AREA,
     HUD_STACK,
     TOOLBAR,
+    hudNumericTextStyle,
     hudOffsetBottomCss,
     hudOffsetTopCss,
 } from './toolbarStyles';
@@ -25,6 +26,8 @@ interface DockedPanelProps {
     title: string;
     tabIcon: React.ReactNode;
     tabTitle?: string;
+    /** Shown on the collapsed tab so the closed dock still reports its state. */
+    tabBadge?: string;
     defaultOpen?: boolean;
     hudRootRef: React.RefObject<HTMLElement | null>;
     footer?: React.ReactNode;
@@ -35,6 +38,7 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
     title,
     tabIcon,
     tabTitle,
+    tabBadge,
     defaultOpen = false,
     hudRootRef,
     footer,
@@ -113,6 +117,17 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
                     }}
                 />
                 {tabIcon}
+                {tabBadge != null && (
+                    <span
+                        style={{
+                            ...hudNumericTextStyle(isOpen ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT_MUTED),
+                            fontSize: `${HUD_FONT.SMALL_SIZE_PX}px`,
+                            fontWeight: 600,
+                        }}
+                    >
+                        {tabBadge}
+                    </span>
+                )}
             </button>
 
             <div

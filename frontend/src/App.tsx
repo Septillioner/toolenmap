@@ -3,6 +3,8 @@ import ThreeScene from './components/Map/ThreeScene';
 import DraggablePanel from './components/UI/DraggablePanel';
 import LoadingScreen, { APP_LOADING_ELEMENT_ID, type LoadingPhase } from './components/UI/LoadingScreen';
 import SatelliteInfo from './components/UI/SatelliteInfo';
+import SatelliteSearchResults from './components/UI/SatelliteSearchResults';
+import type { ObserverLocation } from './components/Map/ThreeScene/tools/types';
 import { getSatelliteByNorad, searchSatellites } from './services/api';
 import { mapSatelliteData } from './types/satellite';
 import type { Satellite, RawSatelliteData, SatelliteLiveTrack } from './types/satellite';
@@ -57,6 +59,9 @@ function App() {
   const [focusSatellite, setFocusSatellite] = useState<(() => void) | undefined>(undefined);
   const [setRadarTarget, setSetRadarTarget] = useState<((noradId: number) => void) | undefined>(undefined);
   const [findPasses, setFindPasses] = useState<((satellite: Satellite) => void) | undefined>(undefined);
+  const [homePosition, setHomePosition] = useState<ObserverLocation | null>(null);
+  const [sceneDisplayTimeMs, setSceneDisplayTimeMs] = useState(() => Date.now());
+  const sceneTimeMsRef = useRef<React.MutableRefObject<number> | null>(null);
   const [isMapReady, setIsMapReady] = useState(false);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>('scene');
   const [satFetchFailed, setSatFetchFailed] = useState(false);
@@ -86,6 +91,14 @@ function App() {
     setFindPasses(() => handler);
   }, []);
 
+  const handleSceneTimeRefReady = useCallback((ref: React.MutableRefObject<number>) => {
+    sceneTimeMsRef.current = ref;
+  }, []);
+
+  // Focus acts on the current selection, so a search-row Focus selects first
+  // and defers the camera fly until that selection has landed.
+  const [pendingFocusNoradId, setPendingFocusNoradId] = useState<number | null>(null);
+
   const selectSatellite = useCallback((sat: Satellite | null) => {
     setSelectedSatellite(sat);
     setIsSelectedInVisibleSet(true);
@@ -97,6 +110,22 @@ function App() {
       setIsFollowing(false);
     }
   }, []);
+
+  const selectAndFocusSatellite = useCallback((sat: Satellite) => {
+    selectSatellite(sat);
+    setPendingFocusNoradId(sat.noradId);
+  }, [selectSatellite]);
+
+  useEffect(() => {
+    if (pendingFocusNoradId == null) {
+      return;
+    }
+    if (selectedSatellite?.noradId !== pendingFocusNoradId || !focusSatellite) {
+      return;
+    }
+    setPendingFocusNoradId(null);
+    focusSatellite();
+  }, [pendingFocusNoradId, selectedSatellite, focusSatellite]);
 
   useEffect(() => {
     if (inboundGeneration === 0) {
@@ -306,21 +335,14 @@ function App() {
         <div style={{ ...searchHintStyle, marginBottom: `${SEARCH_COUNT_MARGIN_BOTTOM_PX}px` }}>
           {`${shownCount} of ${matchCount}`}
         </div>
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          {visibleResults.map((sat) => {
-            const isSelected = selectedSatellite?.noradId === sat.noradId;
-            return (
-              <li
-                key={sat.noradId ?? sat.id}
-                onClick={() => selectSatellite(sat)}
-                className={`search-result-row${isSelected ? ' is-selected' : ''}`}
-              >
-                <div className="search-result-name">{sat.name}</div>
-                <div className="search-result-norad">{sat.noradId}</div>
-              </li>
-            );
-          })}
-        </ul>
+        <SatelliteSearchResults
+          results={visibleResults}
+          selectedNoradId={selectedSatellite?.noradId ?? null}
+          activeGroups={activeGroups}
+          onSelect={selectSatellite}
+          onFocus={selectAndFocusSatellite}
+          onFindPasses={findPasses}
+        />
       </>
     );
   }
@@ -354,6 +376,9 @@ function App() {
         onSatelliteFocusReady={handleSatelliteFocusReady}
         onSetRadarTargetReady={handleSetRadarTargetReady}
         onFindPassesReady={handleFindPassesReady}
+        onHomePositionChange={setHomePosition}
+        onSceneTimeRefReady={handleSceneTimeRefReady}
+        onSceneDisplayTimeChange={setSceneDisplayTimeMs}
         overlayVisibility={overlayVisibility}
       />
 
@@ -369,6 +394,9 @@ function App() {
         onFindPasses={findPasses}
         overlayVisibility={overlayVisibility}
         onOverlayToggle={toggleOverlay}
+        homePosition={homePosition}
+        sceneTimeMsRef={sceneTimeMsRef.current}
+        sceneDisplayTimeMs={sceneDisplayTimeMs}
       />
 
       <DraggablePanel

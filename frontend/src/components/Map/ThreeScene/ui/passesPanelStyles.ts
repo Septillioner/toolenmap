@@ -70,10 +70,3 @@ export const passesElevationBarFillStyle = (fraction: number): CSSProperties => 
     borderRadius: 'inherit',
     background: HUD_COLORS.ACCENT,
 });
-
-export const passesDividerStyle: CSSProperties = {
-    alignSelf: 'stretch',
-    width: 1,
-    background: HUD_COLORS.DIVIDER,
-    flexShrink: 0,
-};

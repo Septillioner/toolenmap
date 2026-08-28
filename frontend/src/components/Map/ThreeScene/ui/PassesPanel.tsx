@@ -1,25 +1,17 @@
-import React, { useState } from 'react';
-import { CONFIG } from '../../../../config';
+import React from 'react';
 import DraggablePanel from '../../../UI/DraggablePanel';
 import type { PassesResult } from '../hooks/usePasses';
 import type { ObserverLocation } from '../tools/types';
 import type { Satellite } from '../../../../types/satellite';
 import { formatObserverCoordinates } from '../../../../utils/observerLocation';
 import PassesHeroCard from './PassesHeroCard';
-import PassesList, {
-    type PassesSortDirection,
-    type PassesSortKey,
-} from './PassesList';
+import PassesList from './PassesList';
+import { usePassesSort } from './usePassesSort';
 import PassesTargetPicker from './PassesTargetPicker';
-import { ELEVATION_DECIMALS, formatDegrees } from './passesFormat';
-import {
-    PASSES_LAYOUT,
-    passesDividerStyle,
-    passesLabelStyle,
-    passesMutedTextStyle,
-} from './passesPanelStyles';
-import { HUD_COLORS, TOOL_HUD, dropupButtonStyle } from './toolbarStyles';
-import { HUD_FOCUSABLE_CLASS } from './toolHudChrome';
+import PassesFilterSentence from './PassesFilterSentence';
+import { elevationPhrase, spanLabel } from './passesFilterCopy';
+import { PASSES_LAYOUT, passesMutedTextStyle } from './passesPanelStyles';
+import { HUD_COLORS } from './toolbarStyles';
 
 const TITLE_LABEL = 'Passes';
 const HINT_NO_STATION = 'Press Home or Set as My Location to place your station.';
@@ -27,31 +19,15 @@ const HINT_NO_TARGET = 'Pick a satellite to list its passes.';
 const DETAIL_SEPARATOR = ' \u00b7 ';
 const TLE_EPOCH_PREFIX = 'TLE';
 const TLE_EPOCH_SUFFIX = 'd old';
-const MIN_ELEVATION_LEGEND = 'Min height';
-const SPAN_LEGEND = 'Next';
-const SPAN_LABELS = ['24h', '3d', '7d'] as const;
 const EPOCH_AGE_DECIMALS = 1;
-const EMPTY_PREFIX = 'No passes above';
-const EMPTY_INFIX = 'in the next';
-
-const spanLabel = (spanMs: number): string => {
-    const index = CONFIG.PASSES.SPAN_OPTIONS_MS.findIndex((option) => option === spanMs);
-    return SPAN_LABELS[index] ?? SPAN_LABELS[0];
-};
+const EMPTY_PREFIX = 'No passes reach';
+const EMPTY_INFIX = 'in the';
 
 const sectionStackStyle: React.CSSProperties = {
     display: 'flex',
     flexDirection: 'column',
     gap: `${PASSES_LAYOUT.SECTION_GAP_PX}px`,
     minHeight: 0,
-};
-
-const filterRowStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: `${TOOL_HUD.TABLE_COL_GAP_PX}px`,
-    flexWrap: 'wrap',
-    flexShrink: 0,
 };
 
 interface PassesPanelProps {
@@ -83,19 +59,7 @@ const PassesPanel: React.FC<PassesPanelProps> = ({
     onSpanChange,
     onClose,
 }) => {
-    const [sortKey, setSortKey] = useState<PassesSortKey>(CONFIG.PASSES.DEFAULT_SORT_KEY);
-    const [sortDirection, setSortDirection] = useState<PassesSortDirection>(
-        CONFIG.PASSES.DEFAULT_SORT_DIRECTION,
-    );
-
-    const handleSortChange = (key: PassesSortKey) => {
-        if (key === sortKey) {
-            setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'));
-            return;
-        }
-        setSortKey(key);
-        setSortDirection(CONFIG.PASSES.DEFAULT_SORT_DIRECTION);
-    };
+    const { sortKey, sortDirection, onSortChange } = usePassesSort();
 
     const { passes, tleEpochAgeDays, isStaleTle } = result;
     const isReady = homePosition != null && target != null;
@@ -104,7 +68,7 @@ const PassesPanel: React.FC<PassesPanelProps> = ({
         ? passes.reduce((soonest, pass) => (pass.aosMs < soonest.aosMs ? pass : soonest))
         : null;
 
-    const emptyLabel = `${EMPTY_PREFIX} ${formatDegrees(minElevationDeg, ELEVATION_DECIMALS)}`
+    const emptyLabel = `${EMPTY_PREFIX} ${elevationPhrase(minElevationDeg)}`
         + ` ${EMPTY_INFIX} ${spanLabel(spanMs)}.`;
 
     let blockedHint: string | null = null;
@@ -135,35 +99,12 @@ const PassesPanel: React.FC<PassesPanelProps> = ({
                     </div>
                 )}
 
-                <div style={filterRowStyle}>
-                    <span style={passesLabelStyle}>{MIN_ELEVATION_LEGEND}</span>
-                    {CONFIG.PASSES.MIN_ELEVATION_OPTIONS_DEG.map((option) => (
-                        <button
-                            key={option}
-                            type="button"
-                            className={HUD_FOCUSABLE_CLASS}
-                            onClick={() => onMinElevationChange(option)}
-                            style={dropupButtonStyle(option === minElevationDeg)}
-                        >
-                            {formatDegrees(option, ELEVATION_DECIMALS)}
-                        </button>
-                    ))}
-
-                    <span style={passesDividerStyle} />
-
-                    <span style={passesLabelStyle}>{SPAN_LEGEND}</span>
-                    {CONFIG.PASSES.SPAN_OPTIONS_MS.map((option) => (
-                        <button
-                            key={option}
-                            type="button"
-                            className={HUD_FOCUSABLE_CLASS}
-                            onClick={() => onSpanChange(option)}
-                            style={dropupButtonStyle(option === spanMs)}
-                        >
-                            {spanLabel(option)}
-                        </button>
-                    ))}
-                </div>
+                <PassesFilterSentence
+                    minElevationDeg={minElevationDeg}
+                    onMinElevationChange={onMinElevationChange}
+                    spanMs={spanMs}
+                    onSpanChange={onSpanChange}
+                />
 
                 {blockedHint != null && <div style={passesMutedTextStyle}>{blockedHint}</div>}
 
@@ -180,7 +121,7 @@ const PassesPanel: React.FC<PassesPanelProps> = ({
                             heroPassAosMs={heroPass.aosMs}
                             sortKey={sortKey}
                             sortDirection={sortDirection}
-                            onSortChange={handleSortChange}
+                            onSortChange={onSortChange}
                         />
                     </>
                 )}

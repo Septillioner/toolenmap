@@ -14,6 +14,7 @@ export const HUD_BREAKPOINT_PX = 720;
 export const HUD_TOOLBAR_HEIGHT_VAR = '--hud-toolbar-block-size';
 export const HUD_TOOLBAR_INLINE_SIZE_VAR = '--hud-toolbar-inline-size';
 export const HUD_DOCK_INLINE_SIZE_VAR = '--hud-dock-inline-size';
+export const HUD_CLOCK_BLOCK_SIZE_VAR = '--hud-clock-block-size';
 
 export const HUD_DESKTOP = {
     BUTTON_SIZE_PX: 32,
@@ -112,6 +113,16 @@ export const HUD_COLORS = {
     SCROLLBAR_THUMB: 'rgba(255, 255, 255, 0.2)',
 } as const;
 
+/**
+ * Reserved for meaning, never for decoration: radar/station green, caution
+ * yellow, failure red. The blue ACCENT carries every non-semantic emphasis.
+ */
+export const HUD_SEMANTIC = {
+    RADAR: '#00cc44',
+    WARNING: '#ffcc00',
+    ERROR: HUD_COLORS.ERROR,
+} as const;
+
 export const HUD_SCROLLBAR = {
     SIZE_PX: 5,
 } as const;
@@ -167,6 +178,10 @@ export const HUD_CLOCK = {
     RATE_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
     RATE_MIN_WIDTH_PX: 36,
     SIMULATION_LETTER_SPACING_PX: 1,
+    /** Scene time is core state for a map app, so it outsizes the controls. */
+    TIME_PROMINENT_SIZE_PX: 18,
+    STATUS_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    STATUS_GAP_PX: 10,
 } as const;
 
 export const HUD_CHIP = {
@@ -222,6 +237,16 @@ export const HUD_DOCK = {
     TITLE_SIZE_PX: HUD_FONT.BODY_SIZE_PX,
     TITLE_WEIGHT: 500,
     CLOSE_ICON_SIZE_PX: 14,
+    HEADER_PADDING_Y_PX: 8,
+    HEADER_PADDING_X_PX: 10,
+    HEADER_GAP_PX: 6,
+    /** Presets stay visible but read as a secondary row. */
+    PRESET_BUTTON_HEIGHT_PX: 22,
+    PRESET_BUTTON_PADDING_X_PX: 8,
+    PRESET_FONT_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
+    CHIP_AREA_MAX_HEIGHT_PX: 96,
+    ACTION_BUTTON_HEIGHT_PX: 24,
+    ACTION_BUTTON_PADDING_X_PX: 10,
 } as const;
 
 const DEV_TOOLS_MS_COL_PX = 56;
@@ -270,6 +295,14 @@ export const HUD_SEARCH = {
     LIST_MAX_HEIGHT_PX: 300,
     ROW_MIN_HEIGHT_PX: HUD_MOBILE.MIN_HIT_TARGET_PX,
     EDGE_INSET_PX: 12,
+    ROW_GAP_PX: 4,
+    ROW_PADDING_Y_PX: 8,
+    ROW_PADDING_X_PX: 8,
+    META_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
+    META_GAP_PX: 6,
+    ACTION_HEIGHT_PX: 24,
+    ACTION_PADDING_X_PX: 8,
+    ACTION_FONT_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
 } as const;
 
 export const HUD_POV_CROSSHAIR = {
@@ -501,3 +534,174 @@ export const toolbarDividerStyle = (): CSSProperties => ({
     background: HUD_COLORS.DIVIDER,
     flexShrink: 0,
 });
+
+/* --------------------------------------------------------------------------
+ * Visual language (see PMAP "Visual language"). Blur belongs to top-level
+ * panels only; inner sections are flat fills so glass never nests. Cards pick
+ * either a border or a shadow, never both.
+ * -------------------------------------------------------------------------- */
+
+export const HUD_SURFACE = {
+    PANEL_BLUR_PX: DROPUP.BLUR_PX,
+    SECTION_RADIUS_PX: DROPUP.BUTTON_RADIUS_PX,
+    SECTION_PADDING_Y_PX: 8,
+    SECTION_PADDING_X_PX: 10,
+    SECTION_GAP_PX: 8,
+} as const;
+
+/** Top-level HUD panel: the only layer allowed to blur. */
+export const hudPanelSurfaceStyle = (): CSSProperties => ({
+    background: HUD_COLORS.SURFACE_SOLID,
+    backdropFilter: `blur(${HUD_SURFACE.PANEL_BLUR_PX}px)`,
+    border: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+    borderRadius: `${DROPUP.BORDER_RADIUS_PX}px`,
+    boxShadow: HUD_COLORS.SHADOW_DROPUP,
+    fontFamily: HUD_FONT.FAMILY,
+    color: HUD_COLORS.TEXT,
+    boxSizing: 'border-box',
+});
+
+/** Section inside a panel: flat fill, one border, no blur, no shadow. */
+export const hudSectionSurfaceStyle = (bordered = true): CSSProperties => ({
+    background: HUD_COLORS.HEADER_FILL,
+    border: bordered ? `1px solid ${HUD_COLORS.BORDER_MUTED}` : 'none',
+    borderRadius: `${HUD_SURFACE.SECTION_RADIUS_PX}px`,
+    padding: `${HUD_SURFACE.SECTION_PADDING_Y_PX}px ${HUD_SURFACE.SECTION_PADDING_X_PX}px`,
+    boxSizing: 'border-box',
+});
+
+/** Every numeric telemetry readout in the HUD goes through this. */
+export const hudNumericTextStyle = (color: string = HUD_COLORS.TEXT): CSSProperties => ({
+    fontFamily: HUD_FONT.NUMERIC,
+    fontVariantNumeric: 'tabular-nums',
+    color,
+});
+
+export const HUD_SECTION_HEADER = {
+    FONT_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
+    LETTER_SPACING_PX: 1,
+    MARGIN_BOTTOM_PX: 6,
+} as const;
+
+/** Single consolidated Display dropup (earth, borders, grid, colors, orbits). */
+export const HUD_DISPLAY_PANEL = {
+    WIDTH_PX: 300,
+    SECTION_GAP_PX: HUD_SURFACE.SECTION_GAP_PX,
+    OPTION_GAP_PX: DROPUP.GAP_PX,
+} as const;
+
+export const HUD_TABS = {
+    HEIGHT_PX: 30,
+    HEIGHT_COMPACT_PX: HUD_MOBILE.MIN_HIT_TARGET_PX,
+    FONT_SIZE_PX: HUD_FONT.BODY_SIZE_PX,
+    PADDING_X_PX: 10,
+    GAP_PX: 2,
+    INDICATOR_HEIGHT_PX: 2,
+} as const;
+
+export const HUD_CHIP_TOKENS = {
+    HEIGHT_PX: 22,
+    HEIGHT_COMPACT_PX: HUD_MOBILE.MIN_HIT_TARGET_PX,
+    PADDING_X_PX: 8,
+    RADIUS_PX: 11,
+    GAP_PX: 4,
+    FONT_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
+    REMOVE_ICON_SIZE_PX: 12,
+} as const;
+
+/** Compact satellite card: draggable bottom sheet. */
+export const HUD_SHEET = {
+    COLLAPSED_HEIGHT_PX: 132,
+    EXPANDED_MAX_HEIGHT_VH: 80,
+    HANDLE_WIDTH_PX: 36,
+    HANDLE_HEIGHT_PX: 4,
+    HANDLE_RADIUS_PX: 2,
+    HANDLE_MARGIN_Y_PX: 8,
+    PADDING_X_PX: 12,
+    PADDING_BOTTOM_PX: 12,
+    RADIUS_PX: 16,
+    /** Pointer travel (px) that commits an expand/collapse. */
+    DRAG_COMMIT_PX: 48,
+    TRANSITION: 'height 0.22s ease',
+} as const;
+
+/** Desktop satellite detail panel: docks against the right group dock. */
+export const HUD_DETAIL = {
+    WIDTH_PX: 340,
+    EDGE_INSET_PX: TOOLBAR.BOTTOM_OFFSET,
+    PADDING_X_PX: 12,
+    PADDING_Y_PX: 12,
+    HEADER_GAP_PX: 8,
+    Z_INDEX: HUD_STACK.INFO_Z_INDEX,
+} as const;
+
+/** Compact primary navigation: Map / Search / Tools / Display. */
+export const HUD_MOBILE_NAV = {
+    ITEM_MIN_WIDTH_PX: 64,
+    LABEL_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
+    LABEL_GAP_PX: 2,
+} as const;
+
+const POV_COMPASS_BAND_BOTTOM_PX = CONFIG.POV_HUD.COMPASS_TOP_PX + CONFIG.POV_HUD.COMPASS_HEIGHT_PX;
+
+/**
+ * Top-center slot for controls that only exist in one camera context (POV lock,
+ * gyro, camera feed). It sits under the POV compass band, which owns the very
+ * top edge because it is read together with the center reticle.
+ */
+export const HUD_TOP_CONTEXTUAL = {
+    TOP_PX: POV_COMPASS_BAND_BOTTOM_PX + HUD_STACK.GAP_PX,
+    GAP_PX: TOOLBAR.GAP,
+    Z_INDEX: HUD_STACK.CLOCK_Z_INDEX,
+} as const;
+
+/** Search panel top, published as a CSS custom property in `index.css`. */
+export const HUD_SEARCH_TOP_VAR = '--hud-search-top';
+
+/**
+ * Search panel top while the contextual strip claims the top-center lane. The
+ * compact hit target is used for both breakpoints so one value clears the strip
+ * whatever its button size is.
+ */
+export const hudBelowTopContextualTopCss = (): string =>
+    hudOffsetTopCss(
+        HUD_TOP_CONTEXTUAL.TOP_PX
+        + toolbarStripHeightPx(HUD_MOBILE.MIN_HIT_TARGET_PX)
+        + HUD_STACK.GAP_PX,
+    );
+
+export const TOOLBAR_LABEL = {
+    FONT_SIZE_PX: HUD_FONT.BODY_SIZE_PX,
+    GAP_PX: 6,
+    PADDING_X_PX: 8,
+} as const;
+
+/** Desktop labelled toolbar button: same height as the icon-only variant. */
+export const stripLabelButtonStyle = (
+    active = false,
+    disabled = false,
+    buttonSizePx: number = TOOLBAR.BUTTON_SIZE,
+): CSSProperties => ({
+    ...stripButtonStyle(active, disabled, buttonSizePx),
+    width: 'auto',
+    minWidth: `${buttonSizePx}px`,
+    padding: `0 ${TOOLBAR_LABEL.PADDING_X_PX}px`,
+    gap: `${TOOLBAR_LABEL.GAP_PX}px`,
+    fontFamily: HUD_FONT.FAMILY,
+    fontSize: `${TOOLBAR_LABEL.FONT_SIZE_PX}px`,
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
+});
+
+/**
+ * Bottom anchor for the compact sheet: clears the toolbar strip and the clock
+ * that stacks above it, so the left cluster is never covered.
+ */
+export const hudAboveClockBottomCss = (): string =>
+    `calc(${hudAboveStripOffsetCss()} + var(${HUD_CLOCK_BLOCK_SIZE_VAR}, 0px) + ${HUD_STACK.GAP_PX}px)`;
+
+export const hudDetailRightCss = (): string =>
+    `calc(var(${HUD_DOCK_INLINE_SIZE_VAR}, ${hudDockInlineSizeFallbackPx()}px) + ${HUD_STACK.GAP_PX}px + ${HUD_SAFE_AREA.RIGHT})`;
+
+export const hudDetailMaxWidthCss = (): string =>
+    `min(${HUD_DETAIL.WIDTH_PX}px, calc(100vw - ${hudDetailRightCss()} - ${TOOLBAR.LEFT_OFFSET}px - ${HUD_SAFE_AREA.LEFT}))`;

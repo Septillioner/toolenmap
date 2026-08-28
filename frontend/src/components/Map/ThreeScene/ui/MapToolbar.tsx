@@ -1,9 +1,26 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Camera, CircleHelp, CodeXml, Compass, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
-import LayerPanel from './LayerPanel';
-import ColorModeDropup from './ColorModeDropup';
+import {
+    Camera,
+    CircleHelp,
+    CodeXml,
+    Compass,
+    Crosshair,
+    Eye,
+    Globe,
+    House,
+    LocateFixed,
+    Lock,
+    Map as MapIcon,
+    Scan,
+    Search,
+    SlidersHorizontal,
+    Wrench,
+} from 'lucide-react';
+import DisplayPanel from './DisplayPanel';
+import MapMenuDropup, { type MapMenuLabels } from './MapMenuDropup';
 import DeveloperToolsHud from './DeveloperToolsHud';
 import ShortcutsPopover, { SHORTCUTS_TITLE } from './ShortcutsPopover';
+import TopContextualStrip from './TopContextualStrip';
 import ToolsDropup from '../tools/ToolsDropup';
 import { CONFIG } from '../../../../config';
 import { isDeveloperToolsQueryEnabled } from '../../../../debugQuery';
@@ -17,36 +34,56 @@ import {
     hudStripStyle,
     hudToolbarMaxWidthCss,
     stripButtonStyle,
+    stripLabelButtonStyle,
     toolbarDividerStyle,
 } from './toolbarStyles';
 import type { BorderMode, EarthLayerMode } from '../../../../types/earth';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
-import {
-    DEFAULT_SATELLITE_COLOR_MODE,
-    type SatelliteColorMode,
-} from '../../../../types/satellite';
+import type { SatelliteColorMode } from '../../../../types/satellite';
 import type { ActiveToolId, ToolId } from '../tools/types';
 
 const FOLLOW_BUTTON_TITLE = 'Follow satellite (camera chases)';
 const STOP_FOLLOW_TITLE = 'Stop following';
 const LOCK_POV_TITLE = 'Lock POV';
 const UNLOCK_POV_TITLE = 'Unlock POV';
+const LOCK_POV_LABEL = 'Lock';
+const UNLOCK_POV_LABEL = 'Unlock';
+const GYRO_LABEL = 'Gyro';
+const CAMERA_LABEL = 'Camera';
 const ORBIT_TARGET_TITLE = 'Target-oriented (orbit around selection)';
 const ORBIT_GLOBE_TITLE = 'Globe-oriented (orbit around Earth)';
 const ORBIT_POV_TITLE = 'POV (sky from Home, nadir from satellite)';
-const LAYERS_TITLE = 'Map configuration';
+const ORBIT_TARGET_LABEL = 'Target';
+const ORBIT_GLOBE_LABEL = 'Globe';
+const ORBIT_POV_LABEL = 'POV';
 const HOME_TITLE = 'Home';
 const FOCUS_EARTH_TITLE = 'Focus Earth';
+const FOLLOW_LABEL = 'Follow';
 const SEARCH_TITLE = 'Search satellites';
-const SHOW_ALL_ORBITS_TITLE = 'Show orbits';
-const HIDE_ALL_ORBITS_TITLE = 'Hide orbits';
-const SATELLITE_COLOR_TITLE = 'Satellite color';
+const SEARCH_LABEL = 'Search';
+const DISPLAY_TITLE = 'Display (earth, borders, grid, colors, orbits)';
+const DISPLAY_LABEL = 'Display';
 const TOOLS_TITLE = 'Tools';
+const MAP_MENU_TITLE = 'Map (home, view, follow, help)';
+const MAP_MENU_LABEL = 'Map';
 const DEVELOPER_TOOLS_TITLE = 'Developer Tools';
+const POV_CONTEXTUAL_STRIP_LABEL = 'POV controls';
 const SHORTCUTS_TOGGLE_KEY = '?';
 const SHORTCUTS_SHIFT_KEY = '/';
 const ESCAPE_KEY = 'Escape';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
+
+const MAP_MENU_LABELS: MapMenuLabels = {
+    home: HOME_TITLE,
+    focusEarth: FOCUS_EARTH_TITLE,
+    orbitTarget: ORBIT_TARGET_LABEL,
+    orbitGlobe: ORBIT_GLOBE_LABEL,
+    orbitPov: ORBIT_POV_LABEL,
+    follow: FOLLOW_LABEL,
+    shortcuts: SHORTCUTS_TITLE,
+};
+
+type ToolbarMenuId = 'none' | 'map' | 'tools' | 'display' | 'shortcuts' | 'developerTools';
 
 interface MapToolbarProps {
     hudRootRef: React.RefObject<HTMLElement | null>;
@@ -89,8 +126,11 @@ interface MapToolbarProps {
     onColorModeChange: (mode: SatelliteColorMode) => void;
 }
 
-interface ToolbarIconButtonProps {
+interface ToolbarButtonProps {
     title: string;
+    /** Rendered on desktop only; compact stays icon-only as the strip grows. */
+    label?: string;
+    showLabel?: boolean;
     ariaLabel?: string;
     ariaPressed?: boolean;
     ariaExpanded?: boolean;
@@ -111,8 +151,10 @@ const isTypingTarget = (target: EventTarget | null): boolean => {
     return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
 };
 
-const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
+const ToolbarButton: React.FC<ToolbarButtonProps> = ({
     title,
+    label,
+    showLabel = false,
     ariaLabel,
     ariaPressed,
     ariaExpanded,
@@ -123,34 +165,40 @@ const ToolbarIconButton: React.FC<ToolbarIconButtonProps> = ({
     buttonSizePx,
     onClick,
     children,
-}) => (
-    <button
-        type="button"
-        className={HUD_FOCUSABLE_CLASS}
-        title={title}
-        aria-label={ariaLabel ?? title}
-        aria-pressed={ariaPressed}
-        aria-expanded={ariaExpanded}
-        aria-haspopup={ariaHasPopup}
-        aria-busy={ariaBusy}
-        disabled={disabled}
-        onClick={onClick}
-        style={stripButtonStyle(active, disabled, buttonSizePx)}
-        onMouseEnter={(event) => {
-            if (active || disabled) {
-                return;
-            }
-            event.currentTarget.style.background = HUD_COLORS.SURFACE_HOVER;
-        }}
-        onMouseLeave={(event) => {
-            event.currentTarget.style.background = active
-                ? HUD_COLORS.SURFACE_ACTIVE
-                : 'transparent';
-        }}
-    >
-        {children}
-    </button>
-);
+}) => {
+    const withLabel = showLabel && Boolean(label);
+    return (
+        <button
+            type="button"
+            className={HUD_FOCUSABLE_CLASS}
+            title={title}
+            aria-label={ariaLabel ?? title}
+            aria-pressed={ariaPressed}
+            aria-expanded={ariaExpanded}
+            aria-haspopup={ariaHasPopup}
+            aria-busy={ariaBusy}
+            disabled={disabled}
+            onClick={onClick}
+            style={withLabel
+                ? stripLabelButtonStyle(active, disabled, buttonSizePx)
+                : stripButtonStyle(active, disabled, buttonSizePx)}
+            onMouseEnter={(event) => {
+                if (active || disabled) {
+                    return;
+                }
+                event.currentTarget.style.background = HUD_COLORS.SURFACE_HOVER;
+            }}
+            onMouseLeave={(event) => {
+                event.currentTarget.style.background = active
+                    ? HUD_COLORS.SURFACE_ACTIVE
+                    : 'transparent';
+            }}
+        >
+            {children}
+            {withLabel && <span>{label}</span>}
+        </button>
+    );
+};
 
 const ToolbarDivider: React.FC = () => (
     <div aria-hidden style={toolbarDividerStyle()} />
@@ -196,58 +244,13 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     colorMode,
     onColorModeChange,
 }) => {
-    const [isLayersOpen, setIsLayersOpen] = useState(false);
-    const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-    const [isColorOpen, setIsColorOpen] = useState(false);
-    const [isToolsOpen, setIsToolsOpen] = useState(false);
-    const [isDeveloperToolsOpen, setIsDeveloperToolsOpen] = useState(
-        () => isDeveloperToolsQueryEnabled(),
+    const [openMenu, setOpenMenu] = useState<ToolbarMenuId>(
+        () => (isDeveloperToolsQueryEnabled() ? 'developerTools' : 'none'),
     );
     const showDeveloperTools = CONFIG.DEBUG.DEVELOPER_TOOLS;
 
-    const closeMenus = () => {
-        setIsLayersOpen(false);
-        setIsShortcutsOpen(false);
-        setIsColorOpen(false);
-        setIsToolsOpen(false);
-        setIsDeveloperToolsOpen(false);
-    };
-
-    const toggleLayers = () => {
-        setIsLayersOpen((open) => !open);
-        setIsShortcutsOpen(false);
-        setIsColorOpen(false);
-        setIsToolsOpen(false);
-    };
-
-    const toggleColor = () => {
-        setIsColorOpen((open) => !open);
-        setIsLayersOpen(false);
-        setIsShortcutsOpen(false);
-        setIsToolsOpen(false);
-    };
-
-    const toggleTools = () => {
-        setIsToolsOpen((open) => !open);
-        setIsLayersOpen(false);
-        setIsShortcutsOpen(false);
-        setIsColorOpen(false);
-    };
-
-    const toggleDeveloperTools = () => {
-        setIsDeveloperToolsOpen((open) => !open);
-        setIsLayersOpen(false);
-        setIsShortcutsOpen(false);
-        setIsColorOpen(false);
-        setIsToolsOpen(false);
-    };
-
-    const toggleShortcuts = () => {
-        setIsShortcutsOpen((open) => !open);
-        setIsLayersOpen(false);
-        setIsColorOpen(false);
-        setIsToolsOpen(false);
-        setIsDeveloperToolsOpen(false);
+    const toggleMenu = (menu: ToolbarMenuId) => {
+        setOpenMenu((current) => (current === menu ? 'none' : menu));
     };
 
     useEffect(() => {
@@ -256,7 +259,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 return;
             }
             if (event.key === ESCAPE_KEY) {
-                closeMenus();
+                setOpenMenu('none');
                 return;
             }
             const isShortcutsKey = event.key === SHORTCUTS_TOGGLE_KEY
@@ -265,11 +268,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 return;
             }
             event.preventDefault();
-            setIsShortcutsOpen((open) => !open);
-            setIsLayersOpen(false);
-            setIsColorOpen(false);
-            setIsToolsOpen(false);
-            setIsDeveloperToolsOpen(false);
+            setOpenMenu((current) => (current === 'shortcuts' ? 'none' : 'shortcuts'));
         };
         window.addEventListener('keydown', onKeyDown);
         return () => {
@@ -278,10 +277,10 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     }, []);
 
     const showFollow = (canFollow || isFollowing) && cameraOrbitMode !== CameraOrbitMode.Pov;
-    const showLockPov = isSkyInteriorView && (canLockPov || isPovLookLocked);
-    const showGyro = isSkyInteriorView;
-    const showCamera = isSkyInteriorView;
+    const showPovContextual = isSkyInteriorView;
+    const showLockPov = showPovContextual && (canLockPov || isPovLookLocked);
     const isToolActive = activeToolId !== 'none';
+    const isDisplayNonDefault = allOrbitsEnabled || wireframeEnabled;
     const stripRef = useRef<HTMLDivElement>(null);
 
     useLayoutEffect(() => {
@@ -302,10 +301,105 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
             root.style.removeProperty(HUD_TOOLBAR_HEIGHT_VAR);
             root.style.removeProperty(HUD_TOOLBAR_INLINE_SIZE_VAR);
         };
-    }, [buttonSizePx, hudRootRef, isCompact, showFollow, showLockPov, showGyro, showCamera, showDeveloperTools]);
+    }, [buttonSizePx, hudRootRef, isCompact, showFollow, showDeveloperTools]);
+
+    const orbitModeButtons = (
+        <>
+            <ToolbarButton
+                title={ORBIT_TARGET_TITLE}
+                ariaLabel={ORBIT_TARGET_TITLE}
+                ariaPressed={cameraOrbitMode === CameraOrbitMode.Target}
+                active={cameraOrbitMode === CameraOrbitMode.Target}
+                buttonSizePx={buttonSizePx}
+                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Target)}
+            >
+                <Crosshair size={TOOLBAR.ICON_SIZE} />
+            </ToolbarButton>
+            <ToolbarButton
+                title={ORBIT_GLOBE_TITLE}
+                ariaLabel={ORBIT_GLOBE_TITLE}
+                ariaPressed={cameraOrbitMode === CameraOrbitMode.Globe}
+                active={cameraOrbitMode === CameraOrbitMode.Globe}
+                buttonSizePx={buttonSizePx}
+                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Globe)}
+            >
+                <Globe size={TOOLBAR.ICON_SIZE} />
+            </ToolbarButton>
+            <ToolbarButton
+                title={ORBIT_POV_TITLE}
+                ariaLabel={ORBIT_POV_TITLE}
+                ariaPressed={cameraOrbitMode === CameraOrbitMode.Pov}
+                active={cameraOrbitMode === CameraOrbitMode.Pov}
+                buttonSizePx={buttonSizePx}
+                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Pov)}
+            >
+                <Eye size={TOOLBAR.ICON_SIZE} />
+            </ToolbarButton>
+        </>
+    );
+
+    // The gyro and camera taps ARE the iOS user gesture for
+    // DeviceOrientationEvent.requestPermission() / getUserMedia(). Keep the call
+    // synchronous in the handler: any await, async wrapper or re-render inserted
+    // between the tap and those calls makes iOS reject the permission request.
+    const povContextualButtons = showPovContextual && (
+        <>
+            {showLockPov && (
+                <ToolbarButton
+                    title={isPovLookLocked ? UNLOCK_POV_TITLE : LOCK_POV_TITLE}
+                    label={isPovLookLocked ? UNLOCK_POV_LABEL : LOCK_POV_LABEL}
+                    showLabel={!isCompact}
+                    ariaLabel={LOCK_POV_TITLE}
+                    ariaPressed={isPovLookLocked}
+                    active={isPovLookLocked}
+                    buttonSizePx={buttonSizePx}
+                    onClick={onPovLookLockToggle}
+                >
+                    <Lock size={TOOLBAR.ICON_SIZE} />
+                </ToolbarButton>
+            )}
+            <ToolbarButton
+                title={gyroButtonTitle}
+                label={GYRO_LABEL}
+                showLabel={!isCompact}
+                ariaLabel={gyroButtonTitle}
+                ariaPressed={isGyroEnabled}
+                active={isGyroEnabled}
+                disabled={!canEnableGyro && !isGyroEnabled}
+                buttonSizePx={buttonSizePx}
+                onClick={() => {
+                    void onGyroToggle();
+                }}
+            >
+                <Compass size={TOOLBAR.ICON_SIZE} />
+            </ToolbarButton>
+            <ToolbarButton
+                title={cameraButtonTitle}
+                label={CAMERA_LABEL}
+                showLabel={!isCompact}
+                ariaLabel={cameraButtonTitle}
+                ariaPressed={isCameraEnabled}
+                active={isCameraEnabled}
+                disabled={!canEnableCamera && !isCameraEnabled}
+                buttonSizePx={buttonSizePx}
+                onClick={() => {
+                    void onCameraToggle();
+                }}
+            >
+                <Camera size={TOOLBAR.ICON_SIZE} />
+            </ToolbarButton>
+        </>
+    );
 
     return (
-        <div
+        <>
+            {povContextualButtons && (
+                <TopContextualStrip ariaLabel={POV_CONTEXTUAL_STRIP_LABEL}>
+                    {povContextualButtons}
+                </TopContextualStrip>
+            )}
+
+            <div
                 style={{
                     position: 'absolute',
                     bottom: hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET),
@@ -315,268 +409,211 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     pointerEvents: 'auto',
                     touchAction: 'manipulation',
                 }}
-            aria-label="Map toolbar"
-            aria-keyshortcuts={SHORTCUTS_TOGGLE_KEY}
-        >
-            <div
-                ref={stripRef}
-                style={{
-                    ...hudStripStyle(false, isCompact),
-                    position: 'relative',
-                    overflow: 'visible',
-                    maxWidth: '100%',
-                }}
+                aria-label="Map toolbar"
+                aria-keyshortcuts={SHORTCUTS_TOGGLE_KEY}
             >
-            <ToolbarIconButton
-                title={HOME_TITLE}
-                ariaBusy={isHomePending}
-                active={isHomePending}
-                buttonSizePx={buttonSizePx}
-                onClick={onFocusHome}
-            >
-                <House size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
-
-            <ToolbarIconButton
-                title={FOCUS_EARTH_TITLE}
-                ariaPressed={isEarthFocusActive}
-                active={isEarthFocusActive}
-                buttonSizePx={buttonSizePx}
-                onClick={onResetCamera}
-            >
-                <Scan size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
-
-            <ToolbarIconButton
-                title={ORBIT_TARGET_TITLE}
-                ariaLabel={ORBIT_TARGET_TITLE}
-                ariaPressed={cameraOrbitMode === CameraOrbitMode.Target}
-                active={cameraOrbitMode === CameraOrbitMode.Target}
-                buttonSizePx={buttonSizePx}
-                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Target)}
-            >
-                <Crosshair size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
-
-            <ToolbarIconButton
-                title={ORBIT_GLOBE_TITLE}
-                ariaLabel={ORBIT_GLOBE_TITLE}
-                ariaPressed={cameraOrbitMode === CameraOrbitMode.Globe}
-                active={cameraOrbitMode === CameraOrbitMode.Globe}
-                buttonSizePx={buttonSizePx}
-                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Globe)}
-            >
-                <Globe size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
-
-            <ToolbarIconButton
-                title={ORBIT_POV_TITLE}
-                ariaLabel={ORBIT_POV_TITLE}
-                ariaPressed={cameraOrbitMode === CameraOrbitMode.Pov}
-                active={cameraOrbitMode === CameraOrbitMode.Pov}
-                buttonSizePx={buttonSizePx}
-                onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Pov)}
-            >
-                <Eye size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
-
-            {showFollow && (
-                <ToolbarIconButton
-                    title={isFollowing ? STOP_FOLLOW_TITLE : FOLLOW_BUTTON_TITLE}
-                    ariaLabel={FOLLOW_BUTTON_TITLE}
-                    ariaPressed={isFollowing}
-                    active={isFollowing}
-                    buttonSizePx={buttonSizePx}
-                    onClick={onFollowToggle}
-                >
-                    <LocateFixed size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
-            )}
-
-            {showLockPov && (
-                <ToolbarIconButton
-                    title={isPovLookLocked ? UNLOCK_POV_TITLE : LOCK_POV_TITLE}
-                    ariaLabel={LOCK_POV_TITLE}
-                    ariaPressed={isPovLookLocked}
-                    active={isPovLookLocked}
-                    buttonSizePx={buttonSizePx}
-                    onClick={onPovLookLockToggle}
-                >
-                    <Lock size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
-            )}
-
-            {showGyro && (
-                <ToolbarIconButton
-                    title={gyroButtonTitle}
-                    ariaLabel={gyroButtonTitle}
-                    ariaPressed={isGyroEnabled}
-                    active={isGyroEnabled}
-                    disabled={!canEnableGyro && !isGyroEnabled}
-                    buttonSizePx={buttonSizePx}
-                    onClick={() => {
-                        void onGyroToggle();
+                <div
+                    ref={stripRef}
+                    style={{
+                        ...hudStripStyle(false, isCompact),
+                        position: 'relative',
+                        overflow: 'visible',
+                        maxWidth: '100%',
                     }}
                 >
-                    <Compass size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
-            )}
+                    {isCompact ? (
+                        <div style={{ position: 'relative' }}>
+                            <ToolbarButton
+                                title={MAP_MENU_TITLE}
+                                ariaLabel={MAP_MENU_LABEL}
+                                ariaExpanded={openMenu === 'map'}
+                                ariaHasPopup="menu"
+                                active={openMenu === 'map'}
+                                buttonSizePx={buttonSizePx}
+                                onClick={() => toggleMenu('map')}
+                            >
+                                <MapIcon size={TOOLBAR.ICON_SIZE} />
+                            </ToolbarButton>
+                            {openMenu === 'map' && (
+                                <MapMenuDropup
+                                    labels={MAP_MENU_LABELS}
+                                    cameraOrbitMode={cameraOrbitMode}
+                                    isEarthFocusActive={isEarthFocusActive}
+                                    isHomePending={isHomePending}
+                                    isFollowing={isFollowing}
+                                    showFollow={showFollow}
+                                    onFocusHome={onFocusHome}
+                                    onResetCamera={onResetCamera}
+                                    onCameraOrbitModeChange={onCameraOrbitModeChange}
+                                    onFollowToggle={onFollowToggle}
+                                    onShortcutsToggle={() => toggleMenu('shortcuts')}
+                                />
+                            )}
+                        </div>
+                    ) : (
+                        <>
+                            <ToolbarButton
+                                title={HOME_TITLE}
+                                ariaBusy={isHomePending}
+                                active={isHomePending}
+                                buttonSizePx={buttonSizePx}
+                                onClick={onFocusHome}
+                            >
+                                <House size={TOOLBAR.ICON_SIZE} />
+                            </ToolbarButton>
 
-            {showCamera && (
-                <ToolbarIconButton
-                    title={cameraButtonTitle}
-                    ariaLabel={cameraButtonTitle}
-                    ariaPressed={isCameraEnabled}
-                    active={isCameraEnabled}
-                    disabled={!canEnableCamera && !isCameraEnabled}
-                    buttonSizePx={buttonSizePx}
-                    onClick={() => {
-                        void onCameraToggle();
-                    }}
-                >
-                    <Camera size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
-            )}
+                            <ToolbarDivider />
 
-            <ToolbarDivider />
+                            {orbitModeButtons}
 
-            <div style={{ position: 'relative' }}>
-                <ToolbarIconButton
-                    title={TOOLS_TITLE}
-                    ariaLabel={TOOLS_TITLE}
-                    ariaExpanded={isToolsOpen}
-                    ariaHasPopup="menu"
-                    ariaPressed={isToolActive}
-                    active={isToolsOpen || isToolActive}
-                    buttonSizePx={buttonSizePx}
-                    onClick={toggleTools}
-                >
-                    <Wrench size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
+                            <ToolbarButton
+                                title={FOCUS_EARTH_TITLE}
+                                ariaPressed={isEarthFocusActive}
+                                active={isEarthFocusActive}
+                                buttonSizePx={buttonSizePx}
+                                onClick={onResetCamera}
+                            >
+                                <Scan size={TOOLBAR.ICON_SIZE} />
+                            </ToolbarButton>
 
-                {isToolsOpen && (
-                    <ToolsDropup
-                        activeToolId={activeToolId}
-                        onToolSelect={(toolId) => {
-                            onToolSelect(toolId);
-                            setIsToolsOpen(false);
-                        }}
-                    />
-                )}
-            </div>
+                            {showFollow && (
+                                <ToolbarButton
+                                    title={isFollowing ? STOP_FOLLOW_TITLE : FOLLOW_BUTTON_TITLE}
+                                    ariaLabel={FOLLOW_BUTTON_TITLE}
+                                    ariaPressed={isFollowing}
+                                    active={isFollowing}
+                                    buttonSizePx={buttonSizePx}
+                                    onClick={onFollowToggle}
+                                >
+                                    <LocateFixed size={TOOLBAR.ICON_SIZE} />
+                                </ToolbarButton>
+                            )}
 
-            <ToolbarDivider />
+                            <ToolbarDivider />
+                        </>
+                    )}
 
-            <ToolbarIconButton
-                title={SEARCH_TITLE}
-                ariaLabel={SEARCH_TITLE}
-                ariaPressed={isSearchOpen}
-                active={isSearchOpen}
-                buttonSizePx={buttonSizePx}
-                onClick={onSearchClick}
-            >
-                <Search size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
+                    <ToolbarButton
+                        title={SEARCH_TITLE}
+                        label={SEARCH_LABEL}
+                        showLabel={!isCompact}
+                        ariaLabel={SEARCH_TITLE}
+                        ariaPressed={isSearchOpen}
+                        active={isSearchOpen}
+                        buttonSizePx={buttonSizePx}
+                        onClick={onSearchClick}
+                    >
+                        <Search size={TOOLBAR.ICON_SIZE} />
+                    </ToolbarButton>
 
-            <ToolbarIconButton
-                title={allOrbitsEnabled ? HIDE_ALL_ORBITS_TITLE : SHOW_ALL_ORBITS_TITLE}
-                ariaLabel={SHOW_ALL_ORBITS_TITLE}
-                ariaPressed={allOrbitsEnabled}
-                active={allOrbitsEnabled}
-                buttonSizePx={buttonSizePx}
-                onClick={onAllOrbitsToggle}
-            >
-                <Orbit size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
-
-            <ToolbarDivider />
-
-            <div style={{ position: 'relative' }}>
-                <ToolbarIconButton
-                    title={LAYERS_TITLE}
-                    ariaExpanded={isLayersOpen}
-                    ariaHasPopup="menu"
-                    active={isLayersOpen}
-                    buttonSizePx={buttonSizePx}
-                    onClick={toggleLayers}
-                >
-                    <Layers size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
-                {isLayersOpen && (
-                    <LayerPanel
-                        earthLayer={earthLayer}
-                        borderMode={borderMode}
-                        wireframeEnabled={wireframeEnabled}
-                        onEarthLayerChange={onEarthLayerChange}
-                        onBorderModeChange={onBorderModeChange}
-                        onWireframeChange={onWireframeChange}
-                    />
-                )}
-            </div>
-
-            <div style={{ position: 'relative' }}>
-                <ToolbarIconButton
-                    title={SATELLITE_COLOR_TITLE}
-                    ariaLabel={SATELLITE_COLOR_TITLE}
-                    ariaExpanded={isColorOpen}
-                    ariaHasPopup="menu"
-                    ariaPressed={colorMode !== DEFAULT_SATELLITE_COLOR_MODE}
-                    active={isColorOpen || colorMode !== DEFAULT_SATELLITE_COLOR_MODE}
-                    buttonSizePx={buttonSizePx}
-                    onClick={toggleColor}
-                >
-                    <Palette size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
-                {isColorOpen && (
-                    <ColorModeDropup
-                        colorMode={colorMode}
-                        onColorModeChange={onColorModeChange}
-                    />
-                )}
-            </div>
-
-            <div style={{ position: 'relative' }}>
-                <ToolbarIconButton
-                    title={SHORTCUTS_TITLE}
-                    ariaLabel={SHORTCUTS_TITLE}
-                    ariaExpanded={isShortcutsOpen}
-                    ariaHasPopup="dialog"
-                    active={isShortcutsOpen}
-                    buttonSizePx={buttonSizePx}
-                    onClick={toggleShortcuts}
-                >
-                    <CircleHelp size={TOOLBAR.ICON_SIZE} />
-                </ToolbarIconButton>
-                {isShortcutsOpen && <ShortcutsPopover />}
-            </div>
-
-            {showDeveloperTools && (
-                <>
-                    <ToolbarDivider />
                     <div style={{ position: 'relative' }}>
-                        <ToolbarIconButton
-                            title={DEVELOPER_TOOLS_TITLE}
-                            ariaLabel={DEVELOPER_TOOLS_TITLE}
-                            ariaPressed={isDeveloperToolsOpen}
-                            ariaExpanded={isDeveloperToolsOpen}
-                            ariaHasPopup="dialog"
-                            active={isDeveloperToolsOpen}
+                        <ToolbarButton
+                            title={TOOLS_TITLE}
+                            label={TOOLS_TITLE}
+                            showLabel={!isCompact}
+                            ariaLabel={TOOLS_TITLE}
+                            ariaExpanded={openMenu === 'tools'}
+                            ariaHasPopup="menu"
+                            ariaPressed={isToolActive}
+                            active={openMenu === 'tools' || isToolActive}
                             buttonSizePx={buttonSizePx}
-                            onClick={toggleDeveloperTools}
+                            onClick={() => toggleMenu('tools')}
                         >
-                            <CodeXml size={TOOLBAR.ICON_SIZE} />
-                        </ToolbarIconButton>
-                        {isDeveloperToolsOpen && (
-                            <DeveloperToolsHud
-                                onClose={() => setIsDeveloperToolsOpen(false)}
-                                isCompact={isCompact}
+                            <Wrench size={TOOLBAR.ICON_SIZE} />
+                        </ToolbarButton>
+                        {openMenu === 'tools' && (
+                            <ToolsDropup
+                                activeToolId={activeToolId}
+                                onToolSelect={(toolId) => {
+                                    onToolSelect(toolId);
+                                    setOpenMenu('none');
+                                }}
                             />
                         )}
                     </div>
-                </>
-            )}
+
+                    <div style={{ position: 'relative' }}>
+                        <ToolbarButton
+                            title={DISPLAY_TITLE}
+                            label={DISPLAY_LABEL}
+                            showLabel={!isCompact}
+                            ariaLabel={DISPLAY_LABEL}
+                            ariaExpanded={openMenu === 'display'}
+                            ariaHasPopup="menu"
+                            ariaPressed={isDisplayNonDefault}
+                            active={openMenu === 'display' || isDisplayNonDefault}
+                            buttonSizePx={buttonSizePx}
+                            onClick={() => toggleMenu('display')}
+                        >
+                            <SlidersHorizontal size={TOOLBAR.ICON_SIZE} />
+                        </ToolbarButton>
+                        {openMenu === 'display' && (
+                            <DisplayPanel
+                                earthLayer={earthLayer}
+                                borderMode={borderMode}
+                                wireframeEnabled={wireframeEnabled}
+                                colorMode={colorMode}
+                                allOrbitsEnabled={allOrbitsEnabled}
+                                onEarthLayerChange={onEarthLayerChange}
+                                onBorderModeChange={onBorderModeChange}
+                                onWireframeChange={onWireframeChange}
+                                onColorModeChange={onColorModeChange}
+                                onAllOrbitsToggle={onAllOrbitsToggle}
+                            />
+                        )}
+                    </div>
+
+                    {!isCompact && (
+                        <div style={{ position: 'relative' }}>
+                            <ToolbarButton
+                                title={SHORTCUTS_TITLE}
+                                ariaLabel={SHORTCUTS_TITLE}
+                                ariaExpanded={openMenu === 'shortcuts'}
+                                ariaHasPopup="dialog"
+                                active={openMenu === 'shortcuts'}
+                                buttonSizePx={buttonSizePx}
+                                onClick={() => toggleMenu('shortcuts')}
+                            >
+                                <CircleHelp size={TOOLBAR.ICON_SIZE} />
+                            </ToolbarButton>
+                            {openMenu === 'shortcuts' && <ShortcutsPopover />}
+                        </div>
+                    )}
+
+                    {showDeveloperTools && (
+                        <>
+                            <ToolbarDivider />
+                            <div style={{ position: 'relative' }}>
+                                <ToolbarButton
+                                    title={DEVELOPER_TOOLS_TITLE}
+                                    ariaLabel={DEVELOPER_TOOLS_TITLE}
+                                    ariaPressed={openMenu === 'developerTools'}
+                                    ariaExpanded={openMenu === 'developerTools'}
+                                    ariaHasPopup="dialog"
+                                    active={openMenu === 'developerTools'}
+                                    buttonSizePx={buttonSizePx}
+                                    onClick={() => toggleMenu('developerTools')}
+                                >
+                                    <CodeXml size={TOOLBAR.ICON_SIZE} />
+                                </ToolbarButton>
+                                {openMenu === 'developerTools' && (
+                                    <DeveloperToolsHud
+                                        onClose={() => setOpenMenu('none')}
+                                        isCompact={isCompact}
+                                    />
+                                )}
+                            </div>
+                        </>
+                    )}
+
+                    {isCompact && openMenu === 'shortcuts' && (
+                        <div style={{ position: 'relative' }}>
+                            <ShortcutsPopover />
+                        </div>
+                    )}
+                </div>
             </div>
-        </div>
+        </>
     );
 };
 

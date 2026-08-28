@@ -9,15 +9,15 @@ import {
     bindPovLookPointer,
     createPovLookAngles,
     PovHostKind,
+    povLookAnglesToWorldTarget,
     resetPovLookAngles,
     setPovLookFromAzimuthElevation,
+    type PovAzimuthElevation,
 } from '../Controls';
-import { readSatellitePosition, readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
+import { readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import { earthPickGroupLatLngToWorld } from '../earth/createEarth';
-import { lookAnglesFromEarthPickLocal } from '../../../../utils/lookAngles';
 import { CONFIG } from '../../../../config';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
-import type { ObserverLocation } from '../tools/types';
 import { usePovGyro } from './usePovGyro';
 
 interface SceneContext {
@@ -115,11 +115,10 @@ export const useCameraOrbitMode = (
         povLookLockedRef,
         isLookDraggingRef,
     );
-    const povLockSatLocalScratch = useRef(new THREE.Vector3());
-    const povLockObserverScratch = useRef<ObserverLocation>({
-        lat: 0,
-        lng: 0,
-        altM: CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
+    const povLockSatWorldScratch = useRef(new THREE.Vector3());
+    const povLockAimScratch = useRef<PovAzimuthElevation>({
+        azimuthRad: 0,
+        elevationRad: 0,
     });
 
     const clearPovLookLock = useCallback(() => {
@@ -290,11 +289,11 @@ export const useCameraOrbitMode = (
             clearPovLookLock();
             return;
         }
-        const station = observerRef.current;
+        const scene = sceneRef.current;
         const noradId = selectedNoradIdRef.current;
         const positions = satellitePositionsRef.current;
         const data = satelliteDataRef.current;
-        if (!station || noradId === null || !positions || data.length === 0) {
+        if (!scene || noradId === null || !positions || data.length === 0) {
             clearPovLookLock();
             return;
         }
@@ -307,26 +306,32 @@ export const useCameraOrbitMode = (
             clearPovLookLock();
             return;
         }
-        const satLocal = readSatellitePosition(positions, index, povLockSatLocalScratch.current);
-        if (!Number.isFinite(satLocal.x) || !Number.isFinite(satLocal.y) || !Number.isFinite(satLocal.z)) {
-            clearPovLookLock();
-            return;
-        }
-        const observer = povLockObserverScratch.current;
-        observer.lat = station.lat;
-        observer.lng = station.lng;
-        observer.altM = CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M;
-        const look = lookAnglesFromEarthPickLocal(observer, satLocal);
-        if (!look) {
-            clearPovLookLock();
-            return;
-        }
-        setPovLookFromAzimuthElevation(
-            povLookRef.current,
-            THREE.MathUtils.degToRad(look.azimuthDeg),
-            THREE.MathUtils.degToRad(look.elevationDeg),
+        const satWorld = readSatelliteWorldPosition(
+            scene,
+            positions,
+            index,
+            povLockSatWorldScratch.current,
         );
-    }, [clearPovLookLock, satelliteDataRef, satellitePositionsRef]);
+        if (!Number.isFinite(satWorld.x) || !Number.isFinite(satWorld.y) || !Number.isFinite(satWorld.z)) {
+            clearPovLookLock();
+            return;
+        }
+        // Aim from the actual camera eye (lifted by POV_OBSERVER_EYE_CLEARANCE),
+        // not from ground-observer topocentric Az/El — that parallax is what put
+        // the reticle beside the satellite. HUD Az/El still reports the
+        // ground-observer values.
+        const aim = povLookAnglesToWorldTarget(
+            povHostScratch.current,
+            PovHostKind.Observer,
+            satWorld,
+            povLockAimScratch.current,
+        );
+        if (!aim) {
+            clearPovLookLock();
+            return;
+        }
+        setPovLookFromAzimuthElevation(povLookRef.current, aim.azimuthRad, aim.elevationRad);
+    }, [clearPovLookLock, satelliteDataRef, satellitePositionsRef, sceneRef]);
 
     const applyOrbitPivot = useCallback(() => {
         const now = performance.now();

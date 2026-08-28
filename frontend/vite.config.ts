@@ -14,6 +14,7 @@ const PRODUCTION_CSP = [
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
+  "manifest-src 'self'",
   "connect-src 'self'",
   "media-src 'self' blob: mediastream:",
   "font-src 'self'",

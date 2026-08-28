@@ -1,91 +1,60 @@
 import React, { useEffect, useState } from 'react';
+import type { MutableRefObject } from 'react';
 import type { Satellite, SatelliteLiveTrack } from '../../types/satellite';
-import { MINUTES_PER_DAY } from '../../utils/orbit';
 import {
-    CELESTRAK_GROUP_ALL,
-    SATELLITE_GROUP_CELESTRAK_NAMES,
-    type SatelliteGroupId,
-} from '../../types/earth';
-import {
-    DROPUP,
     HUD_COLORS,
+    HUD_DETAIL,
     HUD_FONT,
-    HUD_INFO,
-    HUD_MOBILE,
-    HUD_OVERLAY_LEGEND,
-    HUD_STACK,
-    TOOLBAR,
-    hudOffsetLeftCss,
+    HUD_SAFE_AREA,
+    HUD_SURFACE,
+    hudAboveClockBottomCss,
+    hudDetailMaxWidthCss,
+    hudDetailRightCss,
+    hudNumericTextStyle,
+    hudOffsetBottomCss,
     hudOffsetTopCss,
-    hudPanelMaxHeightCss,
-    hudPanelMaxWidthCss,
-    hudStripStyle,
+    hudPanelSurfaceStyle,
 } from '../Map/ThreeScene/ui/toolbarStyles';
 import { useHudLayout } from '../Map/ThreeScene/hooks/useHudLayout';
-import HudCloseButton from '../Map/ThreeScene/ui/HudCloseButton';
-import { OverlayToggleButtons } from '../Map/ThreeScene/ui/OverlayLegend';
+import HudBottomSheet from '../Map/ThreeScene/ui/HudBottomSheet';
+import HudTabBar, { type HudTab } from '../Map/ThreeScene/ui/HudTabBar';
 import type {
     SelectedOverlayId,
     SelectedOverlayVisibility,
 } from '../Map/ThreeScene/hooks/useSelectedOverlayVisibility';
+import type { ObserverLocation } from '../Map/ThreeScene/tools/types';
+import SatelliteCardHeader from './satelliteCard/SatelliteCardHeader';
+import SatelliteOverviewTab from './satelliteCard/SatelliteOverviewTab';
+import SatelliteOrbitTab from './satelliteCard/SatelliteOrbitTab';
+import SatellitePassesTab from './satelliteCard/SatellitePassesTab';
+import SatelliteTleTab from './satelliteCard/SatelliteTleTab';
+import { resolveSatelliteGroupId } from './satelliteCard/satelliteCardGroup';
+import {
+    CardActionButton,
+    CardActionRow,
+    MISSING_VALUE,
+    formatAltitudeKm,
+} from './satelliteCard/satelliteCardParts';
 
-const CELESTRAK_GROUP_STARLINK = SATELLITE_GROUP_CELESTRAK_NAMES.starlink;
-const CELESTRAK_GROUP_STATIONS = SATELLITE_GROUP_CELESTRAK_NAMES.iss;
-const CELESTRAK_GROUP_GPS = SATELLITE_GROUP_CELESTRAK_NAMES.gps;
-const CELESTRAK_GROUP_NOAA = SATELLITE_GROUP_CELESTRAK_NAMES.noaa;
+type SatelliteCardTabId = 'overview' | 'passes' | 'orbit' | 'tle';
 
-const MISSING_VALUE = '--';
-const LAT_LNG_DECIMALS = 4;
-const ALTITUDE_DECIMALS = 1;
-const SPEED_DECIMALS = 2;
-const PERIOD_DECIMALS = 1;
-const INCLINATION_DECIMALS = 1;
-const TLE_INCLINATION_DECIMALS = 4;
-const EPOCH_AGE_DECIMALS = 1;
-const MS_PER_HOUR = 60 * 60 * 1000;
-const MS_PER_DAY = 24 * MS_PER_HOUR;
-const EPOCH_AGE_HOURS_BEFORE_DAYS = 48;
+const SATELLITE_CARD_TABS: readonly HudTab<SatelliteCardTabId>[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'passes', label: 'Passes' },
+    { id: 'orbit', label: 'Orbit' },
+    { id: 'tle', label: 'TLE' },
+];
 
-const NAME_PREFIX_STARLINK = 'STARLINK';
-const NAME_TOKEN_ISS = 'ISS';
-const NAME_TOKEN_ZARYA = 'ZARYA';
-const NAME_PREFIX_GPS = 'GPS';
-const NAME_PREFIX_NOAA = 'NOAA';
-const NAME_TOKEN_SPLIT_PATTERN = /[^A-Z0-9]+/;
-
-const SHOW_IN_GROUP_LABEL = 'Show in group';
-const UNKNOWN_GROUP_LABEL = 'Unknown group';
+const CARD_ARIA_LABEL = 'Selected satellite';
+const TABS_ARIA_LABEL = 'Satellite details';
+const ALTITUDE_LABEL = 'Altitude';
 const COPY_VIEW_LABEL = 'Copy view';
 const COPIED_VIEW_LABEL = 'Copied';
 const COPY_VIEW_FAILED_LABEL = 'Copy failed';
 const FOCUS_ACTION_LABEL = 'Focus';
 const SET_RADAR_TARGET_LABEL = 'Set radar target';
 const FIND_PASSES_LABEL = 'Find passes';
-const NORAD_PREFIX = 'NORAD';
-const CLOSE_SATELLITE_LABEL = 'Close satellite info';
-const TLE_DETAILS_OPEN_LABEL = 'Hide TLE';
-const TLE_DETAILS_CLOSED_LABEL = 'TLE details';
-const INTL_DESIGNATOR_LABEL = 'Intl designator';
 const COPY_FEEDBACK_MS = 2000;
-const SHOW_IN_GROUP_BUTTON_MARGIN_TOP_PX = 10;
-const SHOW_IN_GROUP_BUTTON_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
-const ACTIONS_MARGIN_TOP_PX = 10;
-const ACTION_BUTTON_PADDING_Y_PX = DROPUP.GAP_PX + 2;
-const ACTION_BUTTON_PADDING_X_PX = DROPUP.BUTTON_PADDING_X_PX + 4;
-const ACTION_BUTTON_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
-const ACTIONS_GAP_PX = DROPUP.GAP_PX;
-const TLE_TOGGLE_MARGIN_TOP_PX = 10;
-const TLE_TOGGLE_FONT_SIZE_PX = HUD_FONT.BODY_SIZE_PX;
-const TLE_SECTION_MARGIN_TOP_PX = 8;
-const OVERLAY_SECTION_MARGIN_TOP_PX = 10;
-const HEADER_GAP_PX = 10;
-const PRIMARY_GAP_PX = 4;
-const HUD_FOCUSABLE_CLASS = 'hud-focusable';
-
-interface SatelliteGroupFields {
-    groupName?: string;
-    group_name?: string;
-}
 
 interface SatelliteInfoProps {
     satellite: Satellite | null;
@@ -99,104 +68,16 @@ interface SatelliteInfoProps {
     onFindPasses?: (satellite: Satellite) => void;
     overlayVisibility?: SelectedOverlayVisibility;
     onOverlayToggle?: (id: SelectedOverlayId) => void;
+    homePosition?: ObserverLocation | null;
+    sceneTimeMsRef?: MutableRefObject<number> | null;
+    sceneDisplayTimeMs?: number;
 }
 
-function readDeclaredGroupName(satellite: Satellite): string | undefined {
-    const withGroup = satellite as Satellite & SatelliteGroupFields;
-    const declared = withGroup.groupName ?? withGroup.group_name;
-    if (typeof declared !== 'string') {
-        return undefined;
-    }
-    const trimmed = declared.trim();
-    return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function groupIdFromDeclaredName(raw: string): string | null {
-    const normalized = raw.trim().toLowerCase();
-    if (!normalized || normalized === CELESTRAK_GROUP_ALL) {
-        return null;
-    }
-    if (normalized in SATELLITE_GROUP_CELESTRAK_NAMES) {
-        const mapped = SATELLITE_GROUP_CELESTRAK_NAMES[normalized as SatelliteGroupId];
-        return mapped === CELESTRAK_GROUP_ALL ? null : mapped;
-    }
-    return normalized;
-}
-
-function nameTokens(name: string): string[] {
-    return name.toUpperCase().split(NAME_TOKEN_SPLIT_PATTERN).filter(Boolean);
-}
-
-function inferCelestrakGroupIdFromName(name: string): string | null {
-    const upperName = name.toUpperCase();
-    const tokens = nameTokens(name);
-
-    if (upperName.startsWith(NAME_PREFIX_STARLINK) || tokens[0] === NAME_PREFIX_STARLINK) {
-        return CELESTRAK_GROUP_STARLINK;
-    }
-    if (tokens.includes(NAME_TOKEN_ISS) || tokens.includes(NAME_TOKEN_ZARYA)) {
-        return CELESTRAK_GROUP_STATIONS;
-    }
-    if (tokens[0] === NAME_PREFIX_GPS || tokens.includes(NAME_PREFIX_GPS)) {
-        return CELESTRAK_GROUP_GPS;
-    }
-    if (tokens[0] === NAME_PREFIX_NOAA || tokens.includes(NAME_PREFIX_NOAA)) {
-        return CELESTRAK_GROUP_NOAA;
-    }
-    return null;
-}
-
-function resolveSatelliteGroupId(satellite: Satellite): string | null {
-    const declared = readDeclaredGroupName(satellite);
-    if (declared) {
-        const fromDeclared = groupIdFromDeclaredName(declared);
-        if (fromDeclared) {
-            return fromDeclared;
-        }
-    }
-    return inferCelestrakGroupIdFromName(satellite.name);
-}
-
-function formatSignedDegrees(value: number): string {
-    return `${value.toFixed(LAT_LNG_DECIMALS)}°`;
-}
-
-function formatInclinationDeg(value: number, fractionDigits: number): string {
-    return `${value.toFixed(fractionDigits)}°`;
-}
-
-function formatAltitudeKm(value: number): string {
-    return `${value.toFixed(ALTITUDE_DECIMALS)} km`;
-}
-
-function formatSpeedKmS(value: number): string {
-    return `${value.toFixed(SPEED_DECIMALS)} km/s`;
-}
-
-function formatPeriodMinutes(meanMotionRevPerDay: number): string {
-    if (!Number.isFinite(meanMotionRevPerDay) || meanMotionRevPerDay === 0) {
-        return MISSING_VALUE;
-    }
-    const minutes = MINUTES_PER_DAY / meanMotionRevPerDay;
-    if (!Number.isFinite(minutes)) {
-        return MISSING_VALUE;
-    }
-    return `${minutes.toFixed(PERIOD_DECIMALS)} min`;
-}
-
-function formatEpochAge(epoch: string, nowMs: number): string {
-    const epochMs = new Date(epoch).getTime();
-    if (!Number.isFinite(epochMs)) {
-        return MISSING_VALUE;
-    }
-    const ageMs = nowMs - epochMs;
-    const ageHours = ageMs / MS_PER_HOUR;
-    if (Math.abs(ageHours) < EPOCH_AGE_HOURS_BEFORE_DAYS) {
-        return `${ageHours.toFixed(EPOCH_AGE_DECIMALS)} h`;
-    }
-    return `${(ageMs / MS_PER_DAY).toFixed(EPOCH_AGE_DECIMALS)} d`;
-}
-
+/**
+ * Selected-satellite detail surface. Desktop docks it beside the group dock;
+ * compact turns it into a draggable bottom sheet whose collapsed state answers
+ * "what is this and what can I do with it" without expanding.
+ */
 const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     satellite,
     onClose,
@@ -209,13 +90,18 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     onFindPasses,
     overlayVisibility,
     onOverlayToggle,
+    homePosition = null,
+    sceneTimeMsRef = null,
+    sceneDisplayTimeMs,
 }) => {
     const { isCompact } = useHudLayout();
-    const [isTleOpen, setIsTleOpen] = useState(false);
+    const [activeTab, setActiveTab] = useState<SatelliteCardTabId>('overview');
+    const [isSheetExpanded, setIsSheetExpanded] = useState(false);
     const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
     useEffect(() => {
-        setIsTleOpen(false);
+        setActiveTab('overview');
+        setIsSheetExpanded(false);
         setCopyStatus('idle');
     }, [satellite?.noradId]);
 
@@ -231,287 +117,158 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
         };
     }, [copyStatus]);
 
-    if (!satellite) return null;
+    if (!satellite) {
+        return null;
+    }
 
-    const resolvedGroupId = resolveSatelliteGroupId(satellite);
-    const canShowInGroup = Boolean(resolvedGroupId && onShowInGroup);
+    const nowMs = sceneDisplayTimeMs ?? Date.now();
     const canFocus = Boolean(onFocus) && isInVisibleGroup;
-    const canSetRadarTarget = Boolean(onSetRadarTarget);
-    const canFindPasses = Boolean(onFindPasses);
-    const showOverlayToggles = Boolean(overlayVisibility && onOverlayToggle);
     const copyViewLabel = copyStatus === 'copied'
         ? COPIED_VIEW_LABEL
         : copyStatus === 'failed'
             ? COPY_VIEW_FAILED_LABEL
             : COPY_VIEW_LABEL;
-    const infoMaxHeight = isCompact
-        ? hudPanelMaxHeightCss(HUD_INFO.MAX_HEIGHT_DESKTOP_PX, {
-            isCompact: true,
-            maxVh: HUD_INFO.MAX_HEIGHT_VH,
-        })
-        : `${HUD_INFO.MAX_HEIGHT_DESKTOP_PX}px`;
 
-    return (
-        <div style={{
-            ...hudStripStyle(true, isCompact),
-            position: 'absolute',
-            top: hudOffsetTopCss(HUD_INFO.TOP_PX),
-            left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
-            flexDirection: 'column',
-            alignItems: 'stretch',
-            padding: `${HUD_INFO.PADDING_PX}px`,
-            width: hudPanelMaxWidthCss(HUD_INFO.MAX_WIDTH_PX),
-            maxWidth: hudPanelMaxWidthCss(HUD_INFO.MAX_WIDTH_PX),
-            maxHeight: infoMaxHeight,
-            overflowY: 'auto',
-            zIndex: HUD_STACK.INFO_Z_INDEX,
-            color: HUD_COLORS.TEXT,
-            pointerEvents: 'auto',
-            touchAction: 'manipulation',
-            boxSizing: 'border-box',
-        }}>
-            <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                marginBottom: `${HEADER_GAP_PX}px`,
-                borderBottom: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
-                paddingBottom: `${DROPUP.PADDING_PX + 4}px`,
-            }}>
-                <div>
-                    <h3 style={{
-                        margin: 0,
-                        fontSize: `${HUD_INFO.HEADER_SIZE_PX}px`,
-                        fontWeight: 600,
-                        color: HUD_COLORS.ACCENT,
-                        marginBottom: `${PRIMARY_GAP_PX}px`,
-                    }}>
-                        {satellite.name}
-                    </h3>
-                    <div style={{
-                        fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
-                        color: HUD_COLORS.TEXT_MUTED,
-                        fontVariantNumeric: 'tabular-nums',
-                        fontFamily: HUD_FONT.NUMERIC,
-                    }}>
-                        {NORAD_PREFIX} {satellite.noradId}
-                    </div>
-                    {!isInVisibleGroup && (
-                        <div style={{
-                            fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
-                            color: HUD_COLORS.TEXT_MUTED,
-                            marginTop: `${DROPUP.GAP_PX * 2}px`,
-                            maxWidth: `${HUD_INFO.MIN_WIDTH_PX}px`,
-                        }}>
-                            Not in the active group set. Orbit is shown from TLE; camera focus skipped.
-                            <button
-                                type="button"
-                                className={HUD_FOCUSABLE_CLASS}
-                                disabled={!canShowInGroup}
-                                onClick={() => {
-                                    if (!resolvedGroupId || !onShowInGroup) {
-                                        return;
-                                    }
-                                    onShowInGroup(resolvedGroupId);
-                                }}
-                                style={{
-                                    display: 'block',
-                                    marginTop: `${SHOW_IN_GROUP_BUTTON_MARGIN_TOP_PX}px`,
-                                    padding: `${DROPUP.GAP_PX + 2}px ${DROPUP.BUTTON_PADDING_X_PX + 4}px`,
-                                    background: canShowInGroup ? HUD_COLORS.ACCENT_FILL : HUD_COLORS.HEADER_FILL,
-                                    border: `1px solid ${canShowInGroup ? HUD_COLORS.ACCENT : HUD_COLORS.BORDER}`,
-                                    borderRadius: `${DROPUP.BUTTON_RADIUS_PX}px`,
-                                    color: canShowInGroup ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT_DIM,
-                                    cursor: canShowInGroup ? 'pointer' : 'not-allowed',
-                                    fontSize: `${SHOW_IN_GROUP_BUTTON_FONT_SIZE_PX}px`,
-                                    fontFamily: 'inherit',
-                                    outline: 'none',
-                                }}
-                            >
-                                {resolvedGroupId ? SHOW_IN_GROUP_LABEL : UNKNOWN_GROUP_LABEL}
-                            </button>
-                        </div>
-                    )}
-                </div>
-                <HudCloseButton onClick={onClose} label={CLOSE_SATELLITE_LABEL} />
-            </div>
+    const copyView = () => {
+        if (!viewHref) {
+            return;
+        }
+        void navigator.clipboard.writeText(viewHref).then(
+            () => setCopyStatus('copied'),
+            () => setCopyStatus('failed'),
+        );
+    };
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: `${PRIMARY_GAP_PX}px` }}>
-                <InfoRow
-                    label="Latitude"
-                    value={liveTrack ? formatSignedDegrees(liveTrack.latitudeDeg) : MISSING_VALUE}
-                />
-                <InfoRow
-                    label="Longitude"
-                    value={liveTrack ? formatSignedDegrees(liveTrack.longitudeDeg) : MISSING_VALUE}
-                />
-                <InfoRow
-                    label="Altitude"
-                    value={liveTrack ? formatAltitudeKm(liveTrack.altitudeKm) : MISSING_VALUE}
-                />
-                <InfoRow
-                    label="Speed"
-                    value={
-                        liveTrack && liveTrack.speedKmS !== null && Number.isFinite(liveTrack.speedKmS)
-                            ? formatSpeedKmS(liveTrack.speedKmS)
-                            : MISSING_VALUE
-                    }
-                />
-                <InfoRow label="Period" value={formatPeriodMinutes(satellite.meanMotion)} />
-                <InfoRow label="Epoch age" value={formatEpochAge(satellite.epoch, Date.now())} />
-                <InfoRow
-                    label="Inclination"
-                    value={formatInclinationDeg(satellite.inclination, INCLINATION_DECIMALS)}
-                />
-            </div>
+    const header = (
+        <SatelliteCardHeader
+            satellite={satellite}
+            isInVisibleGroup={isInVisibleGroup}
+            resolvedGroupId={resolveSatelliteGroupId(satellite)}
+            onShowInGroup={onShowInGroup}
+            onClose={onClose}
+        />
+    );
 
-            <div
-                style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: `${ACTIONS_GAP_PX}px`,
-                    marginTop: `${ACTIONS_MARGIN_TOP_PX}px`,
-                }}
-            >
-                <CardActionButton disabled={!canFocus} onClick={() => onFocus?.()}>
-                    {FOCUS_ACTION_LABEL}
-                </CardActionButton>
-                <CardActionButton
-                    disabled={!canSetRadarTarget}
-                    onClick={() => onSetRadarTarget?.(satellite.noradId)}
-                >
-                    {SET_RADAR_TARGET_LABEL}
-                </CardActionButton>
-                <CardActionButton
-                    disabled={!canFindPasses}
-                    onClick={() => onFindPasses?.(satellite)}
-                >
-                    {FIND_PASSES_LABEL}
-                </CardActionButton>
-                {viewHref && (
-                    <CardActionButton
-                        onClick={() => {
-                            void navigator.clipboard.writeText(viewHref).then(
-                                () => setCopyStatus('copied'),
-                                () => setCopyStatus('failed'),
-                            );
+    const tabBody = (() => {
+        if (activeTab === 'passes') {
+            return (
+                <SatellitePassesTab
+                    satellite={satellite}
+                    homePosition={homePosition}
+                    sceneTimeMsRef={sceneTimeMsRef}
+                    nowMs={nowMs}
+                    isActive
+                />
+            );
+        }
+        if (activeTab === 'orbit') {
+            return <SatelliteOrbitTab satellite={satellite} nowMs={nowMs} />;
+        }
+        if (activeTab === 'tle') {
+            return <SatelliteTleTab satellite={satellite} />;
+        }
+        return (
+            <SatelliteOverviewTab
+                satellite={satellite}
+                liveTrack={liveTrack}
+                canFocus={canFocus}
+                onFocus={onFocus}
+                onSetRadarTarget={onSetRadarTarget}
+                onFindPasses={onFindPasses}
+                copyViewLabel={viewHref ? copyViewLabel : null}
+                onCopyView={copyView}
+                overlayVisibility={overlayVisibility}
+                onOverlayToggle={onOverlayToggle}
+            />
+        );
+    })();
+
+    const tabs = (
+        <HudTabBar
+            tabs={SATELLITE_CARD_TABS}
+            activeId={activeTab}
+            isCompact={isCompact}
+            ariaLabel={TABS_ARIA_LABEL}
+            onSelect={setActiveTab}
+        />
+    );
+
+    if (isCompact) {
+        return (
+            <HudBottomSheet
+                ariaLabel={CARD_ARIA_LABEL}
+                bottomCss={hudAboveClockBottomCss()}
+                isExpanded={isSheetExpanded}
+                onExpandedChange={setIsSheetExpanded}
+                collapsedContent={
+                    <div
+                        style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: `${HUD_SURFACE.SECTION_GAP_PX}px`,
                         }}
                     >
-                        {copyViewLabel}
-                    </CardActionButton>
-                )}
-            </div>
-
-            {showOverlayToggles && overlayVisibility && onOverlayToggle && (
-                <div
-                    style={{
-                        marginTop: `${OVERLAY_SECTION_MARGIN_TOP_PX}px`,
-                        paddingTop: `${HUD_OVERLAY_LEGEND.PADDING_Y_PX}px`,
-                        borderTop: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
-                    }}
-                >
-                    <OverlayToggleButtons
-                        visibility={overlayVisibility}
-                        onToggle={onOverlayToggle}
-                        layout="wrap"
-                    />
-                </div>
-            )}
-
-            <button
-                type="button"
-                className={HUD_FOCUSABLE_CLASS}
-                onClick={() => setIsTleOpen((open) => !open)}
-                style={{
-                    marginTop: `${TLE_TOGGLE_MARGIN_TOP_PX}px`,
-                    padding: '0',
-                    background: 'transparent',
-                    border: 'none',
-                    color: HUD_COLORS.ACCENT,
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                    fontSize: `${TLE_TOGGLE_FONT_SIZE_PX}px`,
-                    fontWeight: 600,
-                    textAlign: 'left',
-                    outline: 'none',
-                }}
+                        {header}
+                        <div
+                            style={{
+                                ...hudNumericTextStyle(HUD_COLORS.TEXT),
+                                fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
+                            }}
+                        >
+                            {`${ALTITUDE_LABEL} ${liveTrack ? formatAltitudeKm(liveTrack.altitudeKm) : MISSING_VALUE}`}
+                        </div>
+                        <CardActionRow>
+                            <CardActionButton disabled={!canFocus} onClick={() => onFocus?.()}>
+                                {FOCUS_ACTION_LABEL}
+                            </CardActionButton>
+                            <CardActionButton
+                                disabled={!onSetRadarTarget}
+                                onClick={() => onSetRadarTarget?.(satellite.noradId)}
+                            >
+                                {SET_RADAR_TARGET_LABEL}
+                            </CardActionButton>
+                            <CardActionButton
+                                disabled={!onFindPasses}
+                                onClick={() => onFindPasses?.(satellite)}
+                            >
+                                {FIND_PASSES_LABEL}
+                            </CardActionButton>
+                        </CardActionRow>
+                    </div>
+                }
             >
-                {isTleOpen ? TLE_DETAILS_OPEN_LABEL : TLE_DETAILS_CLOSED_LABEL}
-            </button>
+                {tabs}
+                <div style={{ paddingTop: `${HUD_SURFACE.SECTION_GAP_PX}px` }}>{tabBody}</div>
+            </HudBottomSheet>
+        );
+    }
 
-            {isTleOpen && (
-                <div style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: `${PRIMARY_GAP_PX}px`,
-                    marginTop: `${TLE_SECTION_MARGIN_TOP_PX}px`,
-                }}>
-                    <InfoRow label={INTL_DESIGNATOR_LABEL} value={satellite.id} />
-                    <InfoRow label="Classification" value={satellite.classification} />
-                    <InfoRow
-                        label="Inclination"
-                        value={formatInclinationDeg(satellite.inclination, TLE_INCLINATION_DECIMALS)}
-                    />
-                    <InfoRow label="Eccentricity" value={satellite.eccentricity.toFixed(7)} />
-                    <InfoRow label="Mean Motion" value={`${satellite.meanMotion.toFixed(8)} rev/day`} />
-                    <InfoRow label="RAAN" value={`${satellite.raan.toFixed(4)}°`} />
-                    <InfoRow label="Arg of Perigee" value={`${satellite.argPericenter.toFixed(4)}°`} />
-                    <InfoRow label="Mean Anomaly" value={`${satellite.meanAnomaly.toFixed(4)}°`} />
-                    <InfoRow label="Epoch" value={new Date(satellite.epoch).toUTCString()} />
-                </div>
-            )}
-        </div>
+    return (
+        <section
+            aria-label={CARD_ARIA_LABEL}
+            style={{
+                ...hudPanelSurfaceStyle(),
+                position: 'absolute',
+                top: hudOffsetTopCss(HUD_DETAIL.EDGE_INSET_PX),
+                bottom: hudOffsetBottomCss(HUD_DETAIL.EDGE_INSET_PX),
+                right: hudDetailRightCss(),
+                width: hudDetailMaxWidthCss(),
+                maxWidth: hudDetailMaxWidthCss(),
+                zIndex: HUD_DETAIL.Z_INDEX,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: `${HUD_DETAIL.HEADER_GAP_PX}px`,
+                padding: `${HUD_DETAIL.PADDING_Y_PX}px ${HUD_DETAIL.PADDING_X_PX}px`,
+                paddingRight: `calc(${HUD_DETAIL.PADDING_X_PX}px + ${HUD_SAFE_AREA.RIGHT})`,
+                pointerEvents: 'auto',
+                touchAction: 'manipulation',
+            }}
+        >
+            {header}
+            {tabs}
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>{tabBody}</div>
+        </section>
     );
 };
-
-const CardActionButton: React.FC<{
-    disabled?: boolean;
-    onClick: () => void;
-    children: string;
-}> = ({ disabled = false, onClick, children }) => (
-    <button
-        type="button"
-        className={HUD_FOCUSABLE_CLASS}
-        disabled={disabled}
-        onClick={onClick}
-        style={{
-            padding: `${ACTION_BUTTON_PADDING_Y_PX}px ${ACTION_BUTTON_PADDING_X_PX}px`,
-            background: disabled ? HUD_COLORS.HEADER_FILL : HUD_COLORS.ACCENT_FILL,
-            border: `1px solid ${disabled ? HUD_COLORS.BORDER : HUD_COLORS.ACCENT}`,
-            borderRadius: `${DROPUP.BUTTON_RADIUS_PX}px`,
-            color: disabled ? HUD_COLORS.TEXT_DIM : HUD_COLORS.ACCENT,
-            cursor: disabled ? 'not-allowed' : 'pointer',
-            fontSize: `${ACTION_BUTTON_FONT_SIZE_PX}px`,
-            fontFamily: 'inherit',
-            fontWeight: 600,
-            outline: 'none',
-            whiteSpace: 'nowrap',
-            minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
-            touchAction: 'manipulation',
-        }}
-    >
-        {children}
-    </button>
-);
-
-const numericValueStyle: React.CSSProperties = {
-    color: HUD_COLORS.TEXT,
-    fontFamily: HUD_FONT.NUMERIC,
-    fontVariantNumeric: 'tabular-nums',
-};
-
-const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-    <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
-        padding: `${PRIMARY_GAP_PX}px 0`,
-        borderBottom: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
-        gap: `${DROPUP.GAP_PX}px`,
-    }}>
-        <span style={{ color: HUD_COLORS.TEXT_MUTED, fontWeight: 500 }}>{label}</span>
-        <span style={numericValueStyle}>{value}</span>
-    </div>
-);
 
 export default SatelliteInfo;

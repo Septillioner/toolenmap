@@ -15,6 +15,7 @@ const povNorth = new THREE.Vector3();
 const povEast = new THREE.Vector3();
 const povHorizon = new THREE.Vector3();
 const povAim = new THREE.Vector3();
+const povTargetDir = new THREE.Vector3();
 const { INITIAL_CAMERA_TARGET } = CONFIG.SCENE;
 const GLOBE_RADIAL_FALLBACK = { x: 0, y: 0, z: 1 };
 const POINTER_PRIMARY_BUTTON = 0;
@@ -302,12 +303,10 @@ export const applyDefaultCameraUp = (camera: THREE.PerspectiveCamera): void => {
  * the globe is not sideways; poles use +Z. Call after controls.update() so
  * OrbitControls cannot overwrite the lock.
  */
-export const applyPovCamera = (
-    camera: THREE.PerspectiveCamera,
-    controls: OrbitControls,
+const resolvePovEyeAndFrame = (
     hostWorld: THREE.Vector3,
-    look: PovLookAngles,
-): void => {
+    kind: PovHostKind,
+): boolean => {
     const {
         POV_MIN_EARTH_CLEARANCE,
         POV_OBSERVER_EYE_CLEARANCE,
@@ -316,12 +315,10 @@ export const applyPovCamera = (
         POV_UP_DEGENERATE_DOT,
     } = CONFIG.ANIMATION;
     const earthOrigin = copyEarthOrbitOrigin(earthOrbitOrigin);
-    const eyeClearance = look.kind === PovHostKind.Observer
+    const eyeClearance = kind === PovHostKind.Observer
         ? POV_OBSERVER_EYE_CLEARANCE
         : POV_MIN_EARTH_CLEARANCE;
     const minRadius = CONFIG.EARTH.RADIUS + eyeClearance;
-
-    applyPovCameraLens(camera, look.kind);
 
     povEye.copy(hostWorld);
     if (povEye.lengthSq() === 0) {
@@ -336,7 +333,7 @@ export const applyPovCamera = (
 
     povZenith.copy(povEye).sub(earthOrigin);
     if (povZenith.lengthSq() === 0) {
-        return;
+        return false;
     }
     povZenith.normalize();
 
@@ -354,9 +351,53 @@ export const applyPovCamera = (
 
     povEast.crossVectors(povNorth, povZenith);
     if (povEast.lengthSq() === 0) {
-        return;
+        return false;
     }
     povEast.normalize();
+    return true;
+};
+
+/**
+ * Exact inverse of the aiming math below, in the same eye-centred scene ENU
+ * frame. Topocentric Az/El at the ground observer is the wrong aim for the POV
+ * camera: the eye sits POV_OBSERVER_EYE_CLEARANCE above the surface (globe
+ * tessellation clearance) and the frame is spherical, not WGS84 — both leave a
+ * parallax/tilt residual. Reported Az/El stays the true ground-observer value.
+ */
+export const povLookAnglesToWorldTarget = (
+    hostWorld: THREE.Vector3,
+    kind: PovHostKind,
+    targetWorld: THREE.Vector3,
+    into: PovAzimuthElevation,
+): PovAzimuthElevation | null => {
+    if (!resolvePovEyeAndFrame(hostWorld, kind)) {
+        return null;
+    }
+    povTargetDir.copy(targetWorld).sub(povEye);
+    if (povTargetDir.lengthSq() === 0) {
+        return null;
+    }
+    povTargetDir.normalize();
+    into.azimuthRad = wrapAzimuthRad(
+        Math.atan2(povTargetDir.dot(povEast), povTargetDir.dot(povNorth)),
+    );
+    into.elevationRad = Math.asin(
+        THREE.MathUtils.clamp(povTargetDir.dot(povZenith), -1, 1),
+    );
+    return into;
+};
+
+export const applyPovCamera = (
+    camera: THREE.PerspectiveCamera,
+    controls: OrbitControls,
+    hostWorld: THREE.Vector3,
+    look: PovLookAngles,
+): void => {
+    applyPovCameraLens(camera, look.kind);
+
+    if (!resolvePovEyeAndFrame(hostWorld, look.kind)) {
+        return;
+    }
 
     const cosPitch = Math.cos(look.pitch);
     const sinPitch = Math.sin(look.pitch);
@@ -381,7 +422,7 @@ export const applyPovCamera = (
     camera.position.copy(povEye);
     camera.up.copy(povUp);
     camera.lookAt(povAim);
-    controls.target.copy(earthOrigin);
+    controls.target.copy(copyEarthOrbitOrigin(earthOrbitOrigin));
     controls.enabled = false;
 };
 

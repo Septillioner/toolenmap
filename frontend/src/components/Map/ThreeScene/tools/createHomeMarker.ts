@@ -100,11 +100,16 @@ export const disposeHomeMarker = (group: THREE.Group): void => {
     group.clear();
 };
 
-const writeRingStroke = (group: THREE.Group, strokeHalf: number): void => {
+const writeRingStroke = (group: THREE.Group, requestedStrokeHalf: number): void => {
     const ring = group.getObjectByName(RING_MESH_NAME);
     if (!(ring instanceof THREE.Mesh)) {
         return;
     }
+    const strokeHalf = Math.min(
+        requestedStrokeHalf,
+        kmToSceneUnits(CONFIG.HOME_MARKER.RADIUS_KM)
+            * CONFIG.HOME_MARKER.STROKE_HALF_MAX_RADIUS_FRACTION,
+    );
     const lastHalf = ring.userData[LAST_STROKE_HALF_KEY];
     if (typeof lastHalf === 'number' && Math.abs(lastHalf - strokeHalf) < STROKE_REWRITE_EPSILON) {
         return;
@@ -135,7 +140,8 @@ const orientTowardPlanetCenter = (group: THREE.Group): void => {
 /**
  * Places the marker on the station radial. `localOut` must already hold the
  * EarthPickGroup-local surface point; visualScale only widens the ring stroke
- * so it stays legible when zoomed out, exactly like the radar rings.
+ * so it stays legible when zoomed out, exactly like the radar rings, and is
+ * clamped against the radius so the marker never closes into a disc.
  */
 export const updateHomeMarker = (
     group: THREE.Group,

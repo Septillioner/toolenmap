@@ -204,13 +204,18 @@ const NADIR_FLOW_KM_PER_SEC = 400;
 // Station marker on the globe. Cyan so it reads apart from radar green,
 // footprint amber, ground-track pink and the blue selection accent.
 const HOME_MARKER_COLOR = 0x00e5d0;
-const HOME_MARKER_RADIUS_KM = 60;
+// Deliberately well inside the innermost radar ring (150 km) so the station
+// reads as a pin, not as a coverage circle competing with the radar overlay.
+const HOME_MARKER_RADIUS_KM = 30;
 const HOME_MARKER_SEGMENTS = 48;
-const HOME_MARKER_STROKE_HALF_SCENE = 0.0016;
+const HOME_MARKER_STROKE_HALF_SCENE = 0.0012;
+// The stroke alone follows camera distance, so at RING_SCALE_MAX it would
+// otherwise exceed the radius and fill the circle into a blob.
+const HOME_MARKER_STROKE_HALF_MAX_RADIUS_FRACTION = 0.35;
 const HOME_MARKER_SURFACE_LIFT = 0.006;
 const HOME_MARKER_RENDER_ORDER = 998;
 const HOME_MARKER_OPACITY = 0.95;
-const HOME_MARKER_CORE_RADIUS_KM = 12;
+const HOME_MARKER_CORE_RADIUS_KM = 6;
 const HOME_MARKER_CORE_OPACITY = 0.7;
 
 const MS_PER_HOUR = 60 * 60 * 1000;
@@ -220,7 +225,13 @@ const MS_PER_DAY = 24 * MS_PER_HOUR;
 const PASSES_COARSE_STEP_MS = 30_000;
 const PASSES_REFINE_ITERATIONS = 8;
 const PASSES_TCA_ITERATIONS = 20;
-const PASSES_MIN_ELEVATION_OPTIONS_DEG = [0, 5, 10, 20, 30] as const;
+const PASSES_MIN_ELEVATION_OPTIONS_DEG = [0, 10, 20, 30] as const;
+// Written out rather than indexed into the option list: the POV and station
+// hints read this same default, so reordering the presets must not move it.
+const PASSES_DEFAULT_MIN_ELEVATION_DEG = 10;
+// Clamp for the free-entry threshold; past the zenith there is nothing to see.
+const PASSES_MIN_ELEVATION_INPUT_MIN_DEG = 0;
+const PASSES_MIN_ELEVATION_INPUT_MAX_DEG = 90;
 const PASSES_SPAN_OPTIONS_MS = [MS_PER_DAY, 3 * MS_PER_DAY, 7 * MS_PER_DAY] as const;
 // Wide draggable panel, not the 300px tool sheet: the pass table needs room for
 // AOS, max elevation, duration, three azimuths and LOS on one line.
@@ -615,6 +626,7 @@ export const CONFIG = {
         RADIUS_KM: HOME_MARKER_RADIUS_KM,
         SEGMENTS: HOME_MARKER_SEGMENTS,
         STROKE_HALF_SCENE: HOME_MARKER_STROKE_HALF_SCENE,
+        STROKE_HALF_MAX_RADIUS_FRACTION: HOME_MARKER_STROKE_HALF_MAX_RADIUS_FRACTION,
         SURFACE_LIFT: HOME_MARKER_SURFACE_LIFT,
         RENDER_ORDER: HOME_MARKER_RENDER_ORDER,
         CORE_RADIUS_KM: HOME_MARKER_CORE_RADIUS_KM,
@@ -695,7 +707,9 @@ export const CONFIG = {
         REFINE_ITERATIONS: PASSES_REFINE_ITERATIONS,
         TCA_ITERATIONS: PASSES_TCA_ITERATIONS,
         MIN_ELEVATION_OPTIONS_DEG: PASSES_MIN_ELEVATION_OPTIONS_DEG,
-        DEFAULT_MIN_ELEVATION_DEG: PASSES_MIN_ELEVATION_OPTIONS_DEG[2],
+        DEFAULT_MIN_ELEVATION_DEG: PASSES_DEFAULT_MIN_ELEVATION_DEG,
+        MIN_ELEVATION_INPUT_MIN_DEG: PASSES_MIN_ELEVATION_INPUT_MIN_DEG,
+        MIN_ELEVATION_INPUT_MAX_DEG: PASSES_MIN_ELEVATION_INPUT_MAX_DEG,
         SPAN_OPTIONS_MS: PASSES_SPAN_OPTIONS_MS,
         DEFAULT_SPAN_MS: PASSES_SPAN_OPTIONS_MS[0],
         MAX_RESULTS: 60,

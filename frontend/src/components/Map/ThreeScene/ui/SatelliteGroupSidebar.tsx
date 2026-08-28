@@ -3,7 +3,7 @@ import { Check, ChevronDown, ChevronRight, Satellite } from 'lucide-react';
 import {
     CELESTRAK_GROUP_ALL,
     DEFAULT_GROUP_SIDEBAR_OPEN,
-    GROUP_RECIPES,
+    DEFAULT_SELECTED_CELESTRAK_GROUPS,
     mapUiGroupIdsToCelestrak,
     type GroupRecipe,
 } from '../../../../types/earth';
@@ -21,13 +21,16 @@ import type { ColorScaleLegendRow } from '../satellitePointColor';
 import { groupSwatchCssById } from '../satellitePointColor';
 import ColorScaleLegend from './ColorScaleLegend';
 import DockedPanel from './DockedPanel';
+import GroupDockHeader, {
+    groupSummaryLabel,
+    type SelectedGroupChip,
+} from './GroupDockHeader';
 import {
     HUD_COLORS,
     HUD_DOCK,
     HUD_FONT,
     HUD_LEGEND,
     HUD_MOBILE,
-    hudInputStyle,
 } from './toolbarStyles';
 import { useHudLayout } from '../hooks/useHudLayout';
 
@@ -37,7 +40,6 @@ const STATUS_FONT_SIZE_PX = HUD_FONT.TITLE_SIZE_PX;
 const GROUP_FILTER_MIN_LENGTH = 0;
 const GROUP_BADGE_FONT_SIZE_PX = HUD_FONT.SMALL_SIZE_PX;
 const ALL_SATELLITES_LABEL = 'All Satellites';
-const GROUP_SEARCH_PLACEHOLDER = 'Filter groups';
 const LOADING_BOTH_LABEL = 'Loading...';
 const CHECKBOX_SIZE_PX = 14;
 const CHECK_ICON_SIZE_PX = 10;
@@ -48,25 +50,12 @@ const ROW_PADDING_X_PX = 10;
 const ROW_MARGIN_BOTTOM_PX = 4;
 const ROW_RADIUS_PX = 6;
 const FILTER_PAD_X_PX = 8;
-const FILTER_PAD_TOP_PX = 8;
-const FILTER_PAD_BOTTOM_PX = 4;
-const RECIPE_PAD_X_PX = 10;
-const RECIPE_PAD_TOP_PX = 8;
-const RECIPE_PAD_BOTTOM_PX = 4;
-const RECIPE_GAP_PX = 4;
 const RECIPE_BUTTON_HEIGHT_PX = 24;
-const RECIPE_BUTTON_PAD_X_PX = 8;
-const RECIPE_LABEL = 'Presets';
 const LIST_PAD_TOP_PX = 4;
 const LIST_PAD_BOTTOM_PX = 8;
-const STATUS_PAD_Y_PX = 8;
-const STATUS_PAD_X_PX = 10;
 const BADGE_RADIUS_PX = 8;
 const BADGE_PAD_Y_PX = 1;
 const BADGE_PAD_X_PX = 6;
-const RETRY_RADIUS_PX = 4;
-const RETRY_PAD_Y_PX = 2;
-const RETRY_PAD_X_PX = 8;
 const CLASS_HEADER_LETTER_SPACING_PX = 1;
 const FAMILY_HEADER_PAD_LEFT_PX = 6;
 const GROUP_ROW_PAD_LEFT_PX = 8;
@@ -87,30 +76,20 @@ interface SatelliteGroupSidebarProps {
     groupsStatus: SatelliteListStatus;
     onRetryGroups: () => void;
     onApplyRecipe: (recipe: GroupRecipe) => void;
+    onSetGroups: (groupIds: string[]) => void;
     hudRootRef: React.RefObject<HTMLElement | null>;
     colorMode: SatelliteColorMode;
     groupLegendRows: ColorScaleLegendRow[];
 }
 
-const statusLabel = (
-    listStatus: SatelliteListStatus,
-    satelliteCount: number,
-    hasActiveGroups: boolean,
-): string => {
-    if (!hasActiveGroups) {
-        return 'No groups selected';
-    }
+const statusLabel = (listStatus: SatelliteListStatus): string => {
     if (listStatus === 'loading') {
-        return satelliteCount > 0
-            ? `Loading... ${satelliteCount} shown`
-            : 'Loading...';
+        return 'Loading...';
     }
     if (listStatus === 'error') {
-        return satelliteCount > 0
-            ? `Load failed · ${satelliteCount} shown`
-            : 'Load failed';
+        return 'Load failed';
     }
-    return `${satelliteCount} satellites`;
+    return '';
 };
 
 const groupsStatusLabel = (groupsStatus: SatelliteListStatus, groupCount: number): string => {
@@ -187,43 +166,6 @@ const filterTaxonomy = (
     }
     return filtered;
 };
-
-const retryButtonStyle: React.CSSProperties = {
-    background: HUD_COLORS.HEADER_FILL,
-    border: `1px solid ${HUD_COLORS.BORDER}`,
-    color: HUD_COLORS.TEXT,
-    borderRadius: `${RETRY_RADIUS_PX}px`,
-    padding: `${RETRY_PAD_Y_PX}px ${RETRY_PAD_X_PX}px`,
-    cursor: 'pointer',
-    fontSize: `${STATUS_FONT_SIZE_PX}px`,
-    flexShrink: 0,
-};
-
-const StatusStrip: React.FC<{
-    label: string;
-    isError: boolean;
-    onRetry?: () => void;
-}> = ({ label, isError, onRetry }) => (
-    <div
-        style={{
-            padding: `${STATUS_PAD_Y_PX}px ${STATUS_PAD_X_PX}px`,
-            fontSize: `${STATUS_FONT_SIZE_PX}px`,
-            color: isError ? HUD_COLORS.ERROR : HUD_COLORS.TEXT_MUTED,
-            borderBottom: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: `${ROW_GAP_PX}px`,
-        }}
-    >
-        <span>{label}</span>
-        {isError && onRetry && (
-            <button type="button" className="hud-focusable" onClick={onRetry} style={retryButtonStyle}>
-                Retry
-            </button>
-        )}
-    </div>
-);
 
 const GroupRow: React.FC<{
     groupId: string;
@@ -370,6 +312,7 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     groupsStatus,
     onRetryGroups,
     onApplyRecipe,
+    onSetGroups,
     hudRootRef,
     colorMode,
     groupLegendRows,
@@ -378,7 +321,6 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     const [groupFilter, setGroupFilter] = useState('');
     const [collapsedClassIds, setCollapsedClassIds] = useState<ReadonlySet<string>>(new Set());
     const [collapsedFamilyIds, setCollapsedFamilyIds] = useState<ReadonlySet<string>>(new Set());
-    const hasActiveGroups = activeGroups.length > 0;
     const activeCelestrakIds = useMemo(
         () => mapUiGroupIdsToCelestrak(activeGroups),
         [activeGroups],
@@ -410,7 +352,7 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     }, [groups, filterText]);
 
     const groupsLabel = groupsStatusLabel(groupsStatus, groups.length);
-    const listLabel = statusLabel(listStatus, satelliteCount, hasActiveGroups);
+    const listLabel = statusLabel(listStatus);
     const bothLoadingEmpty =
         listStatus === 'loading'
         && groupsStatus === 'loading'
@@ -418,8 +360,15 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
         && groups.length === 0;
     const combinedLabel = bothLoadingEmpty
         ? LOADING_BOTH_LABEL
-        : (groupsLabel ? `${listLabel} · ${groupsLabel}` : listLabel);
+        : [listLabel, groupsLabel].filter(Boolean).join(' · ');
     const isError = listStatus === 'error' || groupsStatus === 'error';
+    const selectedChips: SelectedGroupChip[] = isAllActive
+        ? [{ id: CELESTRAK_GROUP_ALL, label: ALL_SATELLITES_LABEL }]
+        : activeCelestrakIds.map((groupId) => ({
+            id: groupId,
+            label: getCelestrakGroupLabel(groupId),
+        }));
+    const summaryLabel = groupSummaryLabel(selectedChips.length, satelliteCount);
     const onRetry = () => {
         if (listStatus === 'error') {
             onRetryFetch();
@@ -489,7 +438,8 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     return (
         <DockedPanel
             title="Satellite Groups"
-            tabTitle="Satellite Groups"
+            tabTitle={`Satellite Groups (${summaryLabel})`}
+            tabBadge={String(selectedChips.length)}
             tabIcon={<Satellite size={HUD_DOCK.TAB_ICON_SIZE_PX} />}
             defaultOpen={DEFAULT_GROUP_SIDEBAR_OPEN}
             hudRootRef={hudRootRef}
@@ -508,80 +458,22 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
                     height: '100%',
                 }}
             >
-                <StatusStrip
-                    label={combinedLabel}
-                    isError={isError}
+                <GroupDockHeader
+                    isCompact={isCompact}
+                    summaryLabel={summaryLabel}
+                    statusLabel={combinedLabel || null}
+                    isStatusError={isError}
                     onRetry={isError ? onRetry : undefined}
+                    selectedChips={selectedChips}
+                    onRemoveGroup={onToggleGroup}
+                    onClear={() => onSetGroups([])}
+                    onRestoreDefault={() => onSetGroups([...DEFAULT_SELECTED_CELESTRAK_GROUPS])}
+                    filterText={groupFilter}
+                    onFilterTextChange={setGroupFilter}
+                    isRecipeActive={(recipe) =>
+                        isRecipeActive(recipe, activeCelestrakIds, isAllActive)}
+                    onApplyRecipe={onApplyRecipe}
                 />
-                <div
-                    style={{
-                        padding: `${RECIPE_PAD_TOP_PX}px ${RECIPE_PAD_X_PX}px ${RECIPE_PAD_BOTTOM_PX}px`,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: `${RECIPE_GAP_PX}px`,
-                        flexShrink: 0,
-                    }}
-                >
-                    <span
-                        style={{
-                            fontSize: `${STATUS_FONT_SIZE_PX}px`,
-                            color: HUD_COLORS.TEXT_MUTED,
-                            letterSpacing: '1px',
-                            textTransform: 'uppercase',
-                        }}
-                    >
-                        {RECIPE_LABEL}
-                    </span>
-                    <div
-                        style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            gap: `${RECIPE_GAP_PX}px`,
-                        }}
-                    >
-                        {GROUP_RECIPES.map((recipe) => {
-                            const active = isRecipeActive(recipe, activeCelestrakIds, isAllActive);
-                            const recipeButtonHeightPx = isCompact
-                                ? HUD_MOBILE.MIN_HIT_TARGET_PX
-                                : RECIPE_BUTTON_HEIGHT_PX;
-                            return (
-                                <button
-                                    key={recipe.id}
-                                    type="button"
-                                    className="hud-focusable"
-                                    onClick={() => onApplyRecipe(recipe)}
-                                    style={{
-                                        height: `${recipeButtonHeightPx}px`,
-                                        minHeight: `${recipeButtonHeightPx}px`,
-                                        padding: `0 ${RECIPE_BUTTON_PAD_X_PX}px`,
-                                        borderRadius: `${ROW_RADIUS_PX}px`,
-                                        border: `1px solid ${active ? HUD_COLORS.ACCENT : HUD_COLORS.BORDER}`,
-                                        background: active ? HUD_COLORS.ACCENT_FILL : HUD_COLORS.HEADER_FILL,
-                                        color: HUD_COLORS.TEXT,
-                                        cursor: 'pointer',
-                                        fontSize: `${STATUS_FONT_SIZE_PX}px`,
-                                        fontFamily: 'inherit',
-                                        outline: 'none',
-                                        whiteSpace: 'nowrap',
-                                    }}
-                                >
-                                    {recipe.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-                <div style={{ padding: `${FILTER_PAD_TOP_PX}px ${FILTER_PAD_X_PX}px ${FILTER_PAD_BOTTOM_PX}px`, flexShrink: 0 }}>
-                    <input
-                        type="search"
-                        className="hud-focusable"
-                        value={groupFilter}
-                        onChange={(event) => setGroupFilter(event.target.value)}
-                        placeholder={GROUP_SEARCH_PLACEHOLDER}
-                        aria-label={GROUP_SEARCH_PLACEHOLDER}
-                        style={hudInputStyle()}
-                    />
-                </div>
                 <div
                     style={{
                         padding: `${LIST_PAD_TOP_PX}px ${FILTER_PAD_X_PX}px ${LIST_PAD_BOTTOM_PX}px`,

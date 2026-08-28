@@ -41,7 +41,7 @@ import type {
     SelectedOverlayVisibility,
 } from './hooks/useSelectedOverlayVisibility';
 import { useTools } from './tools/useTools';
-import type { ToolId } from './tools/types';
+import type { ObserverLocation, ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
 import PovCrosshair from './ui/PovCrosshair';
 import ObserverPovHud from './ui/pov/ObserverPovHud';
@@ -122,6 +122,9 @@ interface ThreeSceneProps {
     onSatelliteFocusReady?: (focusSatellite: () => void) => void;
     onSetRadarTargetReady?: (setRadarTarget: (noradId: number) => void) => void;
     onFindPassesReady?: (findPasses: (satellite: Satellite) => void) => void;
+    onHomePositionChange?: (homePosition: ObserverLocation | null) => void;
+    onSceneTimeRefReady?: (sceneTimeMsRef: React.MutableRefObject<number>) => void;
+    onSceneDisplayTimeChange?: (displayTimeMs: number) => void;
     overlayVisibility: SelectedOverlayVisibility;
 }
 
@@ -151,6 +154,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     onSatelliteFocusReady,
     onSetRadarTargetReady,
     onFindPassesReady,
+    onHomePositionChange,
+    onSceneTimeRefReady,
+    onSceneDisplayTimeChange,
     overlayVisibility,
 }) => {
     const [earthLayer, setEarthLayer] = useState<EarthLayerMode>(
@@ -761,6 +767,20 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     }, [openPassesForSatellite, onFindPassesReady]);
 
     useEffect(() => {
+        onHomePositionChange?.(homePosition);
+    }, [homePosition, onHomePositionChange]);
+
+    // The satellite card's Passes tab runs the shared engine off the same ref
+    // the rAF loop writes, so no per-frame React state is involved.
+    useEffect(() => {
+        onSceneTimeRefReady?.(sceneTimeMsRef);
+    }, [onSceneTimeRefReady, sceneTimeMsRef]);
+
+    useEffect(() => {
+        onSceneDisplayTimeChange?.(displayTime.getTime());
+    }, [displayTime, onSceneDisplayTimeChange]);
+
+    useEffect(() => {
         if (!selectedSatellite) {
             onLiveTrackChange?.(null);
             return;
@@ -1044,29 +1064,28 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 }}
             />
 
-            {!selectedSatellite && (
-                <div
-                    aria-hidden="true"
-                    style={{
-                        position: 'absolute',
-                        top: hudOffsetTopCss(HUD_WATERMARK_TOP_PX),
-                        left: hudOffsetLeftCss(HUD_WATERMARK_LEFT_PX),
-                        zIndex: HUD_STACK.WATERMARK_Z_INDEX,
-                        pointerEvents: 'none',
-                        userSelect: 'none',
-                        color: WATERMARK_COLOR,
-                        fontFamily: HUD_FONT.FAMILY,
-                        fontWeight: 300,
-                        letterSpacing: `${WATERMARK_LETTER_SPACING_PX}px`,
-                        fontSize: `${WATERMARK_SIZE_REM}rem`,
-                        textTransform: 'uppercase',
-                    }}
-                >
-                    ToolenMap
-                </div>
-            )}
+            {/* The satellite card no longer occupies the top-left corner. */}
+            <div
+                aria-hidden="true"
+                style={{
+                    position: 'absolute',
+                    top: hudOffsetTopCss(HUD_WATERMARK_TOP_PX),
+                    left: hudOffsetLeftCss(HUD_WATERMARK_LEFT_PX),
+                    zIndex: HUD_STACK.WATERMARK_Z_INDEX,
+                    pointerEvents: 'none',
+                    userSelect: 'none',
+                    color: WATERMARK_COLOR,
+                    fontFamily: HUD_FONT.FAMILY,
+                    fontWeight: 300,
+                    letterSpacing: `${WATERMARK_LETTER_SPACING_PX}px`,
+                    fontSize: `${WATERMARK_SIZE_REM}rem`,
+                    textTransform: 'uppercase',
+                }}
+            >
+                ToolenMap
+            </div>
 
-            {!selectedSatellite && <AttributionStrip isCompact={isCompact} />}
+            <AttributionStrip isCompact={isCompact} />
 
             {cameraOrbitMode === CameraOrbitMode.Pov && (
                 <PovCrosshair isLocked={isPovLookLocked} />
@@ -1204,12 +1223,14 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 groupsStatus={groupsStatus}
                 onRetryGroups={() => setGroupsFetchNonce((nonce) => nonce + 1)}
                 onApplyRecipe={handleApplyRecipe}
+                onSetGroups={onActiveGroupsChange}
                 hudRootRef={hudRootRef}
                 colorMode={satelliteColorMode}
                 groupLegendRows={groupLegendRows}
             />
 
             <Clock
+                hudRootRef={hudRootRef}
                 isCompact={isCompact}
                 time={displayTime}
                 rate={sceneRate}
