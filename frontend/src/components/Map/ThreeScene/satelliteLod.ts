@@ -18,6 +18,8 @@ export interface SatelliteLodDrive {
     homePositionRef: RefObject<ObserverLocation | null>;
     radarTargetRef: RefObject<ToolOrigin | null>;
     selectedNoradIdRef: RefObject<number | null>;
+    /** Display filter: when set, the displayed set is only this satellite. */
+    selectedOnlyNoradIdRef: RefObject<number | null>;
 }
 
 export interface SatelliteLodScratch {
@@ -32,6 +34,8 @@ export interface SatelliteLodScratch {
 const MIDDLE_OFFSET_SHIFT = 1;
 const PIN_KEY_EMPTY = '';
 const PIN_KEY_SEPARATOR = ',';
+const SELECTED_ONLY_KEY_PREFIX = 'only:';
+const SELECTED_ONLY_DISPLAYED_COUNT = 1;
 
 export const createSatelliteLodScratch = (loadedCount: number, displayedCount: number): SatelliteLodScratch => ({
     candidates: new Uint32Array(loadedCount),
@@ -70,11 +74,20 @@ export const collectLodPinNoradIds = (
     return pins;
 };
 
-export const lodPinKey = (noradIds: readonly number[]): string => {
-    if (noradIds.length === 0) {
-        return PIN_KEY_EMPTY;
+/**
+ * Identity of the requested displayed set. A change forces an LOD reselect, so
+ * toggling the selected-only filter republishes the displayed index space
+ * immediately instead of waiting for LOD_RESELECT_MS.
+ */
+export const lodDisplayedSetKey = (
+    noradIds: readonly number[],
+    selectedOnlyNoradId: number | null,
+): string => {
+    const pins = noradIds.length === 0 ? PIN_KEY_EMPTY : noradIds.join(PIN_KEY_SEPARATOR);
+    if (selectedOnlyNoradId == null) {
+        return pins;
     }
-    return noradIds.join(PIN_KEY_SEPARATOR);
+    return `${SELECTED_ONLY_KEY_PREFIX}${selectedOnlyNoradId}${PIN_KEY_SEPARATOR}${pins}`;
 };
 
 const isFinitePosition = (positions: Float32Array, index: number): boolean => {
@@ -123,7 +136,13 @@ const partitionByDistance = (
     return store;
 };
 
-const nthElementByDistance = (
+/**
+ * In-place quickselect: after the call the n-th slot of `indices` holds the
+ * n-th nearest entry and every slot before it is nearer. `distances` is keyed
+ * by the stored index, not by slot. Shared with the radar top-K selection —
+ * do not write a second selection algorithm.
+ */
+export const nthElementByDistance = (
     indices: Uint32Array,
     distances: Float32Array,
     left: number,
@@ -233,15 +252,43 @@ const fillIdentitySourceIndices = (out: Uint32Array, count: number): number => {
     return count;
 };
 
+/**
+ * Resolves the single displayed slot of the selected-only filter. Returns false
+ * when the satellite is not loaded or has no propagated position yet, so the
+ * caller falls back to the normal set rather than displaying nothing.
+ */
+const trySelectOnlySatellite = (
+    loadedPositions: Float32Array,
+    loadedCount: number,
+    selectedOnlyNoradId: number,
+    noradIndex: ReadonlyMap<number, number>,
+    scratch: SatelliteLodScratch,
+): boolean => {
+    const index = noradIndex.get(selectedOnlyNoradId);
+    if (index === undefined || index >= loadedCount || !isFinitePosition(loadedPositions, index)) {
+        return false;
+    }
+    scratch.sourceIndices[0] = index;
+    return true;
+};
+
 export const selectDisplayedSatelliteIndices = (
     loadedPositions: Float32Array,
     loadedCount: number,
     maxVisible: number,
     origin: THREE.Vector3,
     pinNoradIds: readonly number[],
+    selectedOnlyNoradId: number | null,
     noradIndex: ReadonlyMap<number, number>,
     scratch: SatelliteLodScratch,
 ): number => {
+    if (
+        selectedOnlyNoradId != null
+        && trySelectOnlySatellite(loadedPositions, loadedCount, selectedOnlyNoradId, noradIndex, scratch)
+    ) {
+        return SELECTED_ONLY_DISPLAYED_COUNT;
+    }
+
     if (loadedCount <= maxVisible) {
         return fillIdentitySourceIndices(scratch.sourceIndices, loadedCount);
     }
@@ -325,11 +372,11 @@ export const compactInterpolatedPositions = (
 
 export const shouldReselectSatelliteLod = (
     ranker: SatelliteLodRankerId,
-    pinKey: string,
+    displayedSetKey: string,
     origin: THREE.Vector3,
     nowMs: number,
     lastRanker: SatelliteLodRankerId | null,
-    lastPinKey: string,
+    lastDisplayedSetKey: string,
     lastOrigin: THREE.Vector3,
     lastSelectAtMs: number,
     hasSelection: boolean,
@@ -337,7 +384,7 @@ export const shouldReselectSatelliteLod = (
     if (!hasSelection) {
         return true;
     }
-    if (ranker !== lastRanker || pinKey !== lastPinKey) {
+    if (ranker !== lastRanker || displayedSetKey !== lastDisplayedSetKey) {
         return true;
     }
     const delta = origin.distanceTo(lastOrigin);

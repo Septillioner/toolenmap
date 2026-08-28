@@ -1,4 +1,3 @@
-import type { SatelliteColorMode } from './satellite';
 import sharedConstants from '@shared/constants.json';
 
 export type EarthLayerMode = '8k' | '4k' | 'black' | 'neon';
@@ -67,28 +66,6 @@ export const SATELLITE_GROUP_CELESTRAK_NAMES: Record<SatelliteGroupId, string> =
     noaa: 'noaa',
     iss: DEFAULT_CELESTRAK_GROUP,
 };
-
-export interface GroupRecipe {
-    id: string;
-    label: string;
-    groups: readonly string[];
-    colorMode: SatelliteColorMode;
-}
-
-export const GROUP_RECIPES: readonly GroupRecipe[] = [
-    {
-        id: 'starlink-shell',
-        label: 'Starlink shell',
-        groups: [SATELLITE_GROUP_CELESTRAK_NAMES.starlink],
-        colorMode: 'altitude',
-    },
-    {
-        id: 'gps-vs-starlink',
-        label: 'GPS vs Starlink',
-        groups: [SATELLITE_GROUP_CELESTRAK_NAMES.starlink, SATELLITE_GROUP_CELESTRAK_NAMES.gps],
-        colorMode: 'altitude',
-    },
-];
 
 export function mapUiGroupIdsToCelestrak(groupIds: readonly string[]): string[] {
     return groupIds.map((id) => {

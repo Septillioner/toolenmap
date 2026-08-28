@@ -17,6 +17,9 @@ import {
     formatSignedDegrees,
     formatSpeedKmS,
 } from './satelliteCardParts';
+import RadioSpectrumStrip from './RadioSpectrumStrip';
+import { useSatelliteTransmitters } from './useSatelliteTransmitters';
+import { useHudLayout } from '../../Map/ThreeScene/hooks/useHudLayout';
 
 const LIVE_SECTION_LABEL = 'Live track';
 const ACTIONS_SECTION_LABEL = 'Actions';
@@ -36,6 +39,7 @@ interface SatelliteOverviewTabProps {
     onCopyView?: () => void;
     overlayVisibility?: SelectedOverlayVisibility;
     onOverlayToggle?: (id: SelectedOverlayId) => void;
+    onOpenRadio: () => void;
 }
 
 const SatelliteOverviewTab: React.FC<SatelliteOverviewTabProps> = ({
@@ -49,7 +53,12 @@ const SatelliteOverviewTab: React.FC<SatelliteOverviewTabProps> = ({
     onCopyView,
     overlayVisibility,
     onOverlayToggle,
-}) => (
+    onOpenRadio,
+}) => {
+    const { transmitters } = useSatelliteTransmitters(satellite.noradId);
+    const { isCompact } = useHudLayout();
+
+    return (
     <div
         style={{
             display: 'flex',
@@ -84,6 +93,12 @@ const SatelliteOverviewTab: React.FC<SatelliteOverviewTabProps> = ({
                 />
             </InfoRowStack>
         </section>
+
+        <RadioSpectrumStrip
+            transmitters={transmitters}
+            isCompact={isCompact}
+            onOpenRadio={onOpenRadio}
+        />
 
         <section>
             <HudSectionHeader label={ACTIONS_SECTION_LABEL} />
@@ -120,6 +135,7 @@ const SatelliteOverviewTab: React.FC<SatelliteOverviewTabProps> = ({
             </section>
         )}
     </div>
-);
+    );
+};
 
 export default SatelliteOverviewTab;

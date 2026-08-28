@@ -31,14 +31,20 @@ interface SatelliteContext {
     satelliteDataRef: React.MutableRefObject<SatelliteEntry[]>;
 }
 
-const resolveSatelliteIndex = (
+/**
+ * Index-space invariant: a raycast hit indexes the DISPLAYED set (pick geometry
+ * slot == satelliteData slot == compacted position slot). That is a different
+ * index space from the loaded catalog whenever the LOD selects a subset, so the
+ * catalog entry must be resolved through the slot's NORAD id, never by reusing
+ * the slot number as a catalog index.
+ */
+const resolveDisplayedSatellite = (
     index: number,
     satelliteData: SatelliteEntry[],
-    satellites: Satellite[],
+    satelliteByNorad: Map<number, Satellite>,
 ): Satellite | undefined => {
     if (index < 0 || index >= satelliteData.length) return undefined;
-    return satellites[index]
-        || satellites.find(s => s.noradId === satelliteData[index].noradId);
+    return satelliteByNorad.get(satelliteData[index].noradId);
 };
 
 const applyPointsPickRadius = (
@@ -58,7 +64,7 @@ const pickSatelliteIndex = (
     camera: THREE.PerspectiveCamera,
     satelliteMesh: THREE.Points,
     satelliteData: SatelliteEntry[],
-    satellites: Satellite[],
+    satelliteByNorad: Map<number, Satellite>,
     raycaster: THREE.Raycaster,
     canvasHeightPx: number,
     radiusPx: number,
@@ -71,7 +77,7 @@ const pickSatelliteIndex = (
     const index = intersects[0].index;
     if (index === undefined) return null;
 
-    const satellite = resolveSatelliteIndex(index, satelliteData, satellites);
+    const satellite = resolveDisplayedSatellite(index, satelliteData, satelliteByNorad);
     if (!satellite) return null;
 
     return { index, satellite, distance: intersects[0].distance };
@@ -172,14 +178,22 @@ export const useInteraction = (
     const didDragRef = useRef(false);
     const pointerDownClientXRef = useRef(0);
     const pointerDownClientYRef = useRef(0);
-    const satellitesRef = useRef(satellites);
+    const satelliteByNoradRef = useRef(new Map<number, Satellite>());
+    const indexedSatellitesRef = useRef<Satellite[] | null>(null);
     const onSatelliteClickRef = useRef(onSatelliteClick);
     const onSatelliteHoverRef = useRef(onSatelliteHover);
     const onEarthClickRef = useRef(onEarthClick);
     const selectedNoradIdRef = useRef(selectedNoradId);
 
     useEffect(() => {
-        satellitesRef.current = satellites;
+        if (indexedSatellitesRef.current !== satellites) {
+            const byNorad = satelliteByNoradRef.current;
+            byNorad.clear();
+            for (const satellite of satellites) {
+                byNorad.set(satellite.noradId, satellite);
+            }
+            indexedSatellitesRef.current = satellites;
+        }
         onSatelliteClickRef.current = onSatelliteClick;
         onSatelliteHoverRef.current = onSatelliteHover;
         onEarthClickRef.current = onEarthClick;
@@ -255,7 +269,7 @@ export const useInteraction = (
                 cameraRef.current,
                 satelliteMeshRef.current,
                 satelliteDataRef.current,
-                satellitesRef.current,
+                satelliteByNoradRef.current,
                 raycaster,
                 domElement.clientHeight,
                 CONFIG.SATELLITE.CLICK_PICK_RADIUS_PX,
@@ -327,7 +341,7 @@ export const useInteraction = (
                 cameraRef.current,
                 satelliteMeshRef.current,
                 satelliteDataRef.current,
-                satellitesRef.current,
+                satelliteByNoradRef.current,
                 raycaster,
                 domElement.clientHeight,
                 CONFIG.SATELLITE.HOVER_PICK_RADIUS_PX,

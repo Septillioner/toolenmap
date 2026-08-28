@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     Camera,
     CircleHelp,
@@ -22,6 +22,7 @@ import DeveloperToolsHud from './DeveloperToolsHud';
 import ShortcutsPopover, { SHORTCUTS_TITLE } from './ShortcutsPopover';
 import TopContextualStrip from './TopContextualStrip';
 import ToolsDropup from '../tools/ToolsDropup';
+import { useHudSizeVars } from '../hooks/useHudSizeVars';
 import { CONFIG } from '../../../../config';
 import { isDeveloperToolsQueryEnabled } from '../../../../debugQuery';
 import {
@@ -120,6 +121,9 @@ interface MapToolbarProps {
     onCameraToggle: () => void;
     allOrbitsEnabled: boolean;
     onAllOrbitsToggle: () => void;
+    /** Compact only: the shared single-bottom-sheet slot owns this. */
+    isDisplaySheetOpen: boolean;
+    onDisplaySheetOpenChange: (isOpen: boolean) => void;
     activeToolId: ToolId;
     onToolSelect: (toolId: ActiveToolId) => void;
     colorMode: SatelliteColorMode;
@@ -239,6 +243,8 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     onCameraToggle,
     allOrbitsEnabled,
     onAllOrbitsToggle,
+    isDisplaySheetOpen,
+    onDisplaySheetOpenChange,
     activeToolId,
     onToolSelect,
     colorMode,
@@ -260,6 +266,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
             }
             if (event.key === ESCAPE_KEY) {
                 setOpenMenu('none');
+                onDisplaySheetOpenChange(false);
                 return;
             }
             const isShortcutsKey = event.key === SHORTCUTS_TOGGLE_KEY
@@ -274,34 +281,42 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         return () => {
             window.removeEventListener('keydown', onKeyDown);
         };
-    }, []);
+    }, [onDisplaySheetOpenChange]);
 
     const showFollow = (canFollow || isFollowing) && cameraOrbitMode !== CameraOrbitMode.Pov;
     const showPovContextual = isSkyInteriorView;
     const showLockPov = showPovContextual && (canLockPov || isPovLookLocked);
     const isToolActive = activeToolId !== 'none';
     const isDisplayNonDefault = allOrbitsEnabled || wireframeEnabled;
-    const stripRef = useRef<HTMLDivElement>(null);
-
-    useLayoutEffect(() => {
-        const strip = stripRef.current;
-        const root = hudRootRef.current;
-        if (!strip || !root) {
+    // Compact presents Display as a bottom sheet so the five sections cannot
+    // overflow the space above the strip; desktop keeps the dropup.
+    const isDisplayOpen = isCompact ? isDisplaySheetOpen : openMenu === 'display';
+    const toggleDisplay = () => {
+        if (isCompact) {
+            setOpenMenu('none');
+            onDisplaySheetOpenChange(!isDisplaySheetOpen);
             return;
         }
-        const syncSize = () => {
-            root.style.setProperty(HUD_TOOLBAR_HEIGHT_VAR, `${strip.offsetHeight}px`);
-            root.style.setProperty(HUD_TOOLBAR_INLINE_SIZE_VAR, `${strip.offsetWidth}px`);
-        };
-        syncSize();
-        const observer = new ResizeObserver(syncSize);
-        observer.observe(strip);
-        return () => {
-            observer.disconnect();
-            root.style.removeProperty(HUD_TOOLBAR_HEIGHT_VAR);
-            root.style.removeProperty(HUD_TOOLBAR_INLINE_SIZE_VAR);
-        };
-    }, [buttonSizePx, hudRootRef, isCompact, showFollow, showDeveloperTools]);
+        toggleMenu('display');
+    };
+    const displayPanelProps = {
+        earthLayer,
+        borderMode,
+        wireframeEnabled,
+        colorMode,
+        allOrbitsEnabled,
+        onEarthLayerChange,
+        onBorderModeChange,
+        onWireframeChange,
+        onColorModeChange,
+        onAllOrbitsToggle,
+    };
+    const stripRef = useRef<HTMLDivElement>(null);
+
+    useHudSizeVars(stripRef, hudRootRef, {
+        inlineSizeVar: HUD_TOOLBAR_INLINE_SIZE_VAR,
+        blockSizeVar: HUD_TOOLBAR_HEIGHT_VAR,
+    });
 
     const orbitModeButtons = (
         <>
@@ -397,6 +412,15 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 <TopContextualStrip ariaLabel={POV_CONTEXTUAL_STRIP_LABEL}>
                     {povContextualButtons}
                 </TopContextualStrip>
+            )}
+
+            {/* Anchored to the scene root, not the trigger, so it spans the strip. */}
+            {isCompact && isDisplaySheetOpen && (
+                <DisplayPanel
+                    variant="sheet"
+                    onClose={() => onDisplaySheetOpenChange(false)}
+                    {...displayPanelProps}
+                />
             )}
 
             <div
@@ -538,28 +562,17 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                             label={DISPLAY_LABEL}
                             showLabel={!isCompact}
                             ariaLabel={DISPLAY_LABEL}
-                            ariaExpanded={openMenu === 'display'}
+                            ariaExpanded={isDisplayOpen}
                             ariaHasPopup="menu"
                             ariaPressed={isDisplayNonDefault}
-                            active={openMenu === 'display' || isDisplayNonDefault}
+                            active={isDisplayOpen || isDisplayNonDefault}
                             buttonSizePx={buttonSizePx}
-                            onClick={() => toggleMenu('display')}
+                            onClick={toggleDisplay}
                         >
                             <SlidersHorizontal size={TOOLBAR.ICON_SIZE} />
                         </ToolbarButton>
-                        {openMenu === 'display' && (
-                            <DisplayPanel
-                                earthLayer={earthLayer}
-                                borderMode={borderMode}
-                                wireframeEnabled={wireframeEnabled}
-                                colorMode={colorMode}
-                                allOrbitsEnabled={allOrbitsEnabled}
-                                onEarthLayerChange={onEarthLayerChange}
-                                onBorderModeChange={onBorderModeChange}
-                                onWireframeChange={onWireframeChange}
-                                onColorModeChange={onColorModeChange}
-                                onAllOrbitsToggle={onAllOrbitsToggle}
-                            />
+                        {!isCompact && openMenu === 'display' && (
+                            <DisplayPanel variant="dropup" {...displayPanelProps} />
                         )}
                     </div>
 

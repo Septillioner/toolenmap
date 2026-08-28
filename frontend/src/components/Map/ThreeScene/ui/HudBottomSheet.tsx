@@ -6,11 +6,13 @@ import {
     HUD_SHEET,
     HUD_STACK,
     hudPanelSurfaceStyle,
+    hudSheetMaxHeightCss,
 } from './toolbarStyles';
 
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const EXPAND_LABEL = 'Expand details';
 const COLLAPSE_LABEL = 'Collapse details';
+const CLOSE_LABEL = 'Close';
 
 interface HudBottomSheetProps {
     ariaLabel: string;
@@ -18,8 +20,13 @@ interface HudBottomSheetProps {
     bottomCss: string;
     isExpanded: boolean;
     onExpandedChange: (isExpanded: boolean) => void;
-    /** Always visible: the answer the user needs without opening anything. */
-    collapsedContent: React.ReactNode;
+    /**
+     * Always visible: the answer the user needs without opening anything. When
+     * omitted the sheet has no peek state and a collapse gesture dismisses it.
+     */
+    collapsedContent?: React.ReactNode;
+    /** Enables drag-down-to-dismiss for sheets the user opened deliberately. */
+    onDismiss?: () => void;
     children: React.ReactNode;
 }
 
@@ -33,9 +40,23 @@ const HudBottomSheet: React.FC<HudBottomSheetProps> = ({
     isExpanded,
     onExpandedChange,
     collapsedContent,
+    onDismiss,
     children,
 }) => {
     const dragStartYRef = useRef<number | null>(null);
+    const hasPeekState = collapsedContent != null;
+
+    const collapse = () => {
+        if (!hasPeekState && onDismiss) {
+            onDismiss();
+            return;
+        }
+        if (!isExpanded && onDismiss) {
+            onDismiss();
+            return;
+        }
+        onExpandedChange(false);
+    };
 
     const endDrag = (clientY: number) => {
         const startY = dragStartYRef.current;
@@ -45,11 +66,26 @@ const HudBottomSheet: React.FC<HudBottomSheetProps> = ({
         }
         const travel = startY - clientY;
         if (Math.abs(travel) < HUD_SHEET.DRAG_COMMIT_PX) {
-            onExpandedChange(!isExpanded);
+            if (isExpanded) {
+                collapse();
+            } else {
+                onExpandedChange(true);
+            }
             return;
         }
-        onExpandedChange(travel > 0);
+        if (travel > 0) {
+            onExpandedChange(true);
+            return;
+        }
+        collapse();
     };
+
+    const handleLabel = (() => {
+        if (!isExpanded) {
+            return EXPAND_LABEL;
+        }
+        return hasPeekState ? COLLAPSE_LABEL : CLOSE_LABEL;
+    })();
 
     return (
         <section
@@ -64,7 +100,7 @@ const HudBottomSheet: React.FC<HudBottomSheetProps> = ({
                 borderRadius: `${HUD_SHEET.RADIUS_PX}px ${HUD_SHEET.RADIUS_PX}px 0 0`,
                 display: 'flex',
                 flexDirection: 'column',
-                maxHeight: `${HUD_SHEET.EXPANDED_MAX_HEIGHT_VH}dvh`,
+                maxHeight: hudSheetMaxHeightCss(bottomCss),
                 transition: HUD_SHEET.TRANSITION,
                 pointerEvents: 'auto',
                 touchAction: 'none',
@@ -74,8 +110,8 @@ const HudBottomSheet: React.FC<HudBottomSheetProps> = ({
                 type="button"
                 className={HUD_FOCUSABLE_CLASS}
                 aria-expanded={isExpanded}
-                aria-label={isExpanded ? COLLAPSE_LABEL : EXPAND_LABEL}
-                title={isExpanded ? COLLAPSE_LABEL : EXPAND_LABEL}
+                aria-label={handleLabel}
+                title={handleLabel}
                 onPointerDown={(event) => {
                     dragStartYRef.current = event.clientY;
                 }}
@@ -108,14 +144,16 @@ const HudBottomSheet: React.FC<HudBottomSheetProps> = ({
                 />
             </button>
 
-            <div
-                style={{
-                    padding: `0 ${HUD_SHEET.PADDING_X_PX}px ${HUD_SHEET.PADDING_BOTTOM_PX}px`,
-                    flexShrink: 0,
-                }}
-            >
-                {collapsedContent}
-            </div>
+            {hasPeekState && (
+                <div
+                    style={{
+                        padding: `0 ${HUD_SHEET.PADDING_X_PX}px ${HUD_SHEET.PADDING_BOTTOM_PX}px`,
+                        flexShrink: 0,
+                    }}
+                >
+                    {collapsedContent}
+                </div>
+            )}
 
             {isExpanded && (
                 <div

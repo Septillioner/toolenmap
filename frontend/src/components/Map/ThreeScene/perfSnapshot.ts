@@ -37,13 +37,28 @@ export const WorldPositionSubstage = {
 export type WorldPositionSubstageIndex =
     (typeof WorldPositionSubstage)[keyof typeof WorldPositionSubstage];
 
+/**
+ * Work that no longer runs on every frame. A stage that ran zero times in the
+ * publish window is not a 0 ms stage, so these are reported as ms per run plus
+ * runs per second instead of being averaged over frames.
+ */
+export const ThrottledWork = {
+    FovNameScan: 0,
+    RadarScan: 1,
+    RadarListPublish: 2,
+} as const;
+
+export type ThrottledWorkIndex = (typeof ThrottledWork)[keyof typeof ThrottledWork];
+
 const NAMED_STAGE_LAST = FrameStage.Render;
 const STAGE_COUNT = FrameStage.Total + 1;
 const FOV_NAME_NAMED_LAST = FovNameSubstage.LabelWrite;
 const FOV_NAME_STAGE_COUNT = FovNameSubstage.Other + 1;
 const WORLD_POSITION_NAMED_LAST = WorldPositionSubstage.LocalToWorld;
 const WORLD_POSITION_STAGE_COUNT = WorldPositionSubstage.Other + 1;
+const THROTTLED_WORK_COUNT = ThrottledWork.RadarListPublish + 1;
 const PERCENT_SCALE = 100;
+const MS_PER_SECOND = 1000;
 
 export const FRAME_STAGE_LABELS: readonly string[] = [
     'updateSatellites',
@@ -105,6 +120,26 @@ export const WORLD_POSITION_SUBSTAGE_DISPLAY_ORDER: readonly WorldPositionSubsta
     WorldPositionSubstage.Other,
 ];
 
+export const THROTTLED_WORK_LABELS: readonly string[] = [
+    'fovNameScan',
+    'radarScan',
+    'radarListPublish',
+];
+
+export const THROTTLED_WORK_DISPLAY_ORDER: readonly ThrottledWorkIndex[] = [
+    ThrottledWork.FovNameScan,
+    ThrottledWork.RadarScan,
+    ThrottledWork.RadarListPublish,
+];
+
+export interface ThrottledWorkSnapshot {
+    lastRunMs: Float64Array;
+    msPerRun: Float64Array;
+    runsPerSecond: Float64Array;
+    pctOfFrame: Float64Array;
+    runs: Uint32Array;
+}
+
 export interface NestedStageSnapshot {
     lastMs: Float64Array;
     avgMs: Float64Array;
@@ -118,6 +153,12 @@ export interface RendererMemorySnapshot {
 }
 
 export interface PerfSnapshot {
+    /**
+     * False until the first publish. Every numeric field is still zero-filled
+     * at that point, and a zeroed frame tree is indistinguishable from a scene
+     * that costs nothing — the HUD must say "no samples" rather than "0.00 ms".
+     */
+    hasSamples: boolean;
     fps: number;
     satelliteCount: number;
     lastMs: Float64Array;
@@ -125,6 +166,7 @@ export interface PerfSnapshot {
     pctOfFrame: Float64Array;
     fovName: NestedStageSnapshot;
     worldPositions: NestedStageSnapshot;
+    throttledWork: ThrottledWorkSnapshot;
     frameIntervalLastMs: number;
     frameIntervalAvgMs: number;
     idleLastMs: number;
@@ -159,13 +201,51 @@ const publishedWorldPositionLastMs = new Float64Array(WORLD_POSITION_STAGE_COUNT
 const publishedWorldPositionAvgMs = new Float64Array(WORLD_POSITION_STAGE_COUNT);
 const publishedWorldPositionPct = new Float64Array(WORLD_POSITION_STAGE_COUNT);
 
+const throttledWorkSumMs = new Float64Array(THROTTLED_WORK_COUNT);
+const throttledWorkRuns = new Uint32Array(THROTTLED_WORK_COUNT);
+const publishedThrottledLastRunMs = new Float64Array(THROTTLED_WORK_COUNT);
+const publishedThrottledMsPerRun = new Float64Array(THROTTLED_WORK_COUNT);
+const publishedThrottledRunsPerSecond = new Float64Array(THROTTLED_WORK_COUNT);
+const publishedThrottledPctOfFrame = new Float64Array(THROTTLED_WORK_COUNT);
+const publishedThrottledRuns = new Uint32Array(THROTTLED_WORK_COUNT);
+
+const THROTTLED_WORK_SNAPSHOT: ThrottledWorkSnapshot = {
+    lastRunMs: publishedThrottledLastRunMs,
+    msPerRun: publishedThrottledMsPerRun,
+    runsPerSecond: publishedThrottledRunsPerSecond,
+    pctOfFrame: publishedThrottledPctOfFrame,
+    runs: publishedThrottledRuns,
+};
+
 const EMPTY_MEMORY: RendererMemorySnapshot = {
     textures: 0,
     geometries: 0,
     drawCalls: 0,
 };
 
+// Nothing has been measured before the first publish. NaN renders as the
+// unavailable placeholder, while a zero would read as a free stage. Every
+// publish overwrites all entries, so the seed never survives a real sample.
+const seedUnmeasured = (): void => {
+    for (const buffer of [
+        publishedLastMs,
+        publishedAvgMs,
+        publishedPct,
+        publishedFovNameLastMs,
+        publishedFovNameAvgMs,
+        publishedFovNamePct,
+        publishedWorldPositionLastMs,
+        publishedWorldPositionAvgMs,
+        publishedWorldPositionPct,
+    ]) {
+        buffer.fill(Number.NaN);
+    }
+};
+
+seedUnmeasured();
+
 const EMPTY_SNAPSHOT: PerfSnapshot = {
+    hasSamples: false,
     fps: 0,
     satelliteCount: 0,
     lastMs: publishedLastMs,
@@ -181,14 +261,15 @@ const EMPTY_SNAPSHOT: PerfSnapshot = {
         avgMs: publishedWorldPositionAvgMs,
         pctOfParent: publishedWorldPositionPct,
     },
-    frameIntervalLastMs: 0,
-    frameIntervalAvgMs: 0,
-    idleLastMs: 0,
-    idleAvgMs: 0,
-    idlePctOfInterval: 0,
+    throttledWork: THROTTLED_WORK_SNAPSHOT,
+    frameIntervalLastMs: Number.NaN,
+    frameIntervalAvgMs: Number.NaN,
+    idleLastMs: Number.NaN,
+    idleAvgMs: Number.NaN,
+    idlePctOfInterval: Number.NaN,
     gpuLastMs: UNAVAILABLE_MS,
     gpuAvgMs: UNAVAILABLE_MS,
-    gpuPctOfInterval: 0,
+    gpuPctOfInterval: Number.NaN,
     gpuAvailable: false,
     memory: EMPTY_MEMORY,
 };
@@ -242,6 +323,12 @@ export const addWorldPositionSubstageMs = (
     elapsedMs: number,
 ): void => {
     worldPositionLastMs[stage] += elapsedMs;
+};
+
+export const recordThrottledWorkMs = (work: ThrottledWorkIndex, elapsedMs: number): void => {
+    throttledWorkSumMs[work] += elapsedMs;
+    throttledWorkRuns[work] += 1;
+    publishedThrottledLastRunMs[work] = elapsedMs;
 };
 
 export const recordGpuTimestampMs = (durationMs: number | null): void => {
@@ -330,11 +417,26 @@ const publishSnapshot = (satelliteCount: number): void => {
         publishedWorldPositionPct[stage] = average * worldPositionPctScale;
     }
 
+    const windowMs = lastPublishAt > 0 ? performance.now() - lastPublishAt : 0;
+    for (let work = 0; work < THROTTLED_WORK_COUNT; work += 1) {
+        const runs = throttledWorkRuns[work];
+        const sum = throttledWorkSumMs[work];
+        publishedThrottledRuns[work] = runs;
+        publishedThrottledMsPerRun[work] = runs > 0 ? sum / runs : UNAVAILABLE_MS;
+        publishedThrottledRunsPerSecond[work] =
+            windowMs > 0 ? (runs * MS_PER_SECOND) / windowMs : 0;
+        publishedThrottledPctOfFrame[work] = sum * avgScale * pctScale;
+        if (runs === 0) {
+            publishedThrottledLastRunMs[work] = UNAVAILABLE_MS;
+        }
+    }
+
     const intervalAvg = intervalSampleCount > 0 ? intervalSumMs / intervalSampleCount : 0;
     const idleAvg = intervalSampleCount > 0 ? idleSumMs / intervalSampleCount : 0;
     const gpuAvg = gpuSampleCount > 0 ? gpuSumMs / gpuSampleCount : UNAVAILABLE_MS;
 
     latestSnapshot = {
+        hasSamples: frames > 0,
         fps: frames,
         satelliteCount,
         lastMs: publishedLastMs,
@@ -350,6 +452,7 @@ const publishSnapshot = (satelliteCount: number): void => {
             avgMs: publishedWorldPositionAvgMs,
             pctOfParent: publishedWorldPositionPct,
         },
+        throttledWork: THROTTLED_WORK_SNAPSHOT,
         frameIntervalLastMs: lastIntervalMs,
         frameIntervalAvgMs: intervalAvg,
         idleLastMs: lastIdleMs,
@@ -367,6 +470,8 @@ const publishSnapshot = (satelliteCount: number): void => {
     sumMs.fill(0);
     fovNameSumMs.fill(0);
     worldPositionSumMs.fill(0);
+    throttledWorkSumMs.fill(0);
+    throttledWorkRuns.fill(0);
     intervalSumMs = 0;
     idleSumMs = 0;
     intervalSampleCount = 0;
@@ -437,6 +542,13 @@ export const formatPerfSnapshotLog = (snapshot: PerfSnapshot): string =>
         ),
         updateMatrixWorldAvg: roundMs(
             snapshot.worldPositions.avgMs[WorldPositionSubstage.UpdateMatrixWorld],
+        ),
+        fovNameScanHz: roundMs(snapshot.throttledWork.runsPerSecond[ThrottledWork.FovNameScan]),
+        fovNameScanMsPerRun: roundMs(snapshot.throttledWork.msPerRun[ThrottledWork.FovNameScan]),
+        radarScanHz: roundMs(snapshot.throttledWork.runsPerSecond[ThrottledWork.RadarScan]),
+        radarScanMsPerRun: roundMs(snapshot.throttledWork.msPerRun[ThrottledWork.RadarScan]),
+        radarListPublishMsPerRun: roundMs(
+            snapshot.throttledWork.msPerRun[ThrottledWork.RadarListPublish],
         ),
         renderCpuAvg: roundMs(snapshot.avgMs[FrameStage.Render]),
         textures: snapshot.memory.textures,

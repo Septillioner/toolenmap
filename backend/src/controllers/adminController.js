@@ -12,6 +12,14 @@ const {
     syncGroup,
     syncAllGroups,
 } = require('../ingestion/syncService');
+const {
+    isTransmitterSyncRunning,
+    getCurrentTransmitterProgress,
+    getLastTransmitterSummary,
+    getLastTransmitterError,
+    readTransmitterStats,
+    syncTransmitters,
+} = require('../ingestion/transmitterSyncService');
 const { knex } = require('../db');
 const { ALL_GROUPS } = require('../ingestion/groups');
 const { getCelestrakGroupUrl } = require('../ingestion/celestrakClient');
@@ -28,6 +36,7 @@ const ERROR_NOT_CONFIGURED = 'SESSION_SECRET is not set';
 const ERROR_INVALID_BODY = 'Username and password are required';
 const ERROR_INVALID_CREDENTIALS = 'Invalid credentials';
 const ERROR_SYNC_ALREADY_RUNNING = 'Sync is already running';
+const ERROR_TRANSMITTER_SYNC_ALREADY_RUNNING = 'Transmitter sync is already running';
 const RECENT_HISTORY_LIMIT = 50;
 
 function readStringField(body, key) {
@@ -127,6 +136,26 @@ exports.triggerSync = async (req, res) => {
     });
 };
 
+exports.triggerTransmitterSync = async (req, res) => {
+    if (isTransmitterSyncRunning()) {
+        res.status(HTTP_CONFLICT).json({
+            error: ERROR_TRANSMITTER_SYNC_ALREADY_RUNNING,
+            progress: getCurrentTransmitterProgress(),
+        });
+        return;
+    }
+
+    syncTransmitters().catch((error) => {
+        console.error('Background transmitter sync failed:', error.message);
+    });
+
+    res.status(HTTP_ACCEPTED).json({
+        ok: true,
+        message: 'Transmitter sync started in background',
+        progress: getCurrentTransmitterProgress(),
+    });
+};
+
 exports.getSyncStatus = async (req, res) => {
     try {
         const historyRows = await knex('sync_history')
@@ -134,12 +163,21 @@ exports.getSyncStatus = async (req, res) => {
             .orderBy('synced_at', 'desc')
             .limit(RECENT_HISTORY_LIMIT);
 
+        const transmitterStats = await readTransmitterStats();
+
         res.status(HTTP_OK).json({
             running: isSyncRunning(),
             currentProgress: getCurrentSyncProgress(),
             lastSummary: getLastSyncSummary(),
             recentHistory: historyRows,
             availableGroups: ALL_GROUPS,
+            transmitters: {
+                running: isTransmitterSyncRunning(),
+                progress: getCurrentTransmitterProgress(),
+                lastSummary: getLastTransmitterSummary(),
+                lastError: getLastTransmitterError(),
+                ...transmitterStats,
+            },
         });
     } catch (error) {
         res.status(HTTP_INTERNAL_SERVER_ERROR).json({

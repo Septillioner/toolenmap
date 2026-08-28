@@ -16,6 +16,20 @@ const SEARCH_RESULT_LIMIT = sharedConstants.SEARCH_RESULT_LIMIT;
 const SEARCH_QUERY_MIN_LENGTH = sharedConstants.SEARCH_QUERY_MIN_LENGTH;
 const LIKE_ESCAPE_CHAR = '!';
 const CATALOG_ETAG_PREFIX = 'cat';
+const TRANSMITTER_ETAG_PREFIX = 'tx';
+const TRANSMITTER_STATUS_ACTIVE = 'active';
+// node-postgres returns BIGINT as a string to avoid silent precision loss. Every
+// frequency here is well under Number.MAX_SAFE_INTEGER, so JSON gets plain numbers.
+const TRANSMITTER_FREQUENCY_COLUMNS = [
+    'uplink_low',
+    'uplink_high',
+    'uplink_drift',
+    'uplink_drifted',
+    'downlink_low',
+    'downlink_high',
+    'downlink_drift',
+    'downlink_drifted',
+];
 
 const SATELLITE_SELECT = {
     OBJECT_NAME: 'name',
@@ -238,6 +252,83 @@ exports.getGroups = async (req, res) => {
         res.json({ groups });
     } catch (error) {
         console.error('Error fetching satellite groups:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+};
+
+function parseNoradId(rawValue) {
+    const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+    if (typeof value !== 'string' && typeof value !== 'number') {
+        return null;
+    }
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+        return null;
+    }
+    return parsed;
+}
+
+function normalizeTransmitterFrequencies(row) {
+    const normalized = { ...row };
+    for (const column of TRANSMITTER_FREQUENCY_COLUMNS) {
+        const value = normalized[column];
+        normalized[column] = value == null ? null : Number(value);
+    }
+    return normalized;
+}
+
+async function fetchTransmitterEtag() {
+    const row = await knex('transmitters')
+        .count({ count: '*' })
+        .max({ max_updated: 'source_updated_at' })
+        .max({ max_synced: 'synced_at' })
+        .first();
+
+    const token = [
+        TRANSMITTER_ETAG_PREFIX,
+        toEtagPart(row?.count),
+        toEtagPart(row?.max_updated),
+        toEtagPart(row?.max_synced),
+    ].join('-');
+    return quoteEtag(token);
+}
+
+/**
+ * Transmitters for one NORAD. norad_follow_id catches transmitters that SatNOGS
+ * tracks against a companion object rather than the catalog number itself.
+ */
+async function fetchTransmittersByNorad(noradId) {
+    const rows = await knex('transmitters')
+        .select('*')
+        .where(function matchNorad() {
+            this.where('catalog_number', noradId).orWhere('norad_follow_id', noradId);
+        })
+        .orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [TRANSMITTER_STATUS_ACTIVE])
+        .orderByRaw('downlink_low ASC NULLS LAST')
+        .orderBy('description');
+
+    return rows.map(normalizeTransmitterFrequencies);
+}
+
+exports.getTransmitters = async (req, res) => {
+    try {
+        const noradId = parseNoradId(req.query.sat_id);
+        if (noradId == null) {
+            res.status(400).json({ error: 'A numeric sat_id (NORAD catalog number) is required' });
+            return;
+        }
+
+        const etag = await fetchTransmitterEtag();
+        if (clientHasMatchingEtag(req, etag)) {
+            sendNotModified(res, etag);
+            return;
+        }
+
+        const transmitters = await fetchTransmittersByNorad(noradId);
+        applyCatalogCacheHeaders(res, etag);
+        res.json({ transmitters });
+    } catch (error) {
+        console.error('Error fetching transmitters:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 };

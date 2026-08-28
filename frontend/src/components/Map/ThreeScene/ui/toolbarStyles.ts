@@ -182,6 +182,14 @@ export const HUD_CLOCK = {
     TIME_PROMINENT_SIZE_PX: 18,
     STATUS_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
     STATUS_GAP_PX: 10,
+    /**
+     * Space the clock needs to sit beside the toolbar. Sized for its widest
+     * state (`YYYY-MM-DD HH:MM UTC` plus `SIMULATION - 3600x` and the Go live
+     * pill, ~510px measured), never for the string currently shown: the
+     * placement decision must not change when the content does, or stacking
+     * would free space and immediately flip the clock back.
+     */
+    SIDE_BY_SIDE_MIN_WIDTH_PX: 520,
 } as const;
 
 export const HUD_CHIP = {
@@ -240,10 +248,6 @@ export const HUD_DOCK = {
     HEADER_PADDING_Y_PX: 8,
     HEADER_PADDING_X_PX: 10,
     HEADER_GAP_PX: 6,
-    /** Presets stay visible but read as a secondary row. */
-    PRESET_BUTTON_HEIGHT_PX: 22,
-    PRESET_BUTTON_PADDING_X_PX: 8,
-    PRESET_FONT_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
     CHIP_AREA_MAX_HEIGHT_PX: 96,
     ACTION_BUTTON_HEIGHT_PX: 24,
     ACTION_BUTTON_PADDING_X_PX: 10,
@@ -251,6 +255,11 @@ export const HUD_DOCK = {
 
 const DEV_TOOLS_MS_COL_PX = 56;
 const DEV_TOOLS_PCT_COL_PX = 52;
+// Widest stage label is a grandchild row (`updateMatrixWorld`) behind two tree
+// guides and a toggle, so the name column needs real room before the numbers.
+const DEV_TOOLS_STAGE_COL_MIN_PX = 200;
+const DEV_TOOLS_TABLE_MIN_WIDTH_PX =
+    DEV_TOOLS_STAGE_COL_MIN_PX + DEV_TOOLS_MS_COL_PX * 2 + DEV_TOOLS_PCT_COL_PX;
 const DEV_TOOLS_TREE_TOGGLE_SIZE_PX = 14;
 const DEV_TOOLS_TREE_INDENT_PX = 14;
 const DEV_TOOLS_TREE_GUIDE_WIDTH_PX = 1;
@@ -267,6 +276,10 @@ export const DEV_TOOLS_HUD = {
     LINE_HEIGHT: 1.35,
     MS_COL_PX: DEV_TOOLS_MS_COL_PX,
     PCT_COL_PX: DEV_TOOLS_PCT_COL_PX,
+    STAGE_COL_MIN_PX: DEV_TOOLS_STAGE_COL_MIN_PX,
+    // Below this the numeric columns would be squeezed out of the panel; the
+    // scroller pans horizontally instead of dropping them.
+    TABLE_MIN_WIDTH_PX: DEV_TOOLS_TABLE_MIN_WIDTH_PX,
     TREE_TOGGLE_SIZE_PX: DEV_TOOLS_TREE_TOGGLE_SIZE_PX,
     TREE_INDENT_PX: DEV_TOOLS_TREE_INDENT_PX,
     TREE_GUIDE_WIDTH_PX: DEV_TOOLS_TREE_GUIDE_WIDTH_PX,
@@ -403,36 +416,48 @@ export const hudPanelMaxHeightCss = (
     return `min(${preferredPx}px, ${maxVh}vh)`;
 };
 
-export const hudAboveStripMaxHeightCss = (
+const hudMaxHeightAboveCss = (
+    anchorCss: string,
     preferredPx: number,
-    options: { isCompact?: boolean } = {},
+    isCompact = false,
 ): string => {
-    const available = `calc(100dvh - ${hudAboveStripOffsetCss()} - ${HUD_STACK.TOP_RESERVE_PX}px - ${HUD_SAFE_AREA.TOP})`;
-    if (!options.isCompact) {
+    const available = `calc(100dvh - ${anchorCss} - ${HUD_STACK.TOP_RESERVE_PX}px - ${HUD_SAFE_AREA.TOP})`;
+    if (!isCompact) {
         return `min(${preferredPx}px, ${available})`;
     }
     return `min(${preferredPx}px, ${HUD_MOBILE.MAX_PANEL_HEIGHT_VH}vh, ${available})`;
 };
 
+export const hudAboveStripMaxHeightCss = (
+    preferredPx: number,
+    options: { isCompact?: boolean } = {},
+): string =>
+    hudMaxHeightAboveCss(hudAboveStripOffsetCss(), preferredPx, options.isCompact);
+
 export const hudToolbarMaxWidthCss = (): string =>
     `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - var(${HUD_DOCK_INLINE_SIZE_VAR}, ${hudDockInlineSizeFallbackPx()}px) - ${HUD_STACK.GAP_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
 
-export const hudClockMaxWidthCss = (isCompact: boolean): string => {
-    if (isCompact) {
+/**
+ * The clock stacks above the toolbar whenever it cannot sit beside it: always
+ * in compact, and on desktop once the labelled toolbar plus the dock leave less
+ * than `HUD_CLOCK.SIDE_BY_SIDE_MIN_WIDTH_PX` of room.
+ */
+export const hudClockMaxWidthCss = (isStacked: boolean): string => {
+    if (isStacked) {
         return hudToolbarMaxWidthCss();
     }
     return `calc(100vw - ${TOOLBAR.LEFT_OFFSET}px - var(${HUD_TOOLBAR_INLINE_SIZE_VAR}, ${TOOLBAR.INLINE_SIZE_FALLBACK_PX}px) - ${HUD_STACK.GAP_PX}px - var(${HUD_DOCK_INLINE_SIZE_VAR}, ${hudDockInlineSizeFallbackPx()}px) - ${HUD_STACK.GAP_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
 };
 
-export const hudClockLeftCss = (isCompact: boolean): string => {
-    if (isCompact) {
+export const hudClockLeftCss = (isStacked: boolean): string => {
+    if (isStacked) {
         return hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET);
     }
     return `calc(${TOOLBAR.LEFT_OFFSET}px + ${HUD_SAFE_AREA.LEFT} + var(${HUD_TOOLBAR_INLINE_SIZE_VAR}, ${TOOLBAR.INLINE_SIZE_FALLBACK_PX}px) + ${HUD_STACK.GAP_PX}px)`;
 };
 
-export const hudClockBottomCss = (isCompact: boolean): string => {
-    if (isCompact) {
+export const hudClockBottomCss = (isStacked: boolean): string => {
+    if (isStacked) {
         return `calc(${TOOLBAR.BOTTOM_OFFSET}px + var(${HUD_TOOLBAR_HEIGHT_VAR}, ${toolbarStripHeightPx(HUD_MOBILE.MIN_HIT_TARGET_PX)}px) + ${HUD_STACK.GAP_PX}px + ${HUD_SAFE_AREA.BOTTOM})`;
     }
     return hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET);
@@ -446,6 +471,20 @@ export const dropupAboveTriggerStyle = (align: DropupAlign = 'start'): CSSProper
     right: align === 'end' ? 0 : 'auto',
     top: 'auto',
     bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
+    zIndex: HUD_STACK.DROPUP_Z_INDEX,
+});
+
+/**
+ * Developer Tools anchors above the strip at the toolbar's left inset instead
+ * of above its trigger button. It is far wider than a normal dropup (four
+ * numeric columns plus a second table), and a trigger-relative anchor near the
+ * viewport edge pushes those columns off-screen where nothing can scroll them
+ * back into view.
+ */
+export const hudAboveStripPanelPositionStyle = (): CSSProperties => ({
+    position: 'fixed',
+    left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
+    bottom: hudAboveStripBottomCss(),
     zIndex: HUD_STACK.DROPUP_Z_INDEX,
 });
 
@@ -493,13 +532,14 @@ export const stripButtonStyle = (
     opacity: disabled ? STRIP_DISABLED_OPACITY : 1,
 });
 
-export const dropupButtonStyle = (isActive: boolean): CSSProperties => ({
+export const dropupButtonStyle = (isActive: boolean, isDisabled = false): CSSProperties => ({
     height: `${DROPUP.BUTTON_HEIGHT_PX}px`,
     padding: `0 ${DROPUP.BUTTON_PADDING_X_PX}px`,
     borderRadius: `${DROPUP.BUTTON_RADIUS_PX}px`,
     background: isActive ? HUD_COLORS.ACCENT_FILL : 'transparent',
     border: `${isActive ? DROPUP.ACTIVE_BORDER_WIDTH_PX : 1}px solid ${isActive ? HUD_COLORS.ACCENT : 'transparent'}`,
-    cursor: 'pointer',
+    cursor: isDisabled ? 'not-allowed' : 'pointer',
+    opacity: isDisabled ? STRIP_DISABLED_OPACITY : 1,
     textAlign: 'center',
     fontSize: `${DROPUP.FONT_SIZE_PX}px`,
     fontFamily: HUD_FONT.FAMILY,
@@ -583,9 +623,14 @@ export const HUD_SECTION_HEADER = {
     MARGIN_BOTTOM_PX: 6,
 } as const;
 
-/** Single consolidated Display dropup (earth, borders, grid, colors, orbits). */
+/** Single consolidated Display panel (earth, borders, grid, colors, orbits). */
 export const HUD_DISPLAY_PANEL = {
     WIDTH_PX: 300,
+    /**
+     * Five sections no longer fit the space above the toolbar strip on a short
+     * window, so the dropup clamps to the remaining height and scrolls.
+     */
+    MAX_HEIGHT_PX: 420,
     SECTION_GAP_PX: HUD_SURFACE.SECTION_GAP_PX,
     OPTION_GAP_PX: DROPUP.GAP_PX,
 } as const;
@@ -609,7 +654,7 @@ export const HUD_CHIP_TOKENS = {
     REMOVE_ICON_SIZE_PX: 12,
 } as const;
 
-/** Compact satellite card: draggable bottom sheet. */
+/** Compact detail surfaces: draggable bottom sheets (satellite card, Display, groups). */
 export const HUD_SHEET = {
     COLLAPSED_HEIGHT_PX: 132,
     EXPANDED_MAX_HEIGHT_VH: 80,
@@ -694,11 +739,34 @@ export const stripLabelButtonStyle = (
 });
 
 /**
- * Bottom anchor for the compact sheet: clears the toolbar strip and the clock
- * that stacks above it, so the left cluster is never covered.
+ * Bottom anchor for anything sharing the left lane above the toolbar strip: the
+ * compact sheets and the tool HUD. The clock publishes its block size only
+ * while it is stacked there, so this collapses back to the strip anchor when
+ * the clock sits beside the toolbar instead.
  */
 export const hudAboveClockBottomCss = (): string =>
     `calc(${hudAboveStripOffsetCss()} + var(${HUD_CLOCK_BLOCK_SIZE_VAR}, 0px) + ${HUD_STACK.GAP_PX}px)`;
+
+export const hudAboveClockMaxHeightCss = (
+    preferredPx: number,
+    options: { isCompact?: boolean } = {},
+): string =>
+    hudMaxHeightAboveCss(hudAboveClockBottomCss(), preferredPx, options.isCompact);
+
+/**
+ * A bottom sheet is anchored well above the viewport bottom, so the plain vh
+ * cap alone can still push its top off-screen on a short (landscape) phone.
+ */
+export const hudSheetMaxHeightCss = (bottomCss: string): string =>
+    `min(${HUD_SHEET.EXPANDED_MAX_HEIGHT_VH}dvh, calc(100dvh - ${bottomCss} - ${HUD_STACK.TOP_RESERVE_PX}px - ${HUD_SAFE_AREA.TOP}))`;
+
+/**
+ * Bottom-right corner anchor for the group toggle tab when the full-height dock
+ * is not rendered. Matches the dock's own edge inset so the tab does not move
+ * between breakpoints.
+ */
+export const hudCornerTabBottomCss = (): string =>
+    hudOffsetBottomCss(HUD_DOCK.EDGE_INSET_PX);
 
 export const hudDetailRightCss = (): string =>
     `calc(var(${HUD_DOCK_INLINE_SIZE_VAR}, ${hudDockInlineSizeFallbackPx()}px) + ${HUD_STACK.GAP_PX}px + ${HUD_SAFE_AREA.RIGHT})`;

@@ -111,12 +111,49 @@ export interface SyncHistoryRow {
     synced_at: string;
 }
 
+export interface TransmitterSyncProgress {
+    startedAt: string;
+    fetchedRecords: number;
+    upsertedRecords: number;
+    skippedRecords: number;
+    deletedRecords: number;
+}
+
+export interface TransmitterSyncSummary {
+    startedAt: string;
+    finishedAt: string;
+    durationMs: number;
+    fetchedRecords: number;
+    upsertedRecords: number;
+    skippedRecords: number;
+    deletedRecords: number;
+    url: string;
+}
+
+export interface TransmitterSyncError {
+    message: string;
+    url: string | null;
+    status: number | null;
+    timestamp: string;
+}
+
+export interface TransmitterSyncState {
+    running: boolean;
+    progress: TransmitterSyncProgress | null;
+    lastSummary: TransmitterSyncSummary | null;
+    lastError: TransmitterSyncError | null;
+    count: number;
+    lastSyncedAt: string | null;
+    lastSourceUpdatedAt: string | null;
+}
+
 export interface SyncStatusResponse {
     running: boolean;
     currentProgress: SyncProgress | null;
     lastSummary: SyncSummary | null;
     recentHistory: SyncHistoryRow[];
     availableGroups: string[];
+    transmitters?: TransmitterSyncState;
 }
 
 export interface TriggerSyncPayload {
@@ -165,4 +202,8 @@ export function triggerSync(body: TriggerSyncPayload = {}): Promise<{ ok: boolea
         method: 'POST',
         body: JSON.stringify(body),
     });
+}
+
+export function triggerTransmitterSync(): Promise<{ ok: boolean }> {
+    return request('/admin/sync/transmitters', { method: 'POST' });
 }

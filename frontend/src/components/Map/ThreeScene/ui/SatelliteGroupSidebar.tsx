@@ -5,7 +5,6 @@ import {
     DEFAULT_GROUP_SIDEBAR_OPEN,
     DEFAULT_SELECTED_CELESTRAK_GROUPS,
     mapUiGroupIdsToCelestrak,
-    type GroupRecipe,
 } from '../../../../types/earth';
 import {
     buildCelestrakGroupTaxonomy,
@@ -21,6 +20,8 @@ import type { ColorScaleLegendRow } from '../satellitePointColor';
 import { groupSwatchCssById } from '../satellitePointColor';
 import ColorScaleLegend from './ColorScaleLegend';
 import DockedPanel from './DockedPanel';
+import DockTabButton from './DockTabButton';
+import HudBottomSheet from './HudBottomSheet';
 import GroupDockHeader, {
     groupSummaryLabel,
     type SelectedGroupChip,
@@ -31,6 +32,11 @@ import {
     HUD_FONT,
     HUD_LEGEND,
     HUD_MOBILE,
+    HUD_SAFE_AREA,
+    HUD_STACK,
+    hudAboveClockBottomCss,
+    hudCornerTabBottomCss,
+    hudNumericTextStyle,
 } from './toolbarStyles';
 import { useHudLayout } from '../hooks/useHudLayout';
 
@@ -39,6 +45,7 @@ export type SatelliteListStatus = 'idle' | 'loading' | 'error';
 const STATUS_FONT_SIZE_PX = HUD_FONT.TITLE_SIZE_PX;
 const GROUP_FILTER_MIN_LENGTH = 0;
 const GROUP_BADGE_FONT_SIZE_PX = HUD_FONT.SMALL_SIZE_PX;
+const GROUPS_PANEL_TITLE = 'Satellite Groups';
 const ALL_SATELLITES_LABEL = 'All Satellites';
 const LOADING_BOTH_LABEL = 'Loading...';
 const CHECKBOX_SIZE_PX = 14;
@@ -50,7 +57,7 @@ const ROW_PADDING_X_PX = 10;
 const ROW_MARGIN_BOTTOM_PX = 4;
 const ROW_RADIUS_PX = 6;
 const FILTER_PAD_X_PX = 8;
-const RECIPE_BUTTON_HEIGHT_PX = 24;
+const ACCORDION_HEADER_HEIGHT_PX = 24;
 const LIST_PAD_TOP_PX = 4;
 const LIST_PAD_BOTTOM_PX = 8;
 const BADGE_RADIUS_PX = 8;
@@ -75,11 +82,13 @@ interface SatelliteGroupSidebarProps {
     groups: SatelliteGroupInfo[];
     groupsStatus: SatelliteListStatus;
     onRetryGroups: () => void;
-    onApplyRecipe: (recipe: GroupRecipe) => void;
     onSetGroups: (groupIds: string[]) => void;
     hudRootRef: React.RefObject<HTMLElement | null>;
     colorMode: SatelliteColorMode;
     groupLegendRows: ColorScaleLegendRow[];
+    /** Compact only: the shared single-bottom-sheet slot owns this. */
+    isCompactSheetOpen: boolean;
+    onCompactSheetOpenChange: (isOpen: boolean) => void;
 }
 
 const statusLabel = (listStatus: SatelliteListStatus): string => {
@@ -117,16 +126,6 @@ const matchesGroupFilter = (
         || label.toLowerCase().includes(query)
         || familyLabel.toLowerCase().includes(query)
         || classLabel.toLowerCase().includes(query);
-};
-
-const isRecipeActive = (recipe: GroupRecipe, activeCelestrakIds: string[], isAllActive: boolean): boolean => {
-    if (isAllActive) {
-        return false;
-    }
-    if (recipe.groups.length !== activeCelestrakIds.length) {
-        return false;
-    }
-    return recipe.groups.every((groupId) => activeCelestrakIds.includes(groupId));
 };
 
 const isSliceKind = (kind: CelestrakGroupKind): boolean =>
@@ -311,14 +310,16 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     groups,
     groupsStatus,
     onRetryGroups,
-    onApplyRecipe,
     onSetGroups,
     hudRootRef,
     colorMode,
     groupLegendRows,
+    isCompactSheetOpen,
+    onCompactSheetOpenChange,
 }) => {
     const { isCompact } = useHudLayout();
     const [groupFilter, setGroupFilter] = useState('');
+    const [isSheetExpanded, setIsSheetExpanded] = useState(true);
     const [collapsedClassIds, setCollapsedClassIds] = useState<ReadonlySet<string>>(new Set());
     const [collapsedFamilyIds, setCollapsedFamilyIds] = useState<ReadonlySet<string>>(new Set());
     const activeCelestrakIds = useMemo(
@@ -337,7 +338,7 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     );
     const accordionHeaderHeightPx = isCompact
         ? HUD_MOBILE.MIN_HIT_TARGET_PX
-        : RECIPE_BUTTON_HEIGHT_PX;
+        : ACCORDION_HEADER_HEIGHT_PX;
     const groupSwatches = useMemo(
         () => (colorMode === 'group' ? groupSwatchCssById(groupLegendRows) : new Map<string, string>()),
         [colorMode, groupLegendRows],
@@ -435,21 +436,131 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
         );
     };
 
+    const header = (
+        <GroupDockHeader
+            isCompact={isCompact}
+            summaryLabel={summaryLabel}
+            statusLabel={combinedLabel || null}
+            isStatusError={isError}
+            onRetry={isError ? onRetry : undefined}
+            selectedChips={selectedChips}
+            onRemoveGroup={onToggleGroup}
+            onClear={() => onSetGroups([])}
+            onRestoreDefault={() => onSetGroups([...DEFAULT_SELECTED_CELESTRAK_GROUPS])}
+            filterText={groupFilter}
+            onFilterTextChange={setGroupFilter}
+        />
+    );
+
+    const taxonomyList = (
+        <>
+            {showAllSatellites && (
+                <GroupRow
+                    groupId={CELESTRAK_GROUP_ALL}
+                    label={ALL_SATELLITES_LABEL}
+                    isActive={isAllActive}
+                    onToggle={onToggleGroup}
+                />
+            )}
+            {visibleSections.map((classSection) => {
+                const classExpanded = forceExpandForFilter || !collapsedClassIds.has(classSection.id);
+                const hideFamilyHeaders = classSection.families.length === SINGLE_FAMILY_COUNT;
+                return (
+                    <div key={classSection.id}>
+                        <AccordionHeader
+                            label={classSection.label}
+                            isExpanded={classExpanded}
+                            isFamily={false}
+                            onToggle={() => toggleClassExpanded(classSection.id)}
+                            buttonHeightPx={accordionHeaderHeightPx}
+                        />
+                        {classSection.families.map((family) =>
+                            renderFamily(family, hideFamilyHeaders, classExpanded),
+                        )}
+                    </div>
+                );
+            })}
+        </>
+    );
+
+    const scaleFooter = scaleFooterMode ? (
+        <ColorScaleLegend
+            colorMode={scaleFooterMode}
+            compact
+            embedded
+        />
+    ) : null;
+
+    const tabIcon = <Satellite size={HUD_DOCK.TAB_ICON_SIZE_PX} />;
+    const tabTitle = `Satellite Groups (${summaryLabel})`;
+    const tabBadge = String(selectedChips.length);
+
+    // Compact drops the full-height dock: it would cover the map it filters and
+    // cannot fit the accordion beside the toolbar. The corner tab stays put.
+    if (isCompact) {
+        return (
+            <>
+                <div
+                    style={{
+                        position: 'absolute',
+                        right: HUD_SAFE_AREA.RIGHT,
+                        bottom: hudCornerTabBottomCss(),
+                        zIndex: HUD_STACK.DOCK_Z_INDEX,
+                        display: 'flex',
+                        pointerEvents: 'none',
+                    }}
+                >
+                    <DockTabButton
+                        title={tabTitle}
+                        icon={tabIcon}
+                        badge={tabBadge}
+                        isOpen={isCompactSheetOpen}
+                        onClick={() => {
+                            setIsSheetExpanded(true);
+                            onCompactSheetOpenChange(!isCompactSheetOpen);
+                        }}
+                    />
+                </div>
+
+                {isCompactSheetOpen && (
+                    <HudBottomSheet
+                        ariaLabel={GROUPS_PANEL_TITLE}
+                        bottomCss={hudAboveClockBottomCss()}
+                        isExpanded={isSheetExpanded}
+                        onExpandedChange={setIsSheetExpanded}
+                        onDismiss={() => onCompactSheetOpenChange(false)}
+                        collapsedContent={
+                            <div
+                                style={{
+                                    ...hudNumericTextStyle(HUD_COLORS.TEXT),
+                                    fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
+                                    fontWeight: 600,
+                                }}
+                            >
+                                {summaryLabel}
+                            </div>
+                        }
+                    >
+                        {header}
+                        <div style={{ padding: `${LIST_PAD_TOP_PX}px 0 ${LIST_PAD_BOTTOM_PX}px` }}>
+                            {taxonomyList}
+                        </div>
+                        {scaleFooter}
+                    </HudBottomSheet>
+                )}
+            </>
+        );
+    }
+
     return (
         <DockedPanel
-            title="Satellite Groups"
-            tabTitle={`Satellite Groups (${summaryLabel})`}
-            tabBadge={String(selectedChips.length)}
-            tabIcon={<Satellite size={HUD_DOCK.TAB_ICON_SIZE_PX} />}
+            title={GROUPS_PANEL_TITLE}
+            tabTitle={tabTitle}
+            tabBadge={tabBadge}
+            tabIcon={tabIcon}
             defaultOpen={DEFAULT_GROUP_SIDEBAR_OPEN}
             hudRootRef={hudRootRef}
-            footer={scaleFooterMode ? (
-                <ColorScaleLegend
-                    colorMode={scaleFooterMode}
-                    compact
-                    embedded
-                />
-            ) : undefined}
+            footer={scaleFooter ?? undefined}
         >
             <div
                 style={{
@@ -458,22 +569,7 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
                     height: '100%',
                 }}
             >
-                <GroupDockHeader
-                    isCompact={isCompact}
-                    summaryLabel={summaryLabel}
-                    statusLabel={combinedLabel || null}
-                    isStatusError={isError}
-                    onRetry={isError ? onRetry : undefined}
-                    selectedChips={selectedChips}
-                    onRemoveGroup={onToggleGroup}
-                    onClear={() => onSetGroups([])}
-                    onRestoreDefault={() => onSetGroups([...DEFAULT_SELECTED_CELESTRAK_GROUPS])}
-                    filterText={groupFilter}
-                    onFilterTextChange={setGroupFilter}
-                    isRecipeActive={(recipe) =>
-                        isRecipeActive(recipe, activeCelestrakIds, isAllActive)}
-                    onApplyRecipe={onApplyRecipe}
-                />
+                {header}
                 <div
                     style={{
                         padding: `${LIST_PAD_TOP_PX}px ${FILTER_PAD_X_PX}px ${LIST_PAD_BOTTOM_PX}px`,
@@ -482,32 +578,7 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
                         minHeight: 0,
                     }}
                 >
-                    {showAllSatellites && (
-                        <GroupRow
-                            groupId={CELESTRAK_GROUP_ALL}
-                            label={ALL_SATELLITES_LABEL}
-                            isActive={isAllActive}
-                            onToggle={onToggleGroup}
-                        />
-                    )}
-                    {visibleSections.map((classSection) => {
-                        const classExpanded = forceExpandForFilter || !collapsedClassIds.has(classSection.id);
-                        const hideFamilyHeaders = classSection.families.length === SINGLE_FAMILY_COUNT;
-                        return (
-                            <div key={classSection.id}>
-                                <AccordionHeader
-                                    label={classSection.label}
-                                    isExpanded={classExpanded}
-                                    isFamily={false}
-                                    onToggle={() => toggleClassExpanded(classSection.id)}
-                                    buttonHeightPx={accordionHeaderHeightPx}
-                                />
-                                {classSection.families.map((family) =>
-                                    renderFamily(family, hideFamilyHeaders, classExpanded),
-                                )}
-                            </div>
-                        );
-                    })}
+                    {taxonomyList}
                 </div>
             </div>
         </DockedPanel>

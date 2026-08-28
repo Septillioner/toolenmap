@@ -1,5 +1,5 @@
-import React from 'react';
-import { Ban, CircleDashed, Globe, Grid3x3, Map, Moon, Orbit, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { Ban, CircleDashed, Crosshair, Globe, Grid3x3, Map, Moon, Orbit, Sparkles } from 'lucide-react';
 import {
     BORDER_OPTIONS,
     EARTH_LAYER_OPTIONS,
@@ -15,6 +15,8 @@ import {
     INCLINATION_COLOR_MIN_DEG,
     SATELLITE_COLOR_MODE_SWATCH,
 } from '../satellitePointColor';
+import { useSelectedSatelliteOnlyFilter } from '../hooks/useSelectedSatelliteOnlyFilter';
+import HudBottomSheet from './HudBottomSheet';
 import HudSectionHeader from './HudSectionHeader';
 import {
     DROPUP,
@@ -23,6 +25,8 @@ import {
     HUD_LEGEND,
     dropupAboveTriggerStyle,
     dropupButtonStyle,
+    hudAboveClockBottomCss,
+    hudAboveStripMaxHeightCss,
     hudPanelMaxWidthCss,
     hudStripStyle,
 } from './toolbarStyles';
@@ -32,7 +36,12 @@ const EARTH_SECTION_LABEL = 'Earth layer';
 const BORDER_SECTION_LABEL = 'Borders';
 const GRID_SECTION_LABEL = 'Grid';
 const COLOR_SECTION_LABEL = 'Satellite color';
+const VISIBILITY_SECTION_LABEL = 'Satellite visibility';
 const ORBIT_SECTION_LABEL = 'Orbits';
+const SELECTED_ONLY_LABEL = 'Only selected';
+const SELECTED_ONLY_TITLE = 'Show only the selected satellite and hide the rest';
+const SELECTED_ONLY_NO_TARGET_TITLE = 'Select a satellite first';
+const ALL_ORBITS_SELECTED_ONLY_TITLE = 'Unavailable while only the selected satellite is shown';
 const GRID_LABEL = 'Lat/Long';
 const GRID_TITLE = 'Toggle latitude/longitude grid';
 const SHOW_ALL_ORBITS_LABEL = 'Show orbits';
@@ -73,6 +82,13 @@ const borderIcon = (id: BorderMode) => {
     return Map;
 };
 
+const sectionStackStyle: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'column',
+    flexWrap: 'nowrap',
+    gap: `${HUD_DISPLAY_PANEL.SECTION_GAP_PX}px`,
+};
+
 const optionRowStyle: React.CSSProperties = {
     display: 'flex',
     flexWrap: 'wrap',
@@ -80,7 +96,13 @@ const optionRowStyle: React.CSSProperties = {
     gap: `${HUD_DISPLAY_PANEL.OPTION_GAP_PX}px`,
 };
 
+export type DisplayPanelVariant = 'dropup' | 'sheet';
+
 interface DisplayPanelProps {
+    /** Desktop opens above the toolbar trigger; compact opens as a bottom sheet. */
+    variant: DisplayPanelVariant;
+    /** Sheet only: a drag down past the peek state closes the panel. */
+    onClose?: () => void;
     earthLayer: EarthLayerMode;
     borderMode: BorderMode;
     wireframeEnabled: boolean;
@@ -108,6 +130,8 @@ const DisplaySection: React.FC<{ label: string; children: React.ReactNode }> = (
  * former Layers dropup, colour dropup and standalone orbits toggle.
  */
 const DisplayPanel: React.FC<DisplayPanelProps> = ({
+    variant,
+    onClose,
     earthLayer,
     borderMode,
     wireframeEnabled,
@@ -118,23 +142,12 @@ const DisplayPanel: React.FC<DisplayPanelProps> = ({
     onWireframeChange,
     onColorModeChange,
     onAllOrbitsToggle,
-}) => (
-    <div
-        role="group"
-        aria-label={PANEL_LABEL}
-        style={{
-            ...hudStripStyle(true),
-            ...dropupAboveTriggerStyle('end'),
-            flexDirection: 'column',
-            alignItems: 'stretch',
-            flexWrap: 'nowrap',
-            gap: `${HUD_DISPLAY_PANEL.SECTION_GAP_PX}px`,
-            padding: `${DROPUP.PADDING_PX * 2}px`,
-            width: hudPanelMaxWidthCss(HUD_DISPLAY_PANEL.WIDTH_PX),
-            maxWidth: hudPanelMaxWidthCss(HUD_DISPLAY_PANEL.WIDTH_PX),
-            color: HUD_COLORS.TEXT,
-        }}
-    >
+}) => {
+    const [isSheetExpanded, setIsSheetExpanded] = useState(true);
+    const selectedOnlyFilter = useSelectedSatelliteOnlyFilter();
+    const canToggleSelectedOnly = selectedOnlyFilter.hasTarget || selectedOnlyFilter.isEnabled;
+
+    const earthSection = (
         <DisplaySection label={EARTH_SECTION_LABEL}>
             {EARTH_LAYER_OPTIONS.map((layer) => {
                 const isActive = earthLayer === layer.id;
@@ -156,88 +169,152 @@ const DisplayPanel: React.FC<DisplayPanelProps> = ({
                 );
             })}
         </DisplaySection>
+    );
 
-        <DisplaySection label={BORDER_SECTION_LABEL}>
-            {BORDER_OPTIONS.map((border) => {
-                const isActive = borderMode === border.id;
-                const Icon = borderIcon(border.id);
-                return (
-                    <button
-                        key={border.id}
-                        type="button"
-                        className={HUD_FOCUSABLE_CLASS}
-                        aria-pressed={isActive}
-                        aria-label={border.label}
-                        onClick={() => onBorderModeChange(border.id)}
-                        title={border.description ?? border.label}
-                        style={dropupButtonStyle(isActive)}
-                    >
-                        <Icon size={DROPUP.ICON_SIZE_PX} />
-                        {border.label}
-                    </button>
-                );
-            })}
-        </DisplaySection>
+    const remainingSections = (
+        <>
+            <DisplaySection label={BORDER_SECTION_LABEL}>
+                {BORDER_OPTIONS.map((border) => {
+                    const isActive = borderMode === border.id;
+                    const Icon = borderIcon(border.id);
+                    return (
+                        <button
+                            key={border.id}
+                            type="button"
+                            className={HUD_FOCUSABLE_CLASS}
+                            aria-pressed={isActive}
+                            aria-label={border.label}
+                            onClick={() => onBorderModeChange(border.id)}
+                            title={border.description ?? border.label}
+                            style={dropupButtonStyle(isActive)}
+                        >
+                            <Icon size={DROPUP.ICON_SIZE_PX} />
+                            {border.label}
+                        </button>
+                    );
+                })}
+            </DisplaySection>
 
-        <DisplaySection label={GRID_SECTION_LABEL}>
-            <button
-                type="button"
-                className={HUD_FOCUSABLE_CLASS}
-                aria-pressed={wireframeEnabled}
-                aria-label={GRID_LABEL}
-                onClick={() => onWireframeChange(!wireframeEnabled)}
-                title={GRID_TITLE}
-                style={dropupButtonStyle(wireframeEnabled)}
+            <DisplaySection label={GRID_SECTION_LABEL}>
+                <button
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
+                    aria-pressed={wireframeEnabled}
+                    aria-label={GRID_LABEL}
+                    onClick={() => onWireframeChange(!wireframeEnabled)}
+                    title={GRID_TITLE}
+                    style={dropupButtonStyle(wireframeEnabled)}
+                >
+                    <Grid3x3 size={DROPUP.ICON_SIZE_PX} />
+                    {GRID_LABEL}
+                </button>
+            </DisplaySection>
+
+            <DisplaySection label={COLOR_SECTION_LABEL}>
+                {SATELLITE_COLOR_MODES.map((mode) => {
+                    const isActive = colorMode === mode;
+                    return (
+                        <button
+                            key={mode}
+                            type="button"
+                            className={HUD_FOCUSABLE_CLASS}
+                            aria-pressed={isActive}
+                            onClick={() => onColorModeChange(mode)}
+                            title={COLOR_MODE_TITLE[mode]}
+                            style={dropupButtonStyle(isActive)}
+                        >
+                            <span
+                                aria-hidden
+                                style={{
+                                    width: `${HUD_LEGEND.SWATCH_SIZE_PX}px`,
+                                    height: `${HUD_LEGEND.SWATCH_SIZE_PX}px`,
+                                    borderRadius: `${HUD_LEGEND.SWATCH_RADIUS_PX}px`,
+                                    background: SATELLITE_COLOR_MODE_SWATCH[mode],
+                                    flexShrink: 0,
+                                }}
+                            />
+                            {COLOR_MODE_LABEL[mode]}
+                        </button>
+                    );
+                })}
+            </DisplaySection>
+
+            <DisplaySection label={VISIBILITY_SECTION_LABEL}>
+                <button
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
+                    aria-pressed={selectedOnlyFilter.isEnabled}
+                    aria-label={SELECTED_ONLY_LABEL}
+                    disabled={!canToggleSelectedOnly}
+                    onClick={selectedOnlyFilter.onToggle}
+                    title={canToggleSelectedOnly
+                        ? SELECTED_ONLY_TITLE
+                        : SELECTED_ONLY_NO_TARGET_TITLE}
+                    style={dropupButtonStyle(selectedOnlyFilter.isEnabled, !canToggleSelectedOnly)}
+                >
+                    <Crosshair size={DROPUP.ICON_SIZE_PX} />
+                    {SELECTED_ONLY_LABEL}
+                </button>
+            </DisplaySection>
+
+            <DisplaySection label={ORBIT_SECTION_LABEL}>
+                <button
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
+                    aria-pressed={allOrbitsEnabled}
+                    aria-label={SHOW_ALL_ORBITS_LABEL}
+                    disabled={selectedOnlyFilter.isEnabled}
+                    onClick={onAllOrbitsToggle}
+                    title={selectedOnlyFilter.isEnabled
+                        ? ALL_ORBITS_SELECTED_ONLY_TITLE
+                        : (allOrbitsEnabled ? HIDE_ALL_ORBITS_LABEL : SHOW_ALL_ORBITS_LABEL)}
+                    style={dropupButtonStyle(allOrbitsEnabled, selectedOnlyFilter.isEnabled)}
+                >
+                    <Orbit size={DROPUP.ICON_SIZE_PX} />
+                    {SHOW_ALL_ORBITS_LABEL}
+                </button>
+            </DisplaySection>
+        </>
+    );
+
+    // The peek state is the earth layer row: the most used control, so a
+    // collapsed sheet is still worth something instead of being pure chrome.
+    if (variant === 'sheet') {
+        return (
+            <HudBottomSheet
+                ariaLabel={PANEL_LABEL}
+                bottomCss={hudAboveClockBottomCss()}
+                isExpanded={isSheetExpanded}
+                onExpandedChange={setIsSheetExpanded}
+                onDismiss={onClose}
+                collapsedContent={earthSection}
             >
-                <Grid3x3 size={DROPUP.ICON_SIZE_PX} />
-                {GRID_LABEL}
-            </button>
-        </DisplaySection>
+                <div style={sectionStackStyle}>{remainingSections}</div>
+            </HudBottomSheet>
+        );
+    }
 
-        <DisplaySection label={COLOR_SECTION_LABEL}>
-            {SATELLITE_COLOR_MODES.map((mode) => {
-                const isActive = colorMode === mode;
-                return (
-                    <button
-                        key={mode}
-                        type="button"
-                        className={HUD_FOCUSABLE_CLASS}
-                        aria-pressed={isActive}
-                        onClick={() => onColorModeChange(mode)}
-                        title={COLOR_MODE_TITLE[mode]}
-                        style={dropupButtonStyle(isActive)}
-                    >
-                        <span
-                            aria-hidden
-                            style={{
-                                width: `${HUD_LEGEND.SWATCH_SIZE_PX}px`,
-                                height: `${HUD_LEGEND.SWATCH_SIZE_PX}px`,
-                                borderRadius: `${HUD_LEGEND.SWATCH_RADIUS_PX}px`,
-                                background: SATELLITE_COLOR_MODE_SWATCH[mode],
-                                flexShrink: 0,
-                            }}
-                        />
-                        {COLOR_MODE_LABEL[mode]}
-                    </button>
-                );
-            })}
-        </DisplaySection>
-
-        <DisplaySection label={ORBIT_SECTION_LABEL}>
-            <button
-                type="button"
-                className={HUD_FOCUSABLE_CLASS}
-                aria-pressed={allOrbitsEnabled}
-                aria-label={SHOW_ALL_ORBITS_LABEL}
-                onClick={onAllOrbitsToggle}
-                title={allOrbitsEnabled ? HIDE_ALL_ORBITS_LABEL : SHOW_ALL_ORBITS_LABEL}
-                style={dropupButtonStyle(allOrbitsEnabled)}
-            >
-                <Orbit size={DROPUP.ICON_SIZE_PX} />
-                {SHOW_ALL_ORBITS_LABEL}
-            </button>
-        </DisplaySection>
-    </div>
-);
+    return (
+        <div
+            role="group"
+            aria-label={PANEL_LABEL}
+            style={{
+                ...hudStripStyle(true),
+                ...dropupAboveTriggerStyle('end'),
+                ...sectionStackStyle,
+                alignItems: 'stretch',
+                padding: `${DROPUP.PADDING_PX * 2}px`,
+                width: hudPanelMaxWidthCss(HUD_DISPLAY_PANEL.WIDTH_PX),
+                maxWidth: hudPanelMaxWidthCss(HUD_DISPLAY_PANEL.WIDTH_PX),
+                maxHeight: hudAboveStripMaxHeightCss(HUD_DISPLAY_PANEL.MAX_HEIGHT_PX),
+                overflowY: 'auto',
+                color: HUD_COLORS.TEXT,
+            }}
+        >
+            {earthSection}
+            {remainingSections}
+        </div>
+    );
+};
 
 export default DisplayPanel;

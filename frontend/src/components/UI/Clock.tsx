@@ -24,6 +24,7 @@ import {
     isSceneClockLive,
     type SceneClockRate,
 } from '../Map/ThreeScene/hooks/useSceneClock';
+import { useHudSizeVars } from '../Map/ThreeScene/hooks/useHudSizeVars';
 
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const SPEED_TITLE = 'Simulation speed';
@@ -105,14 +106,14 @@ const presetLabel = (preset: SceneClockRate): React.ReactNode =>
         : formatSceneClockRate(preset);
 
 interface ClockSpeedMenuProps {
-    isCompact: boolean;
+    isStacked: boolean;
     activePreset: SceneClockRate;
     onSelectPreset: (preset: SceneClockRate) => void;
     onClose: () => void;
 }
 
 const ClockSpeedMenu: React.FC<ClockSpeedMenuProps> = ({
-    isCompact,
+    isStacked,
     activePreset,
     onSelectPreset,
     onClose,
@@ -129,7 +130,7 @@ const ClockSpeedMenu: React.FC<ClockSpeedMenuProps> = ({
             gap: `${DROPUP.GAP_PX}px`,
             zIndex: HUD_STACK.DROPUP_Z_INDEX,
             flexWrap: 'wrap',
-            maxWidth: hudClockMaxWidthCss(isCompact),
+            maxWidth: hudClockMaxWidthCss(isStacked),
         }}
     >
         {PRESET_RATES.map((preset) => (
@@ -169,29 +170,36 @@ const Clock: React.FC<ClockProps> = ({
 }) => {
     const [isSpeedOpen, setIsSpeedOpen] = useState(false);
     const clockRef = useRef<HTMLDivElement>(null);
+    const sideBySideSlotRef = useRef<HTMLDivElement>(null);
+    const [fitsBesideToolbar, setFitsBesideToolbar] = useState(true);
+    const isStacked = isCompact || !fitsBesideToolbar;
     const isLive = isSceneClockLive(rate, paused, liveTracking);
     const activePreset: SceneClockRate = paused ? SCENE_CLOCK_PAUSE_RATE : rate;
     const speedIndicator = paused
         ? <Pause size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />
         : formatSceneClockRate(rate);
 
+    // Only a stacked clock occupies the lane above the toolbar strip, so the
+    // sheets and the tool HUD must clear it only then.
+    useHudSizeVars(clockRef, hudRootRef, {
+        blockSizeVar: isStacked ? HUD_CLOCK_BLOCK_SIZE_VAR : undefined,
+    });
+
     useLayoutEffect(() => {
-        const element = clockRef.current;
-        const root = hudRootRef.current;
-        if (!element || !root) {
+        const slot = sideBySideSlotRef.current;
+        if (!slot) {
             return;
         }
-        const syncSize = () => {
-            root.style.setProperty(HUD_CLOCK_BLOCK_SIZE_VAR, `${element.offsetHeight}px`);
+        const syncFit = () => {
+            setFitsBesideToolbar(slot.offsetWidth >= HUD_CLOCK.SIDE_BY_SIDE_MIN_WIDTH_PX);
         };
-        syncSize();
-        const observer = new ResizeObserver(syncSize);
-        observer.observe(element);
+        syncFit();
+        const observer = new ResizeObserver(syncFit);
+        observer.observe(slot);
         return () => {
             observer.disconnect();
-            root.style.removeProperty(HUD_CLOCK_BLOCK_SIZE_VAR);
         };
-    }, [hudRootRef, isCompact]);
+    }, []);
 
     useEffect(() => {
         if (!isSpeedOpen) {
@@ -207,101 +215,125 @@ const Clock: React.FC<ClockProps> = ({
     }, [isSpeedOpen]);
 
     return (
-        <div
-            style={{
-                position: 'absolute',
-                bottom: hudClockBottomCss(isCompact),
-                left: hudClockLeftCss(isCompact),
-                zIndex: HUD_STACK.CLOCK_Z_INDEX,
-                pointerEvents: 'auto',
-                touchAction: 'manipulation',
-                userSelect: 'none',
-                maxWidth: hudClockMaxWidthCss(isCompact),
-            }}
-        >
-            {isSpeedOpen && (
-                <ClockSpeedMenu
-                    isCompact={isCompact}
-                    activePreset={activePreset}
-                    onSelectPreset={onSelectPreset}
-                    onClose={() => setIsSpeedOpen(false)}
-                />
-            )}
+        <>
+            {/*
+              * Zero-height stand-in for the side-by-side slot. Measuring it
+              * keeps the fit decision on the published toolbar / dock sizes and
+              * the safe-area insets instead of a second copy of that
+              * arithmetic, and it keeps reporting the beside-toolbar width even
+              * while the clock is stacked, so the two placements cannot
+              * ping-pong.
+              */}
             <div
-                ref={clockRef}
-                title={time.toUTCString()}
+                ref={sideBySideSlotRef}
+                aria-hidden
                 style={{
-                    ...hudStripStyle(true, isCompact),
-                    padding: `${HUD_CLOCK.PADDING_Y_PX}px ${HUD_CLOCK.PADDING_X_PX}px`,
-                    gap: `${HUD_CLOCK.CONTROL_GAP_PX}px`,
-                    maxWidth: '100%',
+                    position: 'absolute',
+                    bottom: hudClockBottomCss(false),
+                    left: hudClockLeftCss(false),
+                    width: hudClockMaxWidthCss(false),
+                    height: 0,
+                    visibility: 'hidden',
+                    pointerEvents: 'none',
+                }}
+            />
+
+            <div
+                style={{
+                    position: 'absolute',
+                    bottom: hudClockBottomCss(isStacked),
+                    left: hudClockLeftCss(isStacked),
+                    zIndex: HUD_STACK.CLOCK_Z_INDEX,
+                    pointerEvents: 'auto',
+                    touchAction: 'manipulation',
+                    userSelect: 'none',
+                    maxWidth: hudClockMaxWidthCss(isStacked),
                 }}
             >
-                <button
-                    type="button"
-                    className={HUD_FOCUSABLE_CLASS}
-                    title={SPEED_TITLE}
-                    aria-label={SPEED_TITLE}
-                    aria-haspopup="true"
-                    aria-expanded={isSpeedOpen}
-                    onClick={() => setIsSpeedOpen((open) => !open)}
-                    style={clockPillStyle(isSpeedOpen || !isLive)}
+                {isSpeedOpen && (
+                    <ClockSpeedMenu
+                        isStacked={isStacked}
+                        activePreset={activePreset}
+                        onSelectPreset={onSelectPreset}
+                        onClose={() => setIsSpeedOpen(false)}
+                    />
+                )}
+                <div
+                    ref={clockRef}
+                    title={time.toUTCString()}
+                    style={{
+                        ...hudStripStyle(true, isStacked),
+                        padding: `${HUD_CLOCK.PADDING_Y_PX}px ${HUD_CLOCK.PADDING_X_PX}px`,
+                        gap: `${HUD_CLOCK.CONTROL_GAP_PX}px`,
+                        maxWidth: '100%',
+                    }}
                 >
-                    {speedIndicator}
-                </button>
-
-                {!isLive && (
                     <button
                         type="button"
                         className={HUD_FOCUSABLE_CLASS}
-                        title={GO_LIVE_TITLE}
-                        aria-label={GO_LIVE_TITLE}
-                        onClick={onGoLive}
-                        style={clockPillStyle(false)}
+                        title={SPEED_TITLE}
+                        aria-label={SPEED_TITLE}
+                        aria-haspopup="true"
+                        aria-expanded={isSpeedOpen}
+                        onClick={() => setIsSpeedOpen((open) => !open)}
+                        style={clockPillStyle(isSpeedOpen || !isLive)}
                     >
-                        {GO_LIVE_LABEL}
+                        {speedIndicator}
                     </button>
-                )}
 
-                <span
-                    style={{
-                        ...hudNumericTextStyle(HUD_COLORS.TEXT),
-                        fontSize: `${HUD_CLOCK.TIME_PROMINENT_SIZE_PX}px`,
-                        fontWeight: 600,
-                        marginLeft: `${HUD_CLOCK.STATUS_GAP_PX}px`,
-                    }}
-                >
-                    {formatSceneTime(time, isLive)}
-                </span>
+                    {!isLive && (
+                        <button
+                            type="button"
+                            className={HUD_FOCUSABLE_CLASS}
+                            title={GO_LIVE_TITLE}
+                            aria-label={GO_LIVE_TITLE}
+                            onClick={onGoLive}
+                            style={clockPillStyle(false)}
+                        >
+                            {GO_LIVE_LABEL}
+                        </button>
+                    )}
 
-                <span
-                    style={{
-                        marginLeft: `${HUD_CLOCK.STATUS_GAP_PX}px`,
-                        fontFamily: HUD_FONT.FAMILY,
-                        fontSize: `${HUD_CLOCK.STATUS_SIZE_PX}px`,
-                        fontWeight: 700,
-                        letterSpacing: `${HUD_CLOCK.SIMULATION_LETTER_SPACING_PX}px`,
-                        color: isLive ? HUD_COLORS.ACCENT : HUD_SEMANTIC.WARNING,
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    {formatClockStatus(isLive, paused, rate)}
-                </span>
-
-                {coordinateLabel && (
                     <span
                         style={{
-                            ...hudNumericTextStyle(HUD_COLORS.TEXT_MUTED),
+                            ...hudNumericTextStyle(HUD_COLORS.TEXT),
+                            fontSize: `${HUD_CLOCK.TIME_PROMINENT_SIZE_PX}px`,
+                            fontWeight: 600,
                             marginLeft: `${HUD_CLOCK.STATUS_GAP_PX}px`,
-                            fontSize: `${HUD_CHIP.FONT_SIZE_PX}px`,
-                            fontWeight: 500,
                         }}
                     >
-                        {coordinateLabel}
+                        {formatSceneTime(time, isLive)}
                     </span>
-                )}
+
+                    <span
+                        style={{
+                            marginLeft: `${HUD_CLOCK.STATUS_GAP_PX}px`,
+                            fontFamily: HUD_FONT.FAMILY,
+                            fontSize: `${HUD_CLOCK.STATUS_SIZE_PX}px`,
+                            fontWeight: 700,
+                            letterSpacing: `${HUD_CLOCK.SIMULATION_LETTER_SPACING_PX}px`,
+                            color: isLive ? HUD_COLORS.ACCENT : HUD_SEMANTIC.WARNING,
+                            whiteSpace: 'nowrap',
+                        }}
+                    >
+                        {formatClockStatus(isLive, paused, rate)}
+                    </span>
+
+                    {coordinateLabel && (
+                        <span
+                            style={{
+                                ...hudNumericTextStyle(HUD_COLORS.TEXT_MUTED),
+                                marginLeft: `${HUD_CLOCK.STATUS_GAP_PX}px`,
+                                fontSize: `${HUD_CHIP.FONT_SIZE_PX}px`,
+                                fontWeight: 500,
+                            }}
+                        >
+                            {coordinateLabel}
+                        </span>
+                    )}
+                </div>
             </div>
-        </div>
+        </>
     );
 };
 

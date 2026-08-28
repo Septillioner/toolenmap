@@ -7,11 +7,11 @@ import {
     HUD_COLORS,
     HUD_FONT,
     TOOL_HUD,
-    dropupAboveTriggerStyle,
     dropupButtonStyle,
-    hudPanelMaxHeightCss,
+    hudAboveStripMaxHeightCss,
+    hudAboveStripPanelPositionStyle,
     hudPanelMaxWidthCss,
-    hudStripStyle,
+    hudPanelSurfaceStyle,
 } from './toolbarStyles';
 import HudCloseButton from './HudCloseButton';
 import {
@@ -23,6 +23,8 @@ import {
     WORLD_POSITION_SUBSTAGE_LABELS,
     FrameStage,
     PERF_SNAPSHOT_INTERVAL_MS,
+    THROTTLED_WORK_DISPLAY_ORDER,
+    THROTTLED_WORK_LABELS,
     fovNameSubstageHasNested,
     frameStageHasNested,
     readPerfSnapshot,
@@ -61,6 +63,7 @@ const TEXTURES_LABEL = 'tex';
 const GEOMETRIES_LABEL = 'geo';
 const DRAW_CALLS_LABEL = 'draws';
 const READOUT_SEPARATOR = ' · ';
+const NO_SAMPLES_LABEL = 'no samples yet';
 const MS_FRACTION_DIGITS = 2;
 const PERCENT_FRACTION_DIGITS = 1;
 const PERCENT_SUFFIX = '%';
@@ -74,6 +77,14 @@ const ROW_GPU = 'gpu (timestamp)';
 const PCT_TITLE_INTERVAL = 'Percent of frame interval (rAF wall time)';
 const FULL_INTERVAL_PERCENT = 100;
 const WALL_TABLE_CAPTION = 'Wall clock vs CPU work. Idle is vsync/GPU wait; gpu is timestamp-query when the backend supports it.';
+const THROTTLED_TABLE_CAPTION =
+    'Work that does not run every frame. Columns are last run, ms per run and share of the average frame; a dash means it did not run in the last second.';
+const COLUMN_LAST_RUN = 'Last run';
+const COLUMN_MS_PER_RUN = 'ms/run';
+const PCT_TITLE_THROTTLED = 'Share of the average animation frame';
+const RUNS_PER_SECOND_FRACTION_DIGITS = 1;
+const RUNS_PER_SECOND_SUFFIX = '/s';
+const THROTTLED_LABEL_SEPARATOR = ' · ';
 
 const DEVELOPER_TOOLS_TABS = [
     { id: RENDERING_TAB_ID, label: RENDERING_TAB_LABEL },
@@ -178,13 +189,19 @@ const nestedDisplayOrderForStage = (
     return null;
 };
 
-const formatMilliseconds = (value: number): string =>
-    Number.isFinite(value) ? value.toFixed(MS_FRACTION_DIGITS) : UNAVAILABLE_PLACEHOLDER;
+const formatMilliseconds = (value: number, unavailable = false): string =>
+    unavailable || !Number.isFinite(value)
+        ? UNAVAILABLE_PLACEHOLDER
+        : value.toFixed(MS_FRACTION_DIGITS);
 
 const formatPercent = (value: number, unavailable = false): string =>
     unavailable || !Number.isFinite(value)
         ? UNAVAILABLE_PLACEHOLDER
         : `${value.toFixed(PERCENT_FRACTION_DIGITS)}${PERCENT_SUFFIX}`;
+
+const throttledRowLabel = (label: string, runsPerSecond: number): string =>
+    `${label}${THROTTLED_LABEL_SEPARATOR}`
+    + `${runsPerSecond.toFixed(RUNS_PER_SECOND_FRACTION_DIGITS)}${RUNS_PER_SECOND_SUFFIX}`;
 
 const resolveStageNameColor = (isTotal: boolean, depth: number): string => {
     if (isTotal) {
@@ -307,7 +324,7 @@ const TimingRow: React.FC<TimingRowProps> = ({
                     color: numberColor,
                 }}
             >
-                {formatMilliseconds(lastMs)}
+                {formatMilliseconds(lastMs, unavailable)}
             </td>
             <td
                 style={{
@@ -319,7 +336,7 @@ const TimingRow: React.FC<TimingRowProps> = ({
                     color: numberColor,
                 }}
             >
-                {formatMilliseconds(avgMs)}
+                {formatMilliseconds(avgMs, unavailable)}
             </td>
             <td
                 title={percentTitle}
@@ -380,12 +397,17 @@ const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
             role="dialog"
             aria-label={PANEL_TITLE}
             style={{
-                ...hudStripStyle(true),
-                ...dropupAboveTriggerStyle('end'),
+                ...hudPanelSurfaceStyle(),
+                ...hudAboveStripPanelPositionStyle(),
                 width: `${DEV_TOOLS_HUD.WIDTH_PX}px`,
                 maxWidth: hudPanelMaxWidthCss(DEV_TOOLS_HUD.WIDTH_PX),
-                maxHeight: hudPanelMaxHeightCss(DEV_TOOLS_HUD.MAX_HEIGHT_PX, { isCompact }),
+                maxHeight: hudAboveStripMaxHeightCss(DEV_TOOLS_HUD.MAX_HEIGHT_PX, { isCompact }),
+                display: 'flex',
                 flexDirection: 'column',
+                // A strip wraps; a panel must not. Wrapping in a column
+                // container spills the tab panel into a second column that the
+                // panel then clips.
+                flexWrap: 'nowrap',
                 alignItems: 'stretch',
                 gap: `${DROPUP.GAP_PX}px`,
                 padding: `${TOOL_HUD.PADDING_Y_PX}px ${TOOL_HUD.PADDING_X_PX}px`,
@@ -466,6 +488,7 @@ const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
                     <div
                         style={{
                             display: 'flex',
+                            flexWrap: 'wrap',
                             justifyContent: 'space-between',
                             alignItems: 'baseline',
                             gap: `${DROPUP.GAP_PX}px`,
@@ -485,21 +508,28 @@ const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
                                 whiteSpace: 'nowrap',
                             }}
                         >
-                            {FPS_LABEL} {snapshot.fps}
-                            {READOUT_SEPARATOR}
-                            {snapshot.satelliteCount} {SATELLITES_LABEL}
-                            {READOUT_SEPARATOR}
-                            {snapshot.memory.textures} {TEXTURES_LABEL}
-                            {READOUT_SEPARATOR}
-                            {snapshot.memory.geometries} {GEOMETRIES_LABEL}
-                            {READOUT_SEPARATOR}
-                            {snapshot.memory.drawCalls} {DRAW_CALLS_LABEL}
+                            {snapshot.hasSamples ? (
+                                <>
+                                    {FPS_LABEL} {snapshot.fps}
+                                    {READOUT_SEPARATOR}
+                                    {snapshot.satelliteCount} {SATELLITES_LABEL}
+                                    {READOUT_SEPARATOR}
+                                    {snapshot.memory.textures} {TEXTURES_LABEL}
+                                    {READOUT_SEPARATOR}
+                                    {snapshot.memory.geometries} {GEOMETRIES_LABEL}
+                                    {READOUT_SEPARATOR}
+                                    {snapshot.memory.drawCalls} {DRAW_CALLS_LABEL}
+                                </>
+                            ) : (
+                                NO_SAMPLES_LABEL
+                            )}
                         </span>
                     </div>
                     <div style={{ overflow: 'auto', minHeight: 0, flex: 1 }}>
                         <table
                             style={{
                                 width: '100%',
+                                minWidth: `${DEV_TOOLS_HUD.TABLE_MIN_WIDTH_PX}px`,
                                 borderCollapse: 'collapse',
                                 tableLayout: 'fixed',
                             }}
@@ -657,6 +687,57 @@ const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
                                         </React.Fragment>
                                     );
                                 })}
+                            </tbody>
+                        </table>
+
+                        <div
+                            style={{
+                                fontSize: `${HUD_FONT.SMALL_SIZE_PX}px`,
+                                color: HUD_COLORS.TEXT_MUTED,
+                                padding: `${DEV_TOOLS_HUD.CELL_PADDING_Y_PX}px ${DEV_TOOLS_HUD.CELL_PADDING_X_PX}px`,
+                            }}
+                        >
+                            {THROTTLED_TABLE_CAPTION}
+                        </div>
+                        <table
+                            style={{
+                                width: '100%',
+                                minWidth: `${DEV_TOOLS_HUD.TABLE_MIN_WIDTH_PX}px`,
+                                borderCollapse: 'collapse',
+                                tableLayout: 'fixed',
+                            }}
+                        >
+                            <colgroup>
+                                <col />
+                                <col style={{ width: `${DEV_TOOLS_HUD.MS_COL_PX}px` }} />
+                                <col style={{ width: `${DEV_TOOLS_HUD.MS_COL_PX}px` }} />
+                                <col style={{ width: `${DEV_TOOLS_HUD.PCT_COL_PX}px` }} />
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th style={headerCellStyle}>{COLUMN_STAGE}</th>
+                                    <th style={numberHeaderStyle}>{COLUMN_LAST_RUN}</th>
+                                    <th style={numberHeaderStyle}>{COLUMN_MS_PER_RUN}</th>
+                                    <th style={numberHeaderStyle} title={PCT_TITLE_THROTTLED}>
+                                        {COLUMN_PCT}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {THROTTLED_WORK_DISPLAY_ORDER.map((work) => (
+                                    <TimingRow
+                                        key={work}
+                                        name={throttledRowLabel(
+                                            THROTTLED_WORK_LABELS[work],
+                                            snapshot.throttledWork.runsPerSecond[work],
+                                        )}
+                                        lastMs={snapshot.throttledWork.lastRunMs[work]}
+                                        avgMs={snapshot.throttledWork.msPerRun[work]}
+                                        percent={snapshot.throttledWork.pctOfFrame[work]}
+                                        percentTitle={PCT_TITLE_THROTTLED}
+                                        unavailable={snapshot.throttledWork.runs[work] === 0}
+                                    />
+                                ))}
                             </tbody>
                         </table>
                     </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { Satellite, SatelliteLiveTrack } from '../../types/satellite';
 import {
@@ -27,6 +27,7 @@ import SatelliteCardHeader from './satelliteCard/SatelliteCardHeader';
 import SatelliteOverviewTab from './satelliteCard/SatelliteOverviewTab';
 import SatelliteOrbitTab from './satelliteCard/SatelliteOrbitTab';
 import SatellitePassesTab from './satelliteCard/SatellitePassesTab';
+import SatelliteRadioTab from './satelliteCard/SatelliteRadioTab';
 import SatelliteTleTab from './satelliteCard/SatelliteTleTab';
 import { resolveSatelliteGroupId } from './satelliteCard/satelliteCardGroup';
 import {
@@ -36,12 +37,13 @@ import {
     formatAltitudeKm,
 } from './satelliteCard/satelliteCardParts';
 
-type SatelliteCardTabId = 'overview' | 'passes' | 'orbit' | 'tle';
+type SatelliteCardTabId = 'overview' | 'passes' | 'orbit' | 'radio' | 'tle';
 
 const SATELLITE_CARD_TABS: readonly HudTab<SatelliteCardTabId>[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'passes', label: 'Passes' },
     { id: 'orbit', label: 'Orbit' },
+    { id: 'radio', label: 'Radio' },
     { id: 'tle', label: 'TLE' },
 ];
 
@@ -58,6 +60,8 @@ const COPY_FEEDBACK_MS = 2000;
 
 interface SatelliteInfoProps {
     satellite: Satellite | null;
+    /** Another compact bottom sheet holds the slot; selection is untouched. */
+    isHidden?: boolean;
     onClose: () => void;
     isInVisibleGroup?: boolean;
     onShowInGroup?: (groupId: string) => void;
@@ -80,6 +84,7 @@ interface SatelliteInfoProps {
  */
 const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     satellite,
+    isHidden = false,
     onClose,
     isInVisibleGroup = true,
     onShowInGroup,
@@ -98,6 +103,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     const [activeTab, setActiveTab] = useState<SatelliteCardTabId>('overview');
     const [isSheetExpanded, setIsSheetExpanded] = useState(false);
     const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+    const openRadioTab = useCallback(() => setActiveTab('radio'), []);
 
     useEffect(() => {
         setActiveTab('overview');
@@ -117,7 +123,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
         };
     }, [copyStatus]);
 
-    if (!satellite) {
+    if (!satellite || isHidden) {
         return null;
     }
 
@@ -164,6 +170,9 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
         if (activeTab === 'orbit') {
             return <SatelliteOrbitTab satellite={satellite} nowMs={nowMs} />;
         }
+        if (activeTab === 'radio') {
+            return <SatelliteRadioTab satellite={satellite} />;
+        }
         if (activeTab === 'tle') {
             return <SatelliteTleTab satellite={satellite} />;
         }
@@ -179,6 +188,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                 onCopyView={copyView}
                 overlayVisibility={overlayVisibility}
                 onOverlayToggle={onOverlayToggle}
+                onOpenRadio={openRadioTab}
             />
         );
     })();

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import type { RawSatelliteData } from '../types/satellite';
+import type { Transmitter } from '../types/transmitter';
 
 // Relative /api uses the Vite proxy, so a phone on LAN only needs port 5173.
 const DEFAULT_API_BASE_URL = '/api';
@@ -46,6 +47,12 @@ export const searchSatellites = (query: string) => {
 export const getSatelliteByNorad = (satId: number | string) =>
     api.get<{ satellite: RawSatelliteData }>('/satellite/get', {
         params: { sat_id: satId },
+    });
+
+export const getSatelliteTransmitters = (noradId: number, signal?: AbortSignal) =>
+    api.get<{ transmitters: Transmitter[] }>('/satellite/transmitters', {
+        params: { sat_id: noradId },
+        signal,
     });
 
 export interface GeoIpLookup {

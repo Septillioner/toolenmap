@@ -35,7 +35,19 @@ const DESCENDING_ARROW = ' \u2193';
 const DETAIL_SEPARATOR = ' \u00b7 ';
 const CHRONOLOGICAL_SORT_KEY: PassesSortKey = 'aos';
 
-const LIST_GRID_COLUMNS = 'minmax(0, 1fr) 64px 56px minmax(0, 1.1fr)';
+const TIME_RANGE_COL = 'minmax(min-content, 1fr)';
+const DURATION_COL_PX = 64;
+const ELEVATION_COL_PX = 56;
+const AZIMUTH_COL = 'minmax(0, 1.1fr)';
+/**
+ * The AOS -> LOS range is `white-space: nowrap`, so a `minmax(0, ...)` track let
+ * it shrink below its own text and paint over the duration column once the list
+ * moved into the 340px satellite card tab. Its track is pinned to `min-content`
+ * and the azimuth track absorbs the squeeze instead: compass points wrap onto a
+ * second line, which is the field that survives wrapping best.
+ */
+const LIST_GRID_COLUMNS =
+    `${TIME_RANGE_COL} ${DURATION_COL_PX}px ${ELEVATION_COL_PX}px ${AZIMUTH_COL}`;
 const ROW_PADDING_Y_PX = 6;
 
 const SORT_OPTIONS: readonly { key: PassesSortKey; label: string }[] = [

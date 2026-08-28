@@ -18,6 +18,7 @@ router.use('/admin', applyPrivateNoStore);
 router.get('/satellite/list', satelliteRateLimit, satelliteController.getList);
 router.get('/satellite/groups', satelliteRateLimit, satelliteController.getGroups);
 router.get('/satellite/get', satelliteRateLimit, applyPrivateNoStore, satelliteController.getSatellite);
+router.get('/satellite/transmitters', satelliteRateLimit, satelliteController.getTransmitters);
 router.get('/geoip', geoipRateLimit, applyPrivateNoStore, geoipController.getGeoIP);
 
 router.post('/admin/login', adminLoginRateLimit, adminController.login);
@@ -25,6 +26,7 @@ router.post('/admin/logout', adminController.logout);
 router.get('/admin/me', requireAdminSession, adminController.me);
 router.get('/admin/status', requireAdminSession, adminController.getStatus);
 router.post('/admin/sync', requireAdminSession, adminController.triggerSync);
+router.post('/admin/sync/transmitters', requireAdminSession, adminController.triggerTransmitterSync);
 router.get('/admin/sync/status', requireAdminSession, adminController.getSyncStatus);
 
 module.exports = router;

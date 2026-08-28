@@ -105,6 +105,34 @@ Sonuç: Rank 1 (`getObjectByName` + `updateMatrixWorld` × N) kapandı (~0 ms). 
 
 Ölçülmedi (küçük). Resize’da cache.
 
+### Rank 1b — FOV isim taraması her rAF — uygulandı (2026-08-28)
+
+Rank 1 world-position maliyetini kaldırdı ama **taramanın kendisi** (N uydu projeksiyon + daire içi cull) hâlâ her karedeydi; F senaryosunda `fovNames` 2.13 ms ile en pahalı CPU aşamasıydı.
+
+**Uygulanan:**
+
+1. **Cadence.** Tarama `SATELLITE.FOV_NAME_SCAN_INTERVAL_MS` 80 ms (12.5 Hz). Neden 80: `FADE_MS` 180'den kısa, yani daireye giren bir uydu bir fade tamamlanmadan adlanır; 60 Hz'e göre tarama sayısı ~1/5. Sprite pozisyonları her karede yazılmaya devam ediyor (≤40 slot), o yüzden etiketler takılmıyor — throttle edilen *hangi uydunun ad alacağı*, *nereye çizileceği* değil. `satelliteDataRef` kimliği değişince (LOD reselect) tarama zorlanır ve slot indeksleri her karede NORAD ile doğrulanır, böylece bayat indeks yanlış uyduyu etiketleyemez.
+2. **Uzak kamera bastırma.** `camera.position.length() > SCENE.INITIAL_CAMERA_DISTANCE × FOV_NAME_SUPPRESS_OPENING_DISTANCE_FACTOR` (1 → 3.5 yarıçap açılış çerçevesi) iken tarama hiç çalışmaz. Gerekçe: o mesafede küre daireyi dolduruyor, dolayısıyla nüfuslu her grup zaten 40 tavanını patlatıyor — tarama yalnızca bunu keşfetmek için ödeniyordu. Histerezis `FOV_NAME_SUPPRESS_DISTANCE_HYSTERESIS` 0.05. Yeni bir mesafe sabiti icat edilmedi; mevcut açılış çerçevelemesi referans alındı. POV host'ları yüzeye yakın (gözlemci ~1.005, LEO nadir ~1.08 yarıçap) olduğu için birinci şahıs adlarını korur.
+
+**Beklenen etki:** uzak varsayılan görünümde `fovNames` neredeyse tamamen kalkar; yakın zoomda kalan maliyet ~1/5'e iner. Ölçüm HUD'un yeni **throttled work** tablosundan (`fovNameScan`: ms/run + runs/s) okunur.
+
+**Dosya:** `hooks/useHoverNameLabel.ts`, `config/satellite.ts`.
+
+### Rank 4b — Radar tahsis + top-K + cadence ayrımı — uygulandı (2026-08-28)
+
+**Önce:** her karede 8000 tarama; `scanHits.slice(0, hitCount)` yeni dizi + tüm listenin karşılaştırıcılı `sort`'u; her yayında ≤512 satır nesnesi; `writeRadarGuideLines(mesh, [], 0)` boş dizi literalleri; halka görsel ölçeği her kare.
+
+**Sonra:**
+
+1. **Sabit tamponlar.** Aday indeksleri `Uint32Array(MAX_VISIBLE_SATELLITES)`, mesafe kareleri `Float32Array` (uydu indeksiyle anahtarlı), Az/El `Float32Array(MAX_RESULTS)`, `RadarGuideLine` havuzu (16) — hepsi modül düzeyinde, cap'lerden boyutlandırılmış. rAF yolunda tahsis kalmadı.
+2. **Top-K.** Tam sıralama yerine `satelliteLod.ts`'ten **paylaşılan** `nthElementByDistance` quickselect'i (K = `MAX_RESULTS` 512), ardından yalnızca K sıralanır. İkinci bir seçim algoritması yazılmadı. Kararlılık: karşılaştırıcı **mesafe, sonra NORAD**, yani eşit menzilli satırların HUD sırası yayınlar arasında titremez.
+3. **Cadence ayrımı.** Liste + Az/El yayını `LIST_REFRESH_MS` 250; en-yakın küme taraması ve halka/dash görsel ölçeği `SCAN_REFRESH_MS` 33 (~30 Hz); kılavuz çizgi **geometrisi her kare**. Ayrım şu ilkeye dayanıyor: kılavuz uçları canlı uydu konumlarını takip etmek zorunda (yoksa ışın uydunun yanında kalır) ve `dashOffset` akışı duvar saatinde pürüzsüz olmalı, ama *hangi* 16 uydunun ışın alacağı 33 ms bayat olabilir — bu bir dash çizgisinde görünmez. Görsel ölçek annulus geometrisi yeniden yazdığı için liste cadence'ı dolly sırasında basamaklı görünürdü, tarama cadence'ı görünmüyor.
+4. **React sınırı.** Fingerprint önce tarama tamponlarından üretilir; değişmediyse hiçbir şey tahsis edilmez. Değiştiyse ≤512 **değişmez** satır nesnesi üretilir. Paylaşılan mutable tampon + version sayacı bilinçli olarak reddedildi: satırlar React'in render ettiği DOM'un altında sessizce değişirdi ve memoize edilmiş satırlar bayatlardı. Tahsis 4 Hz'te ve kare yolunda değil.
+
+Dokümante edilmiş radar semantiği değişmedi: local-space Euclidean eleme, horizon culling yok, negatif elevation listede kalır, en-yakın-önce sıra, Az/El yalnızca yayında, kılavuzlar `GUIDE_SHOW_KM` altında `MAX_GUIDE_LINES` 16 ile sınırlı.
+
+**Dosya:** `hooks/useRadar.ts`, `satelliteLod.ts` (quickselect export), `config/overlays.ts`.
+
 ---
 
 ## 5. Radar notu — doğruluk vs performans
@@ -131,6 +159,8 @@ Sonuç: Rank 1 (`getObjectByName` + `updateMatrixWorld` × N) kapandı (~0 ms). 
 
 1. EarthPickGroup matrix bir kez + FOV/radar world-position (rank 1) — **yapıldı**.
 2. Radar local mesafe + Az/El liste yayınında; origin’li Starlink ölçümü — **yapıldı**.
+2b. FOV tarama throttle + uzak-kamera bastırma (rank 1b) — **yapıldı**.
+2c. Radar sabit tampon + top-K + cadence ayrımı (rank 4b) — **yapıldı**.
 3. 8K → KTX2 (rank 2), headed Task Manager VRAM ile doğrula.
 4. Canvas boyutu cache.
 5. İrtifa rengi throttle (rank 3).
@@ -140,7 +170,7 @@ Sonuç: Rank 1 (`getObjectByName` + `updateMatrixWorld` × N) kapandı (~0 ms). 
 
 ## 8. Nasıl ölçülür
 
-- DEV veya production `?devtools=1` (shareable URL bu anahtarı korur). HUD Rendering: `frame interval`, `idle (GPU/vsync)`, `gpu (timestamp)` + aşama ağacı. 1 Hz `console.log('[perf]', …)` ve `window.__TOOLENMAP_PERF__`.
+- DEV veya production `?devtools=1` (shareable URL bu anahtarı korur). HUD Rendering: `frame interval`, `idle (GPU/vsync)`, `gpu (timestamp)` + aşama ağacı, altında **throttled work** tablosu (`fovNameScan` / `radarScan` / `radarListPublish`: son çalışma ms, ms/run, kare payı %, satır etiketinde runs/s). Kare başına ortalama, saniyede 12 kez çalışan bir aşamayı "0 ms" gibi gösterirdi; hiç çalışmayan iş `—` okur, `0.00` değil. 1 Hz `console.log('[perf]', …)` ve `window.__TOOLENMAP_PERF__` (`fovNameScanHz` / `radarScanHz` / `*MsPerRun` alanları dâhil).
 - Senaryo URL’leri (measurement-only: `layer`, `color`, `dpr`, `obs`):
 
 ```

@@ -13,6 +13,7 @@ import {
     ListFilter,
     Loader2,
     Play,
+    Radio,
     RefreshCw,
     RotateCcw,
     Search,
@@ -34,6 +35,7 @@ import {
 import type {
     FailedGroupInfo,
     SyncStatusResponse,
+    TransmitterSyncState,
 } from '../services/adminApi';
 import {
     formatDuration,
@@ -50,6 +52,9 @@ interface SyncHubViewProps {
     onTriggerSync: (group?: string) => Promise<void>;
     onTriggerBatchSync: (groups: string[]) => Promise<void>;
     onRefresh: () => Promise<void>;
+    transmitters: TransmitterSyncState | null;
+    isTransmitterSyncRunning: boolean;
+    onTriggerTransmitterSync: () => Promise<void>;
 }
 
 export default function SyncHubView({
@@ -60,6 +65,9 @@ export default function SyncHubView({
     onTriggerSync,
     onTriggerBatchSync,
     onRefresh,
+    transmitters,
+    isTransmitterSyncRunning,
+    onTriggerTransmitterSync,
 }: SyncHubViewProps) {
     const availableGroups = sync?.availableGroups ?? [];
     const [selectedSingleGroup, setSelectedSingleGroup] = useState<string>(
@@ -168,6 +176,78 @@ export default function SyncHubView({
                     </button>
                 </div>
             </div>
+
+            {/* SatNOGS transmitter catalog: separate upstream, separate table */}
+            <section className="card sync-hub-card">
+                <div className="card-header">
+                    <span className="card-title">
+                        <Radio size={ICON_SIZE_CARD_PX} className="card-title-icon" />
+                        SatNOGS Transmitter Catalog
+                    </span>
+                    <span className={`badge ${isTransmitterSyncRunning ? 'cyan' : 'ok'}`}>
+                        {isTransmitterSyncRunning ? (
+                            <>
+                                <Loader2 size={ICON_SIZE_SMALL_PX} className="spinning" />
+                                <span>Ingesting</span>
+                            </>
+                        ) : (
+                            <>
+                                <span className="pulse-dot" />
+                                <span>Idle</span>
+                            </>
+                        )}
+                    </span>
+                </div>
+
+                <div className="sync-hub-actions-bar">
+                    <button
+                        type="button"
+                        className="btn primary large"
+                        disabled={isTransmitterSyncRunning}
+                        onClick={() => void onTriggerTransmitterSync()}
+                    >
+                        {isTransmitterSyncRunning ? (
+                            <>
+                                <Loader2 size={ICON_SIZE_BUTTON_PX} className="spinning" />
+                                <span>Syncing Transmitters...</span>
+                            </>
+                        ) : (
+                            <>
+                                <Play size={ICON_SIZE_BUTTON_PX} />
+                                <span>Sync Transmitters</span>
+                            </>
+                        )}
+                    </button>
+
+                    <div className="single-sync-control">
+                        <span className="view-subtitle">
+                            {formatNumber(transmitters?.count ?? ZERO_VALUE)} transmitters ·
+                            {' '}last sync {formatRelativeTime(transmitters?.lastSyncedAt ?? null)}
+                        </span>
+                    </div>
+                </div>
+
+                {isTransmitterSyncRunning && transmitters?.progress != null && (
+                    <p className="view-subtitle">
+                        Fetched {formatNumber(transmitters.progress.fetchedRecords)} records from SatNOGS.
+                    </p>
+                )}
+
+                {!isTransmitterSyncRunning && transmitters?.lastSummary != null && (
+                    <p className="view-subtitle">
+                        Last pass: {formatNumber(transmitters.lastSummary.upsertedRecords)} upserted,
+                        {' '}{formatNumber(transmitters.lastSummary.deletedRecords)} stale removed in
+                        {' '}{formatDuration(transmitters.lastSummary.durationMs)}
+                        {' '}({formatIsoTimestamp(transmitters.lastSummary.finishedAt)}).
+                    </p>
+                )}
+
+                {transmitters?.lastError != null && (
+                    <p className="view-subtitle error-text">
+                        <AlertTriangle size={ICON_SIZE_SMALL_PX} /> {transmitters.lastError.message}
+                    </p>
+                )}
+            </section>
 
             {/* Ingestion Engine Status & Control Bar */}
             <section className="card sync-hub-card">

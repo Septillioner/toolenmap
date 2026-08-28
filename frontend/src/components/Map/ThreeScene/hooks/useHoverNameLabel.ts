@@ -12,6 +12,8 @@ import {
     addFovNameSubstageMs,
     addWorldPositionSubstageMs,
     FovNameSubstage,
+    recordThrottledWorkMs,
+    ThrottledWork,
     WorldPositionSubstage,
 } from '../perfSnapshot';
 import { readSatellitePosition, readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
@@ -47,6 +49,11 @@ const SAT_SKIPPED = 0;
 const SAT_ALIVE = 1;
 const fovNameAliveFlags = new Uint8Array(CONFIG.SATELLITE.MAX_VISIBLE_SATELLITES);
 const fovNameWorldBatch = new Float32Array(FOV_NAME_SUBSTAGE_BATCH_SIZE * POSITION_COMPONENTS);
+const SCAN_INTERVAL_MS = CONFIG.SATELLITE.FOV_NAME_SCAN_INTERVAL_MS;
+const SUPPRESS_ENTER_DISTANCE = CONFIG.SCENE.INITIAL_CAMERA_DISTANCE
+    * CONFIG.SATELLITE.FOV_NAME_SUPPRESS_OPENING_DISTANCE_FACTOR;
+const SUPPRESS_EXIT_DISTANCE = SUPPRESS_ENTER_DISTANCE
+    * (1 - CONFIG.SATELLITE.FOV_NAME_SUPPRESS_DISTANCE_HYSTERESIS);
 
 interface SceneContext {
     sceneRef: React.MutableRefObject<THREE.Scene | null>;
@@ -350,6 +357,17 @@ const findFreeLabelSlot = (slots: LabelSlot[], desired: Map<number, DesiredLabel
     return stealSlot;
 };
 
+/**
+ * Crowding is already handled by FOV_NAME_MAX_IN_CIRCLE. This is the other half
+ * of the rule: far out the globe fills the circle, so the scan can only ever
+ * end in "too many, show nothing" — skip it instead of paying to find out.
+ * Both POV hosts sit close to the surface, so first-person keeps its names.
+ */
+const isNameScanSuppressed = (cameraDistanceToEarthCenter: number, wasSuppressed: boolean): boolean =>
+    wasSuppressed
+        ? cameraDistanceToEarthCenter > SUPPRESS_EXIT_DISTANCE
+        : cameraDistanceToEarthCenter > SUPPRESS_ENTER_DISTANCE;
+
 const collectFovNameLabels = (
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
@@ -471,6 +489,9 @@ export const useHoverNameLabel = (
     const rayScratch = useRef(new THREE.Vector3());
     const canvasPointScratch = useRef({ x: 0, y: 0 });
     const desiredRef = useRef<Map<number, DesiredLabel>>(new Map());
+    const lastScanAtMsRef = useRef(0);
+    const scannedDataRef = useRef<SatelliteEntry[] | null>(null);
+    const isSuppressedRef = useRef(false);
 
     useEffect(() => {
         if (!sceneRef.current) {
@@ -521,15 +542,36 @@ export const useHoverNameLabel = (
         const positions = satellitePositionsRef.current;
         const data = satelliteDataRef.current;
         const desired = desiredRef.current;
-        desired.clear();
 
         camera.updateMatrixWorld();
 
-        if (positions && data.length > 0 && canvasWidthPx >= MIN_CANVAS_SIZE_PX && canvasHeightPx >= MIN_CANVAS_SIZE_PX) {
+        const isSuppressed = isNameScanSuppressed(
+            camera.position.length(),
+            isSuppressedRef.current,
+        );
+        isSuppressedRef.current = isSuppressed;
+
+        const hasScannableFrame = positions !== null
+            && data.length > 0
+            && canvasWidthPx >= MIN_CANVAS_SIZE_PX
+            && canvasHeightPx >= MIN_CANVAS_SIZE_PX;
+
+        if (isSuppressed || !hasScannableFrame) {
+            desired.clear();
+            scannedDataRef.current = null;
+        } else if (
+            data !== scannedDataRef.current
+            || nowMs - lastScanAtMsRef.current >= SCAN_INTERVAL_MS
+        ) {
+            // The in-circle set is re-decided here; sprite poses below still run
+            // every frame, so throttling this does not make labels stutter.
+            const scanAt = TIME_FOV_NAME_SUBSTAGES ? performance.now() : 0;
+            lastScanAtMsRef.current = nowMs;
+            scannedDataRef.current = data;
             collectFovNameLabels(
                 scene,
                 camera,
-                positions,
+                positions as Float32Array,
                 data,
                 canvasWidthPx,
                 canvasHeightPx,
@@ -543,6 +585,9 @@ export const useHoverNameLabel = (
                 desired,
                 TIME_FOV_NAME_SUBSTAGES,
             );
+            if (TIME_FOV_NAME_SUBSTAGES) {
+                recordThrottledWorkMs(ThrottledWork.FovNameScan, performance.now() - scanAt);
+            }
         }
 
         const labelWriteAt = TIME_FOV_NAME_SUBSTAGES ? performance.now() : 0;
@@ -604,7 +649,9 @@ export const useHoverNameLabel = (
                 continue;
             }
 
-            const index = assigned ? assigned.index : resolveSlotIndex(slot, data);
+            // Always revalidate: the desired set can be up to one scan interval
+            // old, and an LOD reselect in between would move the sat's index.
+            const index = resolveSlotIndex(slot, data);
             if (index < 0) {
                 sprite.visible = false;
                 continue;

@@ -62,6 +62,7 @@ function App() {
   const [homePosition, setHomePosition] = useState<ObserverLocation | null>(null);
   const [sceneDisplayTimeMs, setSceneDisplayTimeMs] = useState(() => Date.now());
   const sceneTimeMsRef = useRef<React.MutableRefObject<number> | null>(null);
+  const [isCompactSheetOpen, setIsCompactSheetOpen] = useState(false);
   const [isMapReady, setIsMapReady] = useState(false);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>('scene');
   const [satFetchFailed, setSatFetchFailed] = useState(false);
@@ -379,11 +380,13 @@ function App() {
         onHomePositionChange={setHomePosition}
         onSceneTimeRefReady={handleSceneTimeRefReady}
         onSceneDisplayTimeChange={setSceneDisplayTimeMs}
+        onCompactSheetOpenChange={setIsCompactSheetOpen}
         overlayVisibility={overlayVisibility}
       />
 
       <SatelliteInfo
         satellite={selectedSatellite}
+        isHidden={isCompactSheetOpen}
         onClose={() => selectSatellite(null)}
         isInVisibleGroup={isSelectedInVisibleSet}
         onShowInGroup={enableSatelliteGroup}

@@ -63,3 +63,46 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- SatNOGS transmitters. Joined to satellites by catalog_number (NORAD): a satellites
+-- row is one (catalog_number, group_name) TLE record, so there is no unique column
+-- to reference. Frequencies are Hz in BIGINT (ISS Ku downlink overflows INTEGER).
+CREATE TABLE IF NOT EXISTS transmitters (
+  uuid TEXT PRIMARY KEY,
+  catalog_number INTEGER,
+  norad_follow_id INTEGER,
+  satnogs_sat_id TEXT NOT NULL,
+  description TEXT,
+  type TEXT,
+  status TEXT,
+  alive BOOLEAN,
+  uplink_low BIGINT,
+  uplink_high BIGINT,
+  uplink_drift BIGINT,
+  uplink_drifted BIGINT,
+  downlink_low BIGINT,
+  downlink_high BIGINT,
+  downlink_drift BIGINT,
+  downlink_drifted BIGINT,
+  mode TEXT,
+  mode_id INTEGER,
+  uplink_mode TEXT,
+  invert BOOLEAN,
+  baud DOUBLE PRECISION,
+  service TEXT,
+  citation TEXT,
+  iaru_coordination TEXT,
+  iaru_coordination_url TEXT,
+  itu_notification JSONB,
+  frequency_violation BOOLEAN,
+  unconfirmed BOOLEAN,
+  params JSONB,
+  source_updated_at TIMESTAMPTZ,
+  synced_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_transmitters_catalog ON transmitters (catalog_number);
+CREATE INDEX IF NOT EXISTS idx_transmitters_catalog_status ON transmitters (catalog_number, status);
+CREATE INDEX IF NOT EXISTS idx_transmitters_follow ON transmitters (norad_follow_id) WHERE norad_follow_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_transmitters_downlink ON transmitters (downlink_low) WHERE downlink_low IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_transmitters_uplink ON transmitters (uplink_low) WHERE uplink_low IS NOT NULL;

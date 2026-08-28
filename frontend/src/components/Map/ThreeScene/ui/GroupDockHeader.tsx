@@ -1,7 +1,5 @@
 import React from 'react';
-import { GROUP_RECIPES, type GroupRecipe } from '../../../../types/earth';
 import HudChip from './HudChip';
-import HudSectionHeader from './HudSectionHeader';
 import {
     HUD_COLORS,
     HUD_DOCK,
@@ -14,7 +12,6 @@ import {
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const SEARCH_PLACEHOLDER = 'Filter groups';
 const SELECTED_SECTION_LABEL = 'Selected';
-const PRESET_SECTION_LABEL = 'Presets';
 const CLEAR_LABEL = 'Clear';
 const CLEAR_TITLE = 'Deselect every group';
 const DEFAULT_LABEL = 'Default';
@@ -46,33 +43,12 @@ const actionButtonStyle = (isCompact: boolean): React.CSSProperties => {
         height: `${heightPx}px`,
         minHeight: `${heightPx}px`,
         padding: `0 ${HUD_DOCK.ACTION_BUTTON_PADDING_X_PX}px`,
-        borderRadius: `${HUD_DOCK.PRESET_BUTTON_HEIGHT_PX / 2}px`,
+        borderRadius: `${heightPx / 2}px`,
         border: `1px solid ${HUD_COLORS.BORDER}`,
         background: 'transparent',
         color: HUD_COLORS.TEXT_MUTED,
         cursor: 'pointer',
         fontSize: `${HUD_FONT.TITLE_SIZE_PX}px`,
-        fontFamily: 'inherit',
-        outline: 'none',
-        whiteSpace: 'nowrap',
-        touchAction: 'manipulation',
-    };
-};
-
-const presetButtonStyle = (isActive: boolean, isCompact: boolean): React.CSSProperties => {
-    const heightPx = isCompact
-        ? HUD_MOBILE.MIN_HIT_TARGET_PX
-        : HUD_DOCK.PRESET_BUTTON_HEIGHT_PX;
-    return {
-        height: `${heightPx}px`,
-        minHeight: `${heightPx}px`,
-        padding: `0 ${HUD_DOCK.PRESET_BUTTON_PADDING_X_PX}px`,
-        borderRadius: `${heightPx / 2}px`,
-        border: `1px solid ${isActive ? HUD_COLORS.ACCENT : HUD_COLORS.BORDER_MUTED}`,
-        background: isActive ? HUD_COLORS.ACCENT_FILL : 'transparent',
-        color: isActive ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT_MUTED,
-        cursor: 'pointer',
-        fontSize: `${HUD_DOCK.PRESET_FONT_SIZE_PX}px`,
         fontFamily: 'inherit',
         outline: 'none',
         whiteSpace: 'nowrap',
@@ -97,13 +73,11 @@ interface GroupDockHeaderProps {
     onRestoreDefault: () => void;
     filterText: string;
     onFilterTextChange: (value: string) => void;
-    isRecipeActive: (recipe: GroupRecipe) => boolean;
-    onApplyRecipe: (recipe: GroupRecipe) => void;
 }
 
 /**
- * Everything above the group taxonomy list: what is selected, how to reset it,
- * how to narrow it, and the shipped presets.
+ * Everything above the group taxonomy list: what is selected, how to reset it
+ * and how to narrow it.
  */
 const GroupDockHeader: React.FC<GroupDockHeaderProps> = ({
     isCompact,
@@ -117,8 +91,6 @@ const GroupDockHeader: React.FC<GroupDockHeaderProps> = ({
     onRestoreDefault,
     filterText,
     onFilterTextChange,
-    isRecipeActive,
-    onApplyRecipe,
 }) => (
     <div
         style={{
@@ -218,29 +190,6 @@ const GroupDockHeader: React.FC<GroupDockHeaderProps> = ({
             aria-label={SEARCH_PLACEHOLDER}
             style={hudInputStyle()}
         />
-
-        <div>
-            <HudSectionHeader label={PRESET_SECTION_LABEL} />
-            <div
-                style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: `${HUD_DOCK.HEADER_GAP_PX}px`,
-                }}
-            >
-                {GROUP_RECIPES.map((recipe) => (
-                    <button
-                        key={recipe.id}
-                        type="button"
-                        className={HUD_FOCUSABLE_CLASS}
-                        onClick={() => onApplyRecipe(recipe)}
-                        style={presetButtonStyle(isRecipeActive(recipe), isCompact)}
-                    >
-                        {recipe.label}
-                    </button>
-                ))}
-            </div>
-        </div>
     </div>
 );
 

@@ -1,0 +1,49 @@
+// CONFIG is assembled from the domain modules in this folder. Add a new
+// constant to the domain file that owns it, then expose it here — do not grow
+// a second config object next to this one.
+
+import { ANIMATION_CONFIG, CONTROLS_CONFIG, SCENE_CONFIG } from './camera';
+import { EARTH_CONFIG } from './earth';
+import {
+    FOOTPRINT_CONFIG,
+    GROUND_TRACK_CONFIG,
+    HOME_MARKER_CONFIG,
+    NADIR_CONFIG,
+    RADAR_CONFIG,
+    TRAIL_CONFIG,
+} from './overlays';
+import { GYRO_CONFIG, POV_CAMERA_CONFIG, POV_HUD_CONFIG, SKY_GRID_CONFIG } from './pov';
+import { DEBUG_CONFIG, SCENE_CLOCK_CONFIG, SUN_CONFIG } from './runtime';
+import {
+    FOLLOW_CONFIG,
+    ORBIT_CONFIG,
+    SATELLITE_CONFIG,
+    SEARCH_CONFIG,
+} from './satellite';
+import { PASSES_CONFIG, TOOLS_CONFIG } from './tools';
+
+export const CONFIG = {
+    DEBUG: DEBUG_CONFIG,
+    SCENE: SCENE_CONFIG,
+    SUN: SUN_CONFIG,
+    EARTH: EARTH_CONFIG,
+    SATELLITE: SATELLITE_CONFIG,
+    ORBIT: ORBIT_CONFIG,
+    CONTROLS: CONTROLS_CONFIG,
+    ANIMATION: ANIMATION_CONFIG,
+    GYRO: GYRO_CONFIG,
+    POV_CAMERA: POV_CAMERA_CONFIG,
+    POV_HUD: POV_HUD_CONFIG,
+    SKY_GRID: SKY_GRID_CONFIG,
+    FOLLOW: FOLLOW_CONFIG,
+    SEARCH: SEARCH_CONFIG,
+    RADAR: RADAR_CONFIG,
+    HOME_MARKER: HOME_MARKER_CONFIG,
+    FOOTPRINT: FOOTPRINT_CONFIG,
+    GROUND_TRACK: GROUND_TRACK_CONFIG,
+    NADIR: NADIR_CONFIG,
+    TRAIL: TRAIL_CONFIG,
+    TOOLS: TOOLS_CONFIG,
+    PASSES: PASSES_CONFIG,
+    SCENE_CLOCK: SCENE_CLOCK_CONFIG,
+};

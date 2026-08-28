@@ -7,7 +7,6 @@ import {
     mapUiGroupIdsToCelestrak,
     type BorderMode,
     type EarthLayerMode,
-    type GroupRecipe,
 } from '../../../types/earth';
 import { getSatelliteGroups, getSatelliteList, type SatelliteGroupInfo } from '../../../services/api';
 import { DEFAULT_SATELLITE_COLOR_MODE, mapSatelliteData } from '../../../types/satellite';
@@ -18,6 +17,10 @@ import { useShareableCameraView } from '../../../hooks/useShareableCameraView';
 import { useThreeScene } from './hooks/useThreeScene';
 import { resetToOpeningCameraFraming } from './Controls';
 import { useSatellites, type SatelliteLodDrive } from './hooks/useSatellites';
+import {
+    SelectedSatelliteOnlyFilterContext,
+    type SelectedSatelliteOnlyFilter,
+} from './hooks/useSelectedSatelliteOnlyFilter';
 import { isSceneClockLive, useSceneClock } from './hooks/useSceneClock';
 import { useInteraction } from './hooks/useInteraction';
 import { useCameraAnimation, type HomeFocusRequest } from './hooks/useCameraAnimation';
@@ -125,8 +128,13 @@ interface ThreeSceneProps {
     onHomePositionChange?: (homePosition: ObserverLocation | null) => void;
     onSceneTimeRefReady?: (sceneTimeMsRef: React.MutableRefObject<number>) => void;
     onSceneDisplayTimeChange?: (displayTimeMs: number) => void;
+    /** Lets the satellite card yield the compact sheet slot to Display / groups. */
+    onCompactSheetOpenChange?: (isOpen: boolean) => void;
     overlayVisibility: SelectedOverlayVisibility;
 }
+
+/** Only one bottom sheet may be visible at a time in the compact HUD. */
+type CompactSheetId = 'none' | 'display' | 'groups';
 
 const ThreeScene: React.FC<ThreeSceneProps> = ({
     selectedSatellite,
@@ -157,6 +165,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     onHomePositionChange,
     onSceneTimeRefReady,
     onSceneDisplayTimeChange,
+    onCompactSheetOpenChange,
     overlayVisibility,
 }) => {
     const [earthLayer, setEarthLayer] = useState<EarthLayerMode>(
@@ -180,10 +189,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const [targetEnterRequestId, setTargetEnterRequestId] = useState(0);
     const [isEarthFocusActive, setIsEarthFocusActive] = useState(() => bootCameraPose == null);
     const [allOrbitsEnabled, setAllOrbitsEnabled] = useState(false);
+    const [isSelectedSatelliteOnly, setIsSelectedSatelliteOnly] = useState(false);
     const [satelliteColorMode, setSatelliteColorMode] = useState<SatelliteColorMode>(
         () => readDebugColorMode() ?? DEFAULT_SATELLITE_COLOR_MODE,
     );
     const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
+    const [compactSheet, setCompactSheet] = useState<CompactSheetId>('none');
 
     useEffect(() => {
         if (inboundGeneration === 0) {
@@ -311,6 +322,14 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     radarTargetRef.current = radarTarget;
     const selectedNoradIdRef = useRef<number | null>(selectedSatellite?.noradId ?? null);
     selectedNoradIdRef.current = selectedSatellite?.noradId ?? null;
+    // Nothing selected (or a selection outside the active groups) leaves the
+    // filter without a target: the LOD then keeps its normal set instead of
+    // emptying the sky, and the control reads disabled.
+    const selectedOnlyNoradId = isSelectedSatelliteOnly && isSelectedInVisibleSet
+        ? selectedSatellite?.noradId ?? null
+        : null;
+    const selectedOnlyNoradIdRef = useRef<number | null>(selectedOnlyNoradId);
+    selectedOnlyNoradIdRef.current = selectedOnlyNoradId;
     const satelliteLodDrive = useMemo<SatelliteLodDrive>(() => ({
         sceneRef,
         cameraRef,
@@ -320,6 +339,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         homePositionRef,
         radarTargetRef,
         selectedNoradIdRef,
+        selectedOnlyNoradIdRef,
     }), [sceneRef, cameraRef]);
 
     const sceneClock = useSceneClock();
@@ -370,10 +390,13 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         sceneClockDrive,
         satelliteLodDrive,
     );
+    // The all-visible-orbits batch has nothing left to draw once a single
+    // satellite is displayed, so the filter suppresses it without discarding
+    // the user's toggle.
     useAllOrbits(
         sceneRef,
         filteredSatellites,
-        allOrbitsEnabled,
+        allOrbitsEnabled && !isSelectedSatelliteOnly,
         isSceneReady,
         sceneTimeMsRef,
         clockEpoch,
@@ -986,12 +1009,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         });
     }, [onActiveGroupsChange]);
 
-    const handleApplyRecipe = useCallback((recipe: GroupRecipe) => {
-        onActiveGroupsChange([...recipe.groups]);
-        setSatelliteColorMode(recipe.colorMode);
-        setAllOrbitsEnabled(false);
-    }, [onActiveGroupsChange]);
-
     useEffect(() => {
         onEnableGroupReady?.(handleShowInGroup);
     }, [handleShowInGroup, onEnableGroupReady]);
@@ -1020,6 +1037,45 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         onMapReady?.();
     }, [isSceneReady, listStatus, onMapReady]);
 
+    const openCompactSheet = useCallback((sheetId: CompactSheetId, isOpen: boolean) => {
+        setCompactSheet(isOpen ? sheetId : 'none');
+    }, []);
+    const setDisplaySheetOpen = useCallback((isOpen: boolean) => {
+        openCompactSheet('display', isOpen);
+    }, [openCompactSheet]);
+    const setGroupsSheetOpen = useCallback((isOpen: boolean) => {
+        openCompactSheet('groups', isOpen);
+    }, [openCompactSheet]);
+
+    // A new selection is the user asking for the satellite card, which owns the
+    // same slot, so whichever sheet is open yields it.
+    useEffect(() => {
+        setCompactSheet('none');
+    }, [selectedSatellite?.noradId]);
+
+    // Deselecting is deliberate, and a filter with no target is a dead switch.
+    useEffect(() => {
+        if (!selectedSatellite) {
+            setIsSelectedSatelliteOnly(false);
+        }
+    }, [selectedSatellite]);
+
+    const selectedSatelliteOnlyFilter = useMemo<SelectedSatelliteOnlyFilter>(() => ({
+        isEnabled: isSelectedSatelliteOnly,
+        hasTarget: isSelectedInVisibleSet,
+        onToggle: () => setIsSelectedSatelliteOnly((enabled) => !enabled),
+    }), [isSelectedSatelliteOnly, isSelectedInVisibleSet]);
+
+    useEffect(() => {
+        if (!isCompact) {
+            setCompactSheet('none');
+        }
+    }, [isCompact]);
+
+    useEffect(() => {
+        onCompactSheetOpenChange?.(compactSheet !== 'none');
+    }, [compactSheet, onCompactSheetOpenChange]);
+
     const showCoordChip = Boolean(
         observer
         && !isToolHudOpen
@@ -1027,6 +1083,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     );
 
     return (
+        <SelectedSatelliteOnlyFilterContext.Provider value={selectedSatelliteOnlyFilter}>
         <div
             ref={hudRootRef}
             style={{ position: 'relative', width: '100vw', height: '100dvh', overflow: 'hidden', background: '#000' }}
@@ -1172,6 +1229,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 }}
                 allOrbitsEnabled={allOrbitsEnabled}
                 onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}
+                isDisplaySheetOpen={compactSheet === 'display'}
+                onDisplaySheetOpenChange={setDisplaySheetOpen}
                 activeToolId={activeToolId}
                 onToolSelect={(toolId) => {
                     activateTool(toolId);
@@ -1222,11 +1281,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 groups={satelliteGroups}
                 groupsStatus={groupsStatus}
                 onRetryGroups={() => setGroupsFetchNonce((nonce) => nonce + 1)}
-                onApplyRecipe={handleApplyRecipe}
                 onSetGroups={onActiveGroupsChange}
                 hudRootRef={hudRootRef}
                 colorMode={satelliteColorMode}
                 groupLegendRows={groupLegendRows}
+                isCompactSheetOpen={compactSheet === 'groups'}
+                onCompactSheetOpenChange={setGroupsSheetOpen}
             />
 
             <Clock
@@ -1243,6 +1303,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     : null}
             />
         </div>
+        </SelectedSatelliteOnlyFilterContext.Provider>
     );
 };
 

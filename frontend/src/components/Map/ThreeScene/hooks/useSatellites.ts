@@ -21,7 +21,7 @@ import {
     collectLodPinNoradIds,
     compactInterpolatedPositions,
     createSatelliteLodScratch,
-    lodPinKey,
+    lodDisplayedSetKey,
     resolveSatelliteLodRanker,
     selectDisplayedSatelliteIndices,
     shouldReselectSatelliteLod,
@@ -96,7 +96,7 @@ export const useSatellites = (
     const lodScratchRef = useRef<SatelliteLodScratch | null>(null);
     const displayedCountRef = useRef(0);
     const lastRankerRef = useRef<SatelliteLodRankerId | null>(null);
-    const lastPinKeyRef = useRef('');
+    const lastDisplayedSetKeyRef = useRef('');
     const lastSelectAtMsRef = useRef(0);
     const hasLodSelectionRef = useRef(false);
 
@@ -181,6 +181,13 @@ export const useSatellites = (
         hasLodSelectionRef.current = false;
     }, [sceneNowMs]);
 
+    /**
+     * Publishes the displayed index space: slot i of satelliteData, of the
+     * compacted position buffer and of the pick geometry all describe the same
+     * satellite. That space is only equal to the loaded catalog order while the
+     * LOD is a no-op, so consumers of a slot index (pick, labels, radar) must
+     * resolve the catalog entry through the slot's NORAD id.
+     */
     const applyDisplayedSet = useCallback((
         created: SatellitePoints,
         sourceIndices: Uint32Array,
@@ -379,7 +386,8 @@ export const useSatellites = (
                 drive.radarTargetRef.current,
             )
             : [];
-        const pinKey = lodPinKey(pins);
+        const selectedOnlyNoradId = drive?.selectedOnlyNoradIdRef.current ?? null;
+        const displayedSetKey = lodDisplayedSetKey(pins, selectedOnlyNoradId);
 
         if (camera && earthPickGroup) {
             writeSatelliteLodOrigin(
@@ -398,11 +406,11 @@ export const useSatellites = (
 
         const needsReselect = shouldReselectSatelliteLod(
             ranker,
-            pinKey,
+            displayedSetKey,
             scratch.origin,
             sceneNow,
             lastRankerRef.current,
-            lastPinKeyRef.current,
+            lastDisplayedSetKeyRef.current,
             scratch.lastOrigin,
             lastSelectAtMsRef.current,
             hasLodSelectionRef.current,
@@ -415,6 +423,7 @@ export const useSatellites = (
                 CONFIG.SATELLITE.MAX_VISIBLE_SATELLITES,
                 scratch.origin,
                 pins,
+                selectedOnlyNoradId,
                 noradIndexRef.current,
                 scratch,
             );
@@ -423,7 +432,7 @@ export const useSatellites = (
                 applyDisplayedSet(created, scratch.sourceIndices, displayedCount);
             }
             lastRankerRef.current = ranker;
-            lastPinKeyRef.current = pinKey;
+            lastDisplayedSetKeyRef.current = displayedSetKey;
             scratch.lastOrigin.copy(scratch.origin);
             lastSelectAtMsRef.current = sceneNow;
             hasLodSelectionRef.current = true;

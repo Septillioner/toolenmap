@@ -20,11 +20,13 @@ const AUTHOR_GITHUB_URL = 'https://github.com/septillioner';
 const DATA_FROM_PREFIX = 'Data';
 const CELESTRAK_NAME = 'Celestrak';
 const CELESTRAK_URL = 'https://celestrak.org/';
+const SATNOGS_NAME = 'SatNOGS';
+const SATNOGS_URL = 'https://db.satnogs.org/';
 const LEGAL_LABEL = 'Legal';
 const ATTRIBUTION_HREF = '/legal/attribution.html';
 const PRIVACY_HREF = '/legal/privacy.html';
 const CREDIT_ARIA_LABEL =
-    'Powered by LYSEP. Authored by septillioner. Orbital data from Celestrak. Legal.';
+    'Powered by LYSEP. Authored by septillioner. Orbital data from Celestrak, transmitter data from SatNOGS. Legal.';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const EXTERNAL_LINK_REL = 'noopener noreferrer';
 const EXTERNAL_LINK_TARGET = '_blank';
@@ -99,6 +101,8 @@ const AttributionStrip = ({ isCompact = false }: AttributionStripProps) => (
             {DATA_FROM_PREFIX}
             {' '}
             <CreditLink href={CELESTRAK_URL} label={CELESTRAK_NAME} external />
+            {ROW_SEPARATOR}
+            <CreditLink href={SATNOGS_URL} label={SATNOGS_NAME} external />
             {ROW_SEPARATOR}
             <CreditLink href={ATTRIBUTION_HREF} label={LEGAL_LABEL} />
             {ROW_SEPARATOR}

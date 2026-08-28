@@ -13,6 +13,8 @@ import {
 } from '../../../../utils/lookAngles';
 import { attachToEarthPickGroup, earthPickGroupLocalToWorld } from '../earth/createEarth';
 import { sphereGeometryLatLngToLocal } from '../earth/sphereGeometryCoords';
+import { recordThrottledWorkMs, ThrottledWork } from '../perfSnapshot';
+import { nthElementByDistance } from '../satelliteLod';
 import { readSatellitePosition, type SatelliteEntry } from '../Satellites';
 import {
     applyRadarRingVisualScale,
@@ -29,6 +31,39 @@ const ORIGIN_LENGTH_EPSILON = 1e-8;
 const POLE_ALIGN_DOT = 0.99;
 const POSITION_COMPONENTS = 3;
 const MISSING_SATELLITE_LABEL = 'NORAD';
+const TIME_RADAR_WORK = CONFIG.DEBUG.DEVELOPER_TOOLS;
+const SCAN_CAPACITY = CONFIG.SATELLITE.MAX_VISIBLE_SATELLITES;
+const NEAREST_CAPACITY = CONFIG.RADAR.MAX_RESULTS;
+const FINGERPRINT_FIELD_SEPARATOR = ':';
+const FINGERPRINT_ROW_SEPARATOR = '|';
+
+// Fixed scan buffers sized from the existing caps: the displayed set can never
+// exceed MAX_VISIBLE_SATELLITES and the published list never exceeds
+// MAX_RESULTS, so nothing in the rAF radar path allocates.
+const scanCandidateIndices = new Uint32Array(SCAN_CAPACITY);
+// Keyed by satellite index (not by candidate slot) — the layout the shared
+// quickselect in satelliteLod expects.
+const scanDistanceSquared = new Float32Array(SCAN_CAPACITY);
+const nearestSatelliteIndices: number[] = [];
+const nearestAzimuthDeg = new Float32Array(NEAREST_CAPACITY);
+const nearestElevationDeg = new Float32Array(NEAREST_CAPACITY);
+const guideLinePool: RadarGuideLine[] = Array.from(
+    { length: CONFIG.RADAR.MAX_GUIDE_LINES },
+    () => ({ local: new THREE.Vector3(), distanceKm: 0 }),
+);
+
+// Nearest-first with a deterministic tie-break, so equal ranges cannot swap
+// HUD row order between publishes.
+const EMPTY_SATELLITE_DATA: SatelliteEntry[] = [];
+
+let sortComparatorData: SatelliteEntry[] = [];
+const compareByDistanceThenNorad = (left: number, right: number): number => {
+    const delta = scanDistanceSquared[left] - scanDistanceSquared[right];
+    if (delta !== 0) {
+        return delta;
+    }
+    return sortComparatorData[left].noradId - sortComparatorData[right].noradId;
+};
 
 export interface RadarNearbySatellite {
     noradId: number;
@@ -54,10 +89,6 @@ interface SatelliteContext {
     satelliteDataRef: React.MutableRefObject<SatelliteEntry[]>;
 }
 
-interface RadarScanHit extends RadarNearbySatellite, RadarGuideLine {
-    earthLocal: THREE.Vector3;
-}
-
 const satelliteLabel = (noradId: number, names: Map<number, string>): string =>
     names.get(noradId) ?? `${MISSING_SATELLITE_LABEL} ${noradId}`;
 
@@ -70,41 +101,132 @@ const satLocationFingerprint = (satLocation: RadarSatLocation | null): string =>
     return `${satLocation.name}:${latKey}:${lngKey}`;
 };
 
+const nearestDistanceKm = (satelliteIndex: number): number =>
+    sceneUnitsToKm(Math.sqrt(scanDistanceSquared[satelliteIndex]));
+
+const roundedAngle = (value: number): string =>
+    (Number.isFinite(value) ? String(Math.round(value)) : '');
+
+/**
+ * Built from the scan buffers before anything is allocated for React, so a
+ * steady list publishes nothing at all.
+ */
 const nearbyFingerprint = (
     originLabel: string | null,
     satLocation: RadarSatLocation | null,
-    nearby: RadarNearbySatellite[],
+    data: SatelliteEntry[],
+    rowCount: number,
 ): string => {
-    const rows = nearby
-        .map((entry) => (
-            `${entry.noradId}:${Math.round(entry.distanceKm)}:`
-            + `${entry.azimuthDeg == null ? '' : Math.round(entry.azimuthDeg)}:`
-            + `${entry.elevationDeg == null ? '' : Math.round(entry.elevationDeg)}`
-        ))
-        .join('|');
-    return `${originLabel ?? ''}|${satLocationFingerprint(satLocation)}|${rows}`;
-};
-
-const obtainScanHit = (pool: RadarScanHit[], index: number): RadarScanHit => {
-    const existing = pool[index];
-    if (existing) {
-        return existing;
+    let rows = '';
+    for (let row = 0; row < rowCount; row++) {
+        const satelliteIndex = nearestSatelliteIndices[row];
+        rows += `${FINGERPRINT_ROW_SEPARATOR}${data[satelliteIndex].noradId}`
+            + `${FINGERPRINT_FIELD_SEPARATOR}${Math.round(nearestDistanceKm(satelliteIndex))}`
+            + `${FINGERPRINT_FIELD_SEPARATOR}${roundedAngle(nearestAzimuthDeg[row])}`
+            + `${FINGERPRINT_FIELD_SEPARATOR}${roundedAngle(nearestElevationDeg[row])}`;
     }
-    const created: RadarScanHit = {
-        noradId: 0,
-        name: '',
-        distanceKm: 0,
-        azimuthDeg: null,
-        elevationDeg: null,
-        local: new THREE.Vector3(),
-        earthLocal: new THREE.Vector3(),
-    };
-    pool[index] = created;
-    return created;
+    return `${originLabel ?? ''}${FINGERPRINT_ROW_SEPARATOR}`
+        + `${satLocationFingerprint(satLocation)}${rows}`;
 };
 
 const isFiniteVec3 = (value: THREE.Vector3): boolean =>
     Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
+
+/**
+ * Local-space Euclidean cull followed by a top-K selection: quickselect the
+ * MAX_RESULTS nearest out of up to MAX_VISIBLE_SATELLITES candidates, then sort
+ * only those K. No horizon culling, no frustum drop — radar semantics unchanged.
+ */
+const scanNearestSatellites = (
+    positions: Float32Array,
+    data: SatelliteEntry[],
+    originLocal: THREE.Vector3,
+    excludedNoradId: number | null,
+    satScratch: THREE.Vector3,
+): number => {
+    const rangeSquared = radarRangeSceneUnits * radarRangeSceneUnits;
+    const scannableCount = Math.min(
+        data.length,
+        Math.floor(positions.length / POSITION_COMPONENTS),
+        SCAN_CAPACITY,
+    );
+
+    let candidateCount = 0;
+    for (let i = 0; i < scannableCount; i++) {
+        if (excludedNoradId !== null && data[i].noradId === excludedNoradId) {
+            continue;
+        }
+        const satLocal = readSatellitePosition(positions, i, satScratch);
+        if (!isFiniteVec3(satLocal)) {
+            continue;
+        }
+        const dx = satLocal.x - originLocal.x;
+        const dy = satLocal.y - originLocal.y;
+        const dz = satLocal.z - originLocal.z;
+        const distanceSquared = dx * dx + dy * dy + dz * dz;
+        if (distanceSquared > rangeSquared) {
+            continue;
+        }
+        scanDistanceSquared[i] = distanceSquared;
+        scanCandidateIndices[candidateCount] = i;
+        candidateCount += 1;
+    }
+
+    const take = Math.min(candidateCount, NEAREST_CAPACITY);
+    if (take < candidateCount) {
+        nthElementByDistance(
+            scanCandidateIndices,
+            scanDistanceSquared,
+            0,
+            candidateCount - 1,
+            take - 1,
+        );
+    }
+
+    sortComparatorData = data;
+    for (let row = 0; row < take; row++) {
+        nearestSatelliteIndices[row] = scanCandidateIndices[row];
+    }
+    nearestSatelliteIndices.length = take;
+    nearestSatelliteIndices.sort(compareByDistanceThenNorad);
+    return take;
+};
+
+/**
+ * Guide geometry tracks live satellite positions, so endpoints, range colour
+ * and dash flow are rewritten every frame for the <= MAX_GUIDE_LINES nearest
+ * rows. Only their membership comes from the throttled scan, which can be at
+ * most SCAN_REFRESH_MS stale — invisible on a dash line.
+ */
+const writeFrameGuideLines = (
+    mesh: THREE.Group,
+    scene: THREE.Scene,
+    positions: Float32Array,
+    nearestCount: number,
+    originLocal: THREE.Vector3,
+    satScratch: THREE.Vector3,
+    worldScratch: THREE.Vector3,
+): void => {
+    const showKm = CONFIG.RADAR.GUIDE_SHOW_KM;
+    let guideCount = 0;
+    for (let row = 0; row < nearestCount && guideCount < guideLinePool.length; row++) {
+        const satLocal = readSatellitePosition(positions, nearestSatelliteIndices[row], satScratch);
+        if (!isFiniteVec3(satLocal)) {
+            continue;
+        }
+        const distanceKm = sceneUnitsToKm(satLocal.distanceTo(originLocal));
+        if (distanceKm >= showKm) {
+            break;
+        }
+        const guide = guideLinePool[guideCount];
+        earthPickGroupLocalToWorld(scene, satLocal, worldScratch);
+        guide.local.copy(worldScratch);
+        mesh.worldToLocal(guide.local);
+        guide.distanceKm = distanceKm;
+        guideCount += 1;
+    }
+    writeRadarGuideLines(mesh, guideLinePool, guideCount);
+};
 
 export const useRadar = (
     { sceneRef, cameraRef }: SceneContext,
@@ -119,11 +241,14 @@ export const useRadar = (
 ) => {
     const meshRef = useRef<THREE.Group | null>(null);
     const lastListAtMsRef = useRef(0);
+    const lastScanAtMsRef = useRef(0);
+    const lastRingScaleAtMsRef = useRef(0);
+    const scannedDataRef = useRef<SatelliteEntry[] | null>(null);
+    const nearestCountRef = useRef(0);
     const lastFingerprintRef = useRef('');
     const originScratch = useRef(new THREE.Vector3());
     const satScratch = useRef(new THREE.Vector3());
     const worldUpScratch = useRef(new THREE.Vector3(0, 1, 0));
-    const scanHitsRef = useRef<RadarScanHit[]>([]);
     const lastKnownSatNoradRef = useRef<number | null>(null);
     const lastKnownSatLocalRef = useRef(new THREE.Vector3());
     const hasLastKnownSatLocalRef = useRef(false);
@@ -172,23 +297,54 @@ export const useRadar = (
         setSatLocation(null);
     }, []);
 
+    /**
+     * The published rows cross into React, so they are plain immutable objects
+     * rather than a shared mutable buffer: rows must not change under a rendered
+     * DOM node without a re-render. The allocation is bounded (<= MAX_RESULTS,
+     * at LIST_REFRESH_MS) and it only happens when the fingerprint — computed
+     * from the scan buffers first — actually changed, so a steady list costs
+     * nothing. Nothing here runs per frame.
+     */
     const publishList = useCallback((
         nextLabel: string | null,
-        nextNearby: RadarNearbySatellite[],
+        data: SatelliteEntry[],
+        rowCount: number,
         nextSatLocation: RadarSatLocation | null,
     ) => {
-        const fingerprint = nearbyFingerprint(nextLabel, nextSatLocation, nextNearby);
+        const fingerprint = nearbyFingerprint(nextLabel, nextSatLocation, data, rowCount);
         if (fingerprint === lastFingerprintRef.current) {
             return;
         }
         lastFingerprintRef.current = fingerprint;
+
+        const listed: RadarNearbySatellite[] = [];
+        for (let row = 0; row < rowCount; row++) {
+            const satelliteIndex = nearestSatelliteIndices[row];
+            const noradId = data[satelliteIndex].noradId;
+            const azimuthDeg = nearestAzimuthDeg[row];
+            const elevationDeg = nearestElevationDeg[row];
+            listed.push({
+                noradId,
+                name: satelliteLabel(noradId, namesByNorad),
+                distanceKm: nearestDistanceKm(satelliteIndex),
+                azimuthDeg: Number.isFinite(azimuthDeg) ? azimuthDeg : null,
+                elevationDeg: Number.isFinite(elevationDeg) ? elevationDeg : null,
+            });
+        }
         setSatLocation(nextSatLocation);
-        setNearby(nextNearby);
-    }, []);
+        setNearby(listed);
+    }, [namesByNorad]);
+
+    const publishEmptyList = useCallback((
+        nextLabel: string | null,
+        nextSatLocation: RadarSatLocation | null,
+    ) => {
+        publishList(nextLabel, EMPTY_SATELLITE_DATA, 0, nextSatLocation);
+    }, [publishList]);
 
     const hideRadar = useCallback((mesh: THREE.Group) => {
         mesh.visible = false;
-        writeRadarGuideLines(mesh, [], 0);
+        writeRadarGuideLines(mesh, guideLinePool, 0);
         clearList();
     }, [clearList]);
 
@@ -217,9 +373,18 @@ export const useRadar = (
             return;
         }
 
+        const nowMs = performance.now();
         const hideSceneOverlays = skyInteriorViewRef.current;
         const camera = cameraRef.current;
-        if (camera && !hideSceneOverlays) {
+        // Ring stroke and dash sizing rewrite annulus geometry, so they follow
+        // the scan cadence rather than every frame; the list cadence would be
+        // visibly steppy while dollying.
+        if (
+            camera
+            && !hideSceneOverlays
+            && nowMs - lastRingScaleAtMsRef.current >= CONFIG.RADAR.SCAN_REFRESH_MS
+        ) {
+            lastRingScaleAtMsRef.current = nowMs;
             applyRadarRingVisualScale(mesh, radarRingVisualScale(camera.position.length()));
         }
 
@@ -270,8 +435,8 @@ export const useRadar = (
 
             if (!placed) {
                 mesh.visible = false;
-                writeRadarGuideLines(mesh, [], 0);
-                publishList(nextLabel, [], { name: nextLabel, lat: null, lng: null });
+                writeRadarGuideLines(mesh, guideLinePool, 0);
+                publishEmptyList(nextLabel, { name: nextLabel, lat: null, lng: null });
                 return;
             }
 
@@ -322,97 +487,71 @@ export const useRadar = (
         }
 
         if (!positions || data.length === 0) {
-            writeRadarGuideLines(mesh, [], 0);
-            publishList(nextLabel, [], nextSatLocation);
+            nearestCountRef.current = 0;
+            scannedDataRef.current = null;
+            writeRadarGuideLines(mesh, guideLinePool, 0);
+            publishEmptyList(nextLabel, nextSatLocation);
             return;
         }
 
         const originLocal = mesh.position;
-        const rangeSq = radarRangeSceneUnits * radarRangeSceneUnits;
-        const scanHits = scanHitsRef.current;
-        const count = data.length;
-        let hitCount = 0;
         const lookObserver = lookObserverScratch.current;
 
-        for (let i = 0; i < count; i++) {
-            if (originNoradId !== null && data[i].noradId === originNoradId) {
-                continue;
+        if (
+            data !== scannedDataRef.current
+            || nowMs - lastScanAtMsRef.current >= CONFIG.RADAR.SCAN_REFRESH_MS
+        ) {
+            const scanAt = TIME_RADAR_WORK ? performance.now() : 0;
+            lastScanAtMsRef.current = nowMs;
+            scannedDataRef.current = data;
+            nearestCountRef.current = scanNearestSatellites(
+                positions,
+                data,
+                originLocal,
+                originNoradId,
+                satScratch.current,
+            );
+            if (TIME_RADAR_WORK) {
+                recordThrottledWorkMs(ThrottledWork.RadarScan, performance.now() - scanAt);
             }
-
-            const idx = i * POSITION_COMPONENTS;
-            if (idx + 2 >= positions.length) {
-                break;
-            }
-
-            const satLocal = readSatellitePosition(positions, i, satScratch.current);
-            if (!isFiniteVec3(satLocal)) {
-                continue;
-            }
-
-            const dx = satLocal.x - originLocal.x;
-            const dy = satLocal.y - originLocal.y;
-            const dz = satLocal.z - originLocal.z;
-            const distSq = dx * dx + dy * dy + dz * dz;
-            if (distSq > rangeSq) {
-                continue;
-            }
-
-            const hit = obtainScanHit(scanHits, hitCount);
-            const noradId = data[i].noradId;
-            hit.noradId = noradId;
-            hit.name = satelliteLabel(noradId, namesByNorad);
-            hit.distanceKm = sceneUnitsToKm(Math.sqrt(distSq));
-            hit.azimuthDeg = null;
-            hit.elevationDeg = null;
-            hit.earthLocal.copy(satLocal);
-            hitCount += 1;
         }
 
-        const ranked = scanHits.slice(0, hitCount);
-        ranked.sort((left, right) => left.distanceKm - right.distanceKm);
-
+        const nearestCount = nearestCountRef.current;
         if (hideSceneOverlays) {
-            writeRadarGuideLines(mesh, [], 0);
+            writeRadarGuideLines(mesh, guideLinePool, 0);
         } else {
-            const showKm = CONFIG.RADAR.GUIDE_SHOW_KM;
-            const maxGuides = CONFIG.RADAR.MAX_GUIDE_LINES;
-            let guideCount = 0;
-            const guideWorld = guideWorldScratch.current;
-            for (let i = 0; i < ranked.length && guideCount < maxGuides; i++) {
-                if (ranked[i].distanceKm >= showKm) {
-                    break;
-                }
-                earthPickGroupLocalToWorld(scene, ranked[i].earthLocal, guideWorld);
-                ranked[i].local.copy(guideWorld);
-                mesh.worldToLocal(ranked[i].local);
-                guideCount += 1;
-            }
-            writeRadarGuideLines(mesh, ranked, guideCount);
+            writeFrameGuideLines(
+                mesh,
+                scene,
+                positions,
+                nearestCount,
+                originLocal,
+                satScratch.current,
+                guideWorldScratch.current,
+            );
         }
 
-        const now = performance.now();
         const listIsFresh = lastFingerprintRef.current !== '';
-        if (listIsFresh && now - lastListAtMsRef.current < CONFIG.RADAR.LIST_REFRESH_MS) {
+        if (listIsFresh && nowMs - lastListAtMsRef.current < CONFIG.RADAR.LIST_REFRESH_MS) {
             return;
         }
-        lastListAtMsRef.current = now;
+        lastListAtMsRef.current = nowMs;
 
-        const listedCount = Math.min(ranked.length, CONFIG.RADAR.MAX_RESULTS);
-        const listed: RadarNearbySatellite[] = [];
-        for (let i = 0; i < listedCount; i++) {
-            const hit = ranked[i];
-            const look = lookAnglesFromEarthPickLocal(lookObserver, hit.earthLocal);
-            hit.azimuthDeg = look?.azimuthDeg ?? null;
-            hit.elevationDeg = look?.elevationDeg ?? null;
-            listed.push({
-                noradId: hit.noradId,
-                name: hit.name,
-                distanceKm: hit.distanceKm,
-                azimuthDeg: hit.azimuthDeg,
-                elevationDeg: hit.elevationDeg,
-            });
+        const publishAt = TIME_RADAR_WORK ? performance.now() : 0;
+        for (let row = 0; row < nearestCount; row++) {
+            const satLocal = readSatellitePosition(
+                positions,
+                nearestSatelliteIndices[row],
+                satScratch.current,
+            );
+            const look = lookAnglesFromEarthPickLocal(lookObserver, satLocal);
+            nearestAzimuthDeg[row] = look?.azimuthDeg ?? Number.NaN;
+            nearestElevationDeg[row] = look?.elevationDeg ?? Number.NaN;
         }
-        publishList(nextLabel, listed, nextSatLocation);
+        publishList(nextLabel, data, nearestCount, nextSatLocation);
+        if (TIME_RADAR_WORK) {
+            recordThrottledWorkMs(ThrottledWork.RadarListPublish, performance.now() - publishAt);
+        }
     }, [
         enabled,
         origin,
@@ -426,6 +565,7 @@ export const useRadar = (
         satelliteDataRef,
         hideRadar,
         publishList,
+        publishEmptyList,
         rememberSatelliteLocal,
         copyRememberedSatelliteLocal,
     ]);

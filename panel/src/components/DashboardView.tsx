@@ -16,6 +16,7 @@ import {
     isConflict,
     isUnauthorized,
     triggerSync,
+    triggerTransmitterSync,
     type HealthPayload,
     type SatelliteGroupInfo,
     type SyncStatusResponse,
@@ -91,13 +92,14 @@ export default function DashboardView({
     }, [loadData]);
 
     // Adaptive polling interval based on sync state
+    const isAnySyncRunning = sync?.running === true || sync?.transmitters?.running === true;
     useEffect(() => {
-        const intervalMs = sync?.running === true ? POLL_RUNNING_INTERVAL_MS : POLL_IDLE_INTERVAL_MS;
+        const intervalMs = isAnySyncRunning ? POLL_RUNNING_INTERVAL_MS : POLL_IDLE_INTERVAL_MS;
         const timer = window.setInterval(() => {
             void loadData();
         }, intervalMs);
         return () => window.clearInterval(timer);
-    }, [loadData, sync?.running]);
+    }, [loadData, isAnySyncRunning]);
 
     const progressPercent = useMemo(() => {
         const progress = sync?.currentProgress;
@@ -165,6 +167,34 @@ export default function DashboardView({
             setBusy(false);
         }
     }
+
+    // SatNOGS transmitters are a separate upstream and a separate table, so this
+    // runs independently of the Celestrak engine and keeps its own busy flag.
+    const [transmitterBusy, setTransmitterBusy] = useState(false);
+
+    async function handleRunTransmitterSync() {
+        setTransmitterBusy(true);
+        setError(null);
+        try {
+            await triggerTransmitterSync();
+            await loadData();
+        } catch (caught) {
+            if (isUnauthorized(caught)) {
+                onUnauthorized();
+                return;
+            }
+            if (isConflict(caught)) {
+                setError('A transmitter ingestion cycle is currently in progress.');
+                await loadData();
+                return;
+            }
+            setError(caught instanceof Error ? caught.message : 'Transmitter sync execution failed');
+        } finally {
+            setTransmitterBusy(false);
+        }
+    }
+
+    const isTransmitterSyncRunning = sync?.transmitters?.running === true || transmitterBusy;
 
     const utcClockString = formatUtcClock(currentTime);
 
@@ -237,6 +267,9 @@ export default function DashboardView({
                             onTriggerSync={handleRunSync}
                             onTriggerBatchSync={handleRunBatchSync}
                             onRefresh={loadData}
+                            transmitters={sync?.transmitters ?? null}
+                            isTransmitterSyncRunning={isTransmitterSyncRunning}
+                            onTriggerTransmitterSync={handleRunTransmitterSync}
                         />
                     )}
 
