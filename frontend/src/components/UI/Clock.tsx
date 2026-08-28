@@ -18,6 +18,7 @@ import {
 import {
     SCENE_CLOCK_PAUSE_RATE,
     formatSceneClockRate,
+    isSceneClockLive,
     type SceneClockRate,
 } from '../Map/ThreeScene/hooks/useSceneClock';
 
@@ -28,8 +29,6 @@ const LIVE_LABEL = 'LIVE';
 const PAUSE_LABEL = 'Pause';
 const SIMULATION_LABEL = 'SIMULATION';
 const PRESET_RATES = CONFIG.SCENE_CLOCK.RATES;
-const LIVE_RATE = CONFIG.SCENE_CLOCK.LIVE_RATE;
-
 interface ClockProps {
     isCompact: boolean;
     time: Date;
@@ -140,7 +139,7 @@ const Clock: React.FC<ClockProps> = ({
     coordinateLabel,
 }) => {
     const [isSpeedOpen, setIsSpeedOpen] = useState(false);
-    const isLive = liveTracking && !paused && rate === LIVE_RATE;
+    const isLive = isSceneClockLive(rate, paused, liveTracking);
     const activePreset: SceneClockRate = paused ? SCENE_CLOCK_PAUSE_RATE : rate;
     const speedIndicator = paused
         ? <Pause size={HUD_CLOCK.ICON_SIZE_PX} aria-hidden />

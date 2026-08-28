@@ -22,7 +22,7 @@ import { useSelectedOverlayVisibility } from './components/Map/ThreeScene/hooks/
 
 const SEARCH_RESULT_LIMIT = CONFIG.SEARCH.RESULT_LIMIT;
 const SEARCH_MIN_QUERY_LENGTH = CONFIG.SEARCH.MIN_QUERY_LENGTH;
-const SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_DEBOUNCE_MS = CONFIG.SEARCH.DEBOUNCE_MS;
 const SEARCH_LOAD_ERROR_MESSAGE = 'Failed to load satellites.';
 const SEARCH_HINT_COLOR = HUD_COLORS.TEXT_MUTED;
 const SEARCH_INPUT_MARGIN_BOTTOM_PX = 10;
@@ -56,7 +56,7 @@ function App() {
   >(undefined);
   const [focusSatellite, setFocusSatellite] = useState<(() => void) | undefined>(undefined);
   const [setRadarTarget, setSetRadarTarget] = useState<((noradId: number) => void) | undefined>(undefined);
-  const [findPasses, setFindPasses] = useState<((noradId: number) => void) | undefined>(undefined);
+  const [findPasses, setFindPasses] = useState<((satellite: Satellite) => void) | undefined>(undefined);
   const [isMapReady, setIsMapReady] = useState(false);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>('scene');
   const [satFetchFailed, setSatFetchFailed] = useState(false);
@@ -82,7 +82,7 @@ function App() {
     setSetRadarTarget(() => handler);
   }, []);
 
-  const handleFindPassesReady = useCallback((handler: (noradId: number) => void) => {
+  const handleFindPassesReady = useCallback((handler: (satellite: Satellite) => void) => {
     setFindPasses(() => handler);
   }, []);
 

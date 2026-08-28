@@ -96,7 +96,7 @@ interface SatelliteInfoProps {
     viewHref?: string;
     onFocus?: () => void;
     onSetRadarTarget?: (noradId: number) => void;
-    onFindPasses?: (noradId: number) => void;
+    onFindPasses?: (satellite: Satellite) => void;
     overlayVisibility?: SelectedOverlayVisibility;
     onOverlayToggle?: (id: SelectedOverlayId) => void;
 }
@@ -384,7 +384,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                 </CardActionButton>
                 <CardActionButton
                     disabled={!canFindPasses}
-                    onClick={() => onFindPasses?.(satellite.noradId)}
+                    onClick={() => onFindPasses?.(satellite)}
                 >
                     {FIND_PASSES_LABEL}
                 </CardActionButton>

@@ -85,7 +85,7 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
                     width: `${HUD_DOCK.TAB_WIDTH_PX}px`,
                     minWidth: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
                     minHeight: `${HUD_DOCK.TAB_MIN_HEIGHT_PX}px`,
-                    alignSelf: 'center',
+                    alignSelf: HUD_DOCK.TAB_ALIGN_SELF,
                     background: HUD_COLORS.SURFACE,
                     backdropFilter: `blur(${TOOLBAR.STRIP_BLUR_PX}px)`,
                     borderTop: `1px solid ${HUD_COLORS.BORDER_MUTED}`,

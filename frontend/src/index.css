@@ -18,6 +18,8 @@
   --hud-search-width: min(320px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   --hud-search-top: calc(16px + env(safe-area-inset-top, 0px));
   --hud-search-z: 1100;
+  --hud-panel-wide-width: min(640px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  --hud-panel-wide-z: 1050;
   --hud-name-size: 13px;
   --hud-title-size: 11px;
 

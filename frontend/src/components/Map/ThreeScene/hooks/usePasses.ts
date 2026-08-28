@@ -10,27 +10,24 @@ import {
 import type { ObserverLocation } from '../tools/types';
 
 export interface PassesResult {
-    target: Satellite | null;
     passes: SatellitePass[];
     tleEpochAgeDays: number | null;
     isStaleTle: boolean;
 }
 
 const EMPTY_RESULT: PassesResult = {
-    target: null,
     passes: [],
     tleEpochAgeDays: null,
     isStaleTle: false,
 };
 
 /**
- * Single pinned NORAD against the station snapshot. Reads the full filtered
- * catalog rather than the LOD-displayed set, so the target only disappears when
- * the user drops its group.
+ * Geometric passes for one pinned satellite record against the station
+ * snapshot. The caller owns the record, so the result is independent of which
+ * groups are currently loaded.
  */
 export const usePasses = (
-    targetNoradId: number | null,
-    satellites: Satellite[],
+    target: Satellite | null,
     homePosition: ObserverLocation | null,
     minElevationDeg: number,
     spanMs: number,
@@ -38,10 +35,6 @@ export const usePasses = (
     sceneTimeMsRef: MutableRefObject<number>,
 ): PassesResult => {
     const [result, setResult] = useState<PassesResult>(EMPTY_RESULT);
-
-    const target = targetNoradId == null
-        ? null
-        : satellites.find((entry) => entry.noradId === targetNoradId) ?? null;
 
     useEffect(() => {
         if (!enabled || !target || !homePosition) {
@@ -53,7 +46,6 @@ export const usePasses = (
             const nowMs = sceneTimeMsRef.current;
             const ageDays = tleEpochAgeDays(target, nowMs);
             setResult({
-                target,
                 passes: findSatellitePasses(target, homePosition, {
                     fromMs: nowMs,
                     spanMs,

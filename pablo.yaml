@@ -51,7 +51,7 @@ profiles:
     type: docker
     git:
         repo: "https://git.lysep.com/septillioner/toolenmapv2.git"
-        branch: "main"
+        branch: "master"
     environments:
         api:
             remote:

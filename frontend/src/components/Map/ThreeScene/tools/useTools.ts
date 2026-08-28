@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { CONFIG } from '../../../../config';
+import type { Satellite } from '../../../../types/satellite';
 import { createToolOverlayHost, disposeToolOverlayHost } from './createToolOverlayHost';
 import {
     HOME_TOOL_ORIGIN,
@@ -26,7 +27,9 @@ export const useTools = (
     const [observer, setObserver] = useState<ObserverContext | null>(null);
     const [homePosition, setHomePositionState] = useState<ObserverLocation | null>(null);
     const [radarTarget, setRadarTarget] = useState<ToolOrigin | null>(null);
-    const [passesTargetNoradId, setPassesTargetNoradId] = useState<number | null>(null);
+    // The whole record, not a NORAD id: the target may come from panel search
+    // and must survive the user dropping its group from the visible catalog.
+    const [passesTarget, setPassesTargetState] = useState<Satellite | null>(null);
     const observerRef = useRef(observer);
     observerRef.current = observer;
     const overlayHostRef = useRef<THREE.Group | null>(null);
@@ -93,12 +96,16 @@ export const useTools = (
         });
     }, []);
 
-    const setPassesTarget = useCallback((noradId: number) => {
-        setPassesTargetNoradId(noradId);
+    const setPassesTarget = useCallback((satellite: Satellite) => {
+        setPassesTargetState(satellite);
     }, []);
 
-    const openPassesForSatellite = useCallback((noradId: number) => {
-        setPassesTargetNoradId(noradId);
+    const clearPassesTarget = useCallback(() => {
+        setPassesTargetState(null);
+    }, []);
+
+    const openPassesForSatellite = useCallback((satellite: Satellite) => {
+        setPassesTargetState(satellite);
         setActiveToolId('passes');
     }, [setActiveToolId]);
 
@@ -131,16 +138,18 @@ export const useTools = (
     return {
         radarTarget,
         homePosition,
-        passesTargetNoradId,
+        passesTarget,
         observer,
         overlayHostRef,
-        isToolHudOpen: activeToolId !== 'none',
+        // Passes lives in its own wide draggable panel, not the toolbar sheet.
+        isToolHudOpen: activeToolId === 'radar',
         activateTool,
         setRadarTargetToSatellite,
         setRadarTargetToHome,
         setHomePosition,
         setHomePositionIfUnset,
         setPassesTarget,
+        clearPassesTarget,
         openPassesForSatellite,
         setObserverFromClick,
         setObserverLocation,

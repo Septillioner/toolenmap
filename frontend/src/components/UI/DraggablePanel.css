@@ -17,6 +17,18 @@
     touch-action: manipulation;
 }
 
+/* Table-sized shell: below the search panel so search always stays reachable. */
+.draggable-panel--wide {
+    left: calc(50% - (var(--hud-panel-wide-width) / 2));
+    width: var(--hud-panel-wide-width);
+    max-height: min(80vh, calc(100dvh - 6rem - env(safe-area-inset-bottom, 0px)));
+    z-index: var(--hud-panel-wide-z);
+}
+
+.draggable-panel--wide .panel-content {
+    max-height: min(60vh, calc(100dvh - 12rem - env(safe-area-inset-bottom, 0px)));
+}
+
 .panel-header {
     padding: 12px 15px;
     background: var(--hud-header-fill);

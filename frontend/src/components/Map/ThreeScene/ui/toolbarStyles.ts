@@ -208,6 +208,9 @@ export const HUD_OVERLAY_LEGEND = {
 export const HUD_DOCK = {
     EDGE_INSET_PX: TOOLBAR.BOTTOM_OFFSET,
     TAB_WIDTH_PX: TOOLBAR.BUTTON_SIZE,
+    // Toggle sits in the bottom-right corner; the dock's own edge inset keeps it
+    // clear of the viewport edge and the panel keeps it clear of the open dock.
+    TAB_ALIGN_SELF: 'flex-end',
     TAB_MIN_HEIGHT_PX: 80,
     TAB_ICON_SIZE_PX: TOOLBAR.ICON_SIZE,
     TAB_CHEVRON_SIZE_PX: 14,

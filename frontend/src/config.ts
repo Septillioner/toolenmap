@@ -72,8 +72,41 @@ const ANIMATION_POV_OBSERVER_PITCH_MIN = ANIMATION_POV_PITCH_MIN;
 const ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG = 55;
 const ANIMATION_POV_OBSERVER_DEFAULT_PITCH =
     ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG * DEG_TO_RAD;
-const ANIMATION_POV_OBSERVER_FOV = 80;
+const ANIMATION_POV_OBSERVER_FOV = 70;
 const ANIMATION_POV_LOOK_SPEED = CONTROLS_ROTATE_SPEED_FAR;
+
+// First-person HUD overlay (observer-sky and satellite-nadir hosts).
+// Readouts publish on an interval; the rAF path only writes DOM transforms.
+const POV_HUD_REFRESH_MS = 250;
+const POV_HUD_PASS_REFRESH_MS = 15_000;
+const POV_HUD_PASS_SPAN_MS = 6 * 60 * 60 * 1000;
+const POV_HUD_PASS_MAX_RESULTS = 2;
+const POV_HUD_RANGE_RATE_SAMPLE_MS = 1000;
+const POV_HUD_RANGE_RATE_DEADBAND_KM_S = 0.02;
+const POV_HUD_GROUND_SPEED_SAMPLE_MS = 500;
+// Compass band: how much azimuth fits across the strip, and tick spacing.
+const POV_HUD_COMPASS_SPAN_DEG = 120;
+const POV_HUD_COMPASS_TICK_STEP_DEG = 15;
+const POV_HUD_COMPASS_HEIGHT_PX = 26;
+const POV_HUD_COMPASS_MAX_WIDTH_PX = 520;
+const POV_HUD_COMPASS_TOP_PX = 16;
+// Elevation ladder on the right edge: horizon to zenith.
+const POV_HUD_ELEVATION_MIN_DEG = 0;
+const POV_HUD_ELEVATION_MAX_DEG = 90;
+const POV_HUD_ELEVATION_TICK_STEP_DEG = 15;
+const POV_HUD_ELEVATION_HEIGHT_PX = 220;
+const POV_HUD_ELEVATION_WIDTH_PX = 46;
+const POV_HUD_ELEVATION_EDGE_INSET_PX = 16;
+const POV_HUD_TARGET_BLOCK_OFFSET_PX = 26;
+const POV_HUD_STATUS_BOTTOM_PX = 16;
+const POV_HUD_RETICLE_LOCKED_SCALE = 1.35;
+// Off-screen indicator: pinned inside this inset, faded out as it reaches the reticle.
+const POV_HUD_INDICATOR_EDGE_INSET_PX = 56;
+const POV_HUD_INDICATOR_SIZE_PX = 20;
+const POV_HUD_INDICATOR_MERGE_DEG = 10;
+const POV_HUD_INDICATOR_MIN_OPACITY = 0;
+const POV_HUD_INDICATOR_MAX_OPACITY = 1;
+const POV_HUD_INDICATOR_DIRECTION_EPS = 1e-6;
 
 // Observer-sky gyro: DeviceOrientation → az/el. Look is device −Z (out the back).
 const GYRO_FULL_TURN_DEG = 360;
@@ -189,6 +222,21 @@ const PASSES_REFINE_ITERATIONS = 8;
 const PASSES_TCA_ITERATIONS = 20;
 const PASSES_MIN_ELEVATION_OPTIONS_DEG = [0, 5, 10, 20, 30] as const;
 const PASSES_SPAN_OPTIONS_MS = [MS_PER_DAY, 3 * MS_PER_DAY, 7 * MS_PER_DAY] as const;
+// Wide draggable panel, not the 300px tool sheet: the pass table needs room for
+// AOS, max elevation, duration, three azimuths and LOS on one line.
+const PASSES_PANEL_WIDTH_PX = 640;
+const PASSES_DEFAULT_SORT_KEY = 'aos' as const;
+const PASSES_DEFAULT_SORT_DIRECTION = 'asc' as const;
+// Elevation bar is drawn against the zenith, so a pass straight overhead fills it.
+const PASSES_ELEVATION_BAR_MAX_DEG = 90;
+// Below this the countdown switches from "2h 14m" to a running "4:12".
+const PASSES_HERO_COUNTDOWN_MINUTE_THRESHOLD_MS = MS_PER_HOUR;
+const PASSES_COMPASS_POINTS = [
+    'N', 'NNE', 'NE', 'ENE',
+    'E', 'ESE', 'SE', 'SSE',
+    'S', 'SSW', 'SW', 'WSW',
+    'W', 'WNW', 'NW', 'NNW',
+] as const;
 
 // List safety cap after RANGE_KM cull, nearest-first. Not the HUD viewport.
 const RADAR_MAX_RESULTS = 512;
@@ -468,6 +516,39 @@ export const CONFIG = {
         VIDEO_OPACITY: POV_CAMERA_VIDEO_OPACITY,
     },
 
+    // First-person HUD overlay. Two distinct hosts (observer-sky pass HUD,
+    // satellite-nadir flight telemetry) share these layout/refresh tokens.
+    // Not AR: the phone lens FOV is never matched to POV_OBSERVER_FOV.
+    POV_HUD: {
+        REFRESH_MS: POV_HUD_REFRESH_MS,
+        PASS_REFRESH_MS: POV_HUD_PASS_REFRESH_MS,
+        PASS_SPAN_MS: POV_HUD_PASS_SPAN_MS,
+        PASS_MAX_RESULTS: POV_HUD_PASS_MAX_RESULTS,
+        RANGE_RATE_SAMPLE_MS: POV_HUD_RANGE_RATE_SAMPLE_MS,
+        RANGE_RATE_DEADBAND_KM_S: POV_HUD_RANGE_RATE_DEADBAND_KM_S,
+        GROUND_SPEED_SAMPLE_MS: POV_HUD_GROUND_SPEED_SAMPLE_MS,
+        COMPASS_SPAN_DEG: POV_HUD_COMPASS_SPAN_DEG,
+        COMPASS_TICK_STEP_DEG: POV_HUD_COMPASS_TICK_STEP_DEG,
+        COMPASS_HEIGHT_PX: POV_HUD_COMPASS_HEIGHT_PX,
+        COMPASS_MAX_WIDTH_PX: POV_HUD_COMPASS_MAX_WIDTH_PX,
+        COMPASS_TOP_PX: POV_HUD_COMPASS_TOP_PX,
+        ELEVATION_MIN_DEG: POV_HUD_ELEVATION_MIN_DEG,
+        ELEVATION_MAX_DEG: POV_HUD_ELEVATION_MAX_DEG,
+        ELEVATION_TICK_STEP_DEG: POV_HUD_ELEVATION_TICK_STEP_DEG,
+        ELEVATION_HEIGHT_PX: POV_HUD_ELEVATION_HEIGHT_PX,
+        ELEVATION_WIDTH_PX: POV_HUD_ELEVATION_WIDTH_PX,
+        ELEVATION_EDGE_INSET_PX: POV_HUD_ELEVATION_EDGE_INSET_PX,
+        TARGET_BLOCK_OFFSET_PX: POV_HUD_TARGET_BLOCK_OFFSET_PX,
+        STATUS_BOTTOM_PX: POV_HUD_STATUS_BOTTOM_PX,
+        RETICLE_LOCKED_SCALE: POV_HUD_RETICLE_LOCKED_SCALE,
+        INDICATOR_EDGE_INSET_PX: POV_HUD_INDICATOR_EDGE_INSET_PX,
+        INDICATOR_SIZE_PX: POV_HUD_INDICATOR_SIZE_PX,
+        INDICATOR_MERGE_DEG: POV_HUD_INDICATOR_MERGE_DEG,
+        INDICATOR_MIN_OPACITY: POV_HUD_INDICATOR_MIN_OPACITY,
+        INDICATOR_MAX_OPACITY: POV_HUD_INDICATOR_MAX_OPACITY,
+        INDICATOR_DIRECTION_EPS: POV_HUD_INDICATOR_DIRECTION_EPS,
+    },
+
     // Local az/el dome at the geographic observer while skyInteriorView is on.
     // Azimuth from north toward east; elevation from the horizon; el < 0 omitted.
     SKY_GRID: {
@@ -494,6 +575,7 @@ export const CONFIG = {
     SEARCH: {
         RESULT_LIMIT: sharedConstants.SEARCH_RESULT_LIMIT,
         MIN_QUERY_LENGTH: sharedConstants.SEARCH_QUERY_MIN_LENGTH,
+        DEBOUNCE_MS: 300,
     },
 
     RADAR: {
@@ -619,6 +701,12 @@ export const CONFIG = {
         MAX_RESULTS: 60,
         REFRESH_MS: 30_000,
         STALE_TLE_DAYS: 14,
+        PANEL_WIDTH_PX: PASSES_PANEL_WIDTH_PX,
+        DEFAULT_SORT_KEY: PASSES_DEFAULT_SORT_KEY,
+        DEFAULT_SORT_DIRECTION: PASSES_DEFAULT_SORT_DIRECTION,
+        ELEVATION_BAR_MAX_DEG: PASSES_ELEVATION_BAR_MAX_DEG,
+        HERO_COUNTDOWN_MINUTE_THRESHOLD_MS: PASSES_HERO_COUNTDOWN_MINUTE_THRESHOLD_MS,
+        COMPASS_POINTS: PASSES_COMPASS_POINTS,
     },
 
     SCENE_CLOCK: {

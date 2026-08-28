@@ -12,6 +12,13 @@ const MAX_FRAME_DELTA_MS = CONFIG.SCENE_CLOCK.MAX_FRAME_DELTA_MS;
 
 export const formatSceneClockRate = (rate: number): string => `${rate}x`;
 
+/** Live means real time: tracking on, not paused, and running at 1x. */
+export const isSceneClockLive = (
+    rate: number,
+    paused: boolean,
+    liveTracking: boolean,
+): boolean => liveTracking && !paused && rate === LIVE_RATE;
+
 export const useSceneClock = () => {
     const timeMsRef = useRef(Date.now());
     const lastWallMsRef = useRef<number | null>(null);

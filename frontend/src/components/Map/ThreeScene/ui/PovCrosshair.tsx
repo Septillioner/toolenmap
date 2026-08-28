@@ -1,13 +1,19 @@
 import type { CSSProperties } from 'react';
-import { HUD_POV_CROSSHAIR, HUD_STACK } from './toolbarStyles';
+import { CONFIG } from '../../../../config';
+import { HUD_COLORS, HUD_POV_CROSSHAIR, HUD_STACK } from './toolbarStyles';
 
-const armBase = (): CSSProperties => ({
+interface PovCrosshairProps {
+    /** Lock POV engaged on a target: the reticle turns accent blue. */
+    isLocked?: boolean;
+}
+
+const armBase = (isLocked: boolean): CSSProperties => ({
     position: 'absolute',
-    background: HUD_POV_CROSSHAIR.COLOR,
+    background: isLocked ? HUD_COLORS.ACCENT : HUD_POV_CROSSHAIR.COLOR,
     opacity: HUD_POV_CROSSHAIR.OPACITY,
 });
 
-const PovCrosshair = () => (
+const PovCrosshair = ({ isLocked = false }: PovCrosshairProps) => (
     <div
         aria-hidden="true"
         style={{
@@ -25,11 +31,14 @@ const PovCrosshair = () => (
                 position: 'relative',
                 width: HUD_POV_CROSSHAIR.ARM_LENGTH_PX,
                 height: HUD_POV_CROSSHAIR.ARM_LENGTH_PX,
+                transform: isLocked
+                    ? `scale(${CONFIG.POV_HUD.RETICLE_LOCKED_SCALE})`
+                    : undefined,
             }}
         >
             <div
                 style={{
-                    ...armBase(),
+                    ...armBase(isLocked),
                     left: 0,
                     top: '50%',
                     width: '100%',
@@ -39,7 +48,7 @@ const PovCrosshair = () => (
             />
             <div
                 style={{
-                    ...armBase(),
+                    ...armBase(isLocked),
                     top: 0,
                     left: '50%',
                     width: HUD_POV_CROSSHAIR.ARM_THICKNESS_PX,

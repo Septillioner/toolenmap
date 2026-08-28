@@ -18,7 +18,7 @@ import { useShareableCameraView } from '../../../hooks/useShareableCameraView';
 import { useThreeScene } from './hooks/useThreeScene';
 import { resetToOpeningCameraFraming } from './Controls';
 import { useSatellites, type SatelliteLodDrive } from './hooks/useSatellites';
-import { useSceneClock } from './hooks/useSceneClock';
+import { isSceneClockLive, useSceneClock } from './hooks/useSceneClock';
 import { useInteraction } from './hooks/useInteraction';
 import { useCameraAnimation, type HomeFocusRequest } from './hooks/useCameraAnimation';
 import { useFollowSatellite } from './hooks/useFollowSatellite';
@@ -29,6 +29,8 @@ import { useRadar } from './hooks/useRadar';
 import { useHomeMarker } from './hooks/useHomeMarker';
 import { usePasses } from './hooks/usePasses';
 import { useSkyGrid } from './hooks/useSkyGrid';
+import { usePovHud } from './hooks/usePovHud';
+import { usePovPasses } from './hooks/usePovPasses';
 import { useSelectionRing } from './hooks/useSelectionRing';
 import { useSelectedFootprint } from './hooks/useSelectedFootprint';
 import { useSelectedNadir } from './hooks/useSelectedNadir';
@@ -42,9 +44,12 @@ import { useTools } from './tools/useTools';
 import type { ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
 import PovCrosshair from './ui/PovCrosshair';
+import ObserverPovHud from './ui/pov/ObserverPovHud';
+import SatellitePovHud from './ui/pov/SatellitePovHud';
+import OffscreenTargetIndicator from './ui/pov/OffscreenTargetIndicator';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
-import PassesHud from './ui/PassesHud';
+import PassesPanel from './ui/PassesPanel';
 import type { LocationStatus } from './ui/RadarHud';
 import SatelliteGroupSidebar, { type SatelliteListStatus } from './ui/SatelliteGroupSidebar';
 import Clock from '../../UI/Clock';
@@ -116,7 +121,7 @@ interface ThreeSceneProps {
     inboundGeneration: number;
     onSatelliteFocusReady?: (focusSatellite: () => void) => void;
     onSetRadarTargetReady?: (setRadarTarget: (noradId: number) => void) => void;
-    onFindPassesReady?: (findPasses: (noradId: number) => void) => void;
+    onFindPassesReady?: (findPasses: (satellite: Satellite) => void) => void;
     overlayVisibility: SelectedOverlayVisibility;
 }
 
@@ -273,7 +278,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const {
         radarTarget,
         homePosition,
-        passesTargetNoradId,
+        passesTarget,
         observer,
         overlayHostRef,
         isToolHudOpen,
@@ -281,6 +286,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         setRadarTargetToSatellite,
         setHomePosition,
         setHomePositionIfUnset,
+        setPassesTarget,
+        clearPassesTarget,
         openPassesForSatellite,
         setObserverFromClick,
         setObserverLocation,
@@ -392,6 +399,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         markEarthAsOrbitTarget,
         markSatelliteAsOrbitTarget,
         skyInteriorViewRef,
+        povLookRef,
         isSkyInteriorView,
         isPovLookLocked,
         setPovLookLocked,
@@ -493,6 +501,33 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     );
     const updateSkyGridRef = useRef(updateSkyGrid);
     updateSkyGridRef.current = updateSkyGrid;
+
+    const povTargetSatellite = isSelectedInVisibleSet ? (selectedSatellite ?? null) : null;
+    const povPassesRef = usePovPasses(
+        povTargetSatellite,
+        homePosition ?? observer,
+        isSkyInteriorView,
+        sceneTimeMsRef,
+    );
+    const {
+        updatePovHud,
+        observerSnapshot: povObserverSnapshot,
+        satelliteSnapshot: povSatelliteSnapshot,
+        indicatorLabel: povIndicatorLabel,
+        indicatorWriterRef: povIndicatorWriterRef,
+    } = usePovHud(sceneContext, satelliteContext, {
+        cameraOrbitMode,
+        skyInteriorViewRef,
+        povLookRef,
+        observer,
+        selectedSatellite: selectedSatellite ?? null,
+        isSelectedInVisibleSet,
+        passesRef: povPassesRef,
+        sceneTimeMsRef,
+    });
+    const updatePovHudRef = useRef(updatePovHud);
+    updatePovHudRef.current = updatePovHud;
+    const isSceneClockLiveNow = isSceneClockLive(sceneRate, scenePaused, liveTracking);
 
     const overlayVisibilityRef = useRef(overlayVisibility);
     overlayVisibilityRef.current = overlayVisibility;
@@ -687,8 +722,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     ]);
 
     const passesResult = usePasses(
-        passesTargetNoradId,
-        filteredSatellites,
+        passesTarget,
         homePosition,
         passesMinElevationDeg,
         passesSpanMs,
@@ -848,6 +882,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             }
 
             applyOrbitLookRef.current();
+            updatePovHudRef.current();
             if (TIME_ANIMATION_STAGES) {
                 stageStart = markFrameStage(FrameStage.OrbitLook, stageStart);
             }
@@ -1033,7 +1068,34 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
             {!selectedSatellite && <AttributionStrip isCompact={isCompact} />}
 
-            {cameraOrbitMode === CameraOrbitMode.Pov && <PovCrosshair />}
+            {cameraOrbitMode === CameraOrbitMode.Pov && (
+                <PovCrosshair isLocked={isPovLookLocked} />
+            )}
+
+            {cameraOrbitMode === CameraOrbitMode.Pov && isSkyInteriorView && (
+                <>
+                    <ObserverPovHud
+                        snapshot={povObserverSnapshot}
+                        isCompact={isCompact}
+                        isGyroEnabled={isGyroEnabled}
+                        isLockEngaged={isPovLookLocked}
+                        isCameraEnabled={isCameraEnabled}
+                        isLive={isSceneClockLiveNow}
+                    />
+                    <OffscreenTargetIndicator
+                        label={povIndicatorLabel}
+                        writerRef={povIndicatorWriterRef}
+                    />
+                </>
+            )}
+
+            {cameraOrbitMode === CameraOrbitMode.Pov && !isSkyInteriorView && (
+                <SatellitePovHud
+                    snapshot={povSatelliteSnapshot}
+                    isCompact={isCompact}
+                    isLive={isSceneClockLiveNow}
+                />
+            )}
 
             <MapToolbar
                 hudRootRef={hudRootRef}
@@ -1117,19 +1179,20 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 />
             )}
 
-            {activeToolId === 'passes' && (
-                <PassesHud
-                    result={passesResult}
-                    homePosition={homePosition}
-                    targetNoradId={passesTargetNoradId}
-                    minElevationDeg={passesMinElevationDeg}
-                    onMinElevationChange={setPassesMinElevationDeg}
-                    spanMs={passesSpanMs}
-                    onSpanChange={setPassesSpanMs}
-                    onPassClick={handleRadarNearbyClick}
-                    onClose={() => activateTool('passes')}
-                />
-            )}
+            <PassesPanel
+                isOpen={activeToolId === 'passes'}
+                result={passesResult}
+                target={passesTarget}
+                homePosition={homePosition}
+                nowMs={sceneClock.displayTime.getTime()}
+                onTargetPick={setPassesTarget}
+                onTargetClear={clearPassesTarget}
+                minElevationDeg={passesMinElevationDeg}
+                onMinElevationChange={setPassesMinElevationDeg}
+                spanMs={passesSpanMs}
+                onSpanChange={setPassesSpanMs}
+                onClose={() => activateTool('passes')}
+            />
 
             <SatelliteGroupSidebar
                 activeGroups={activeGroups}

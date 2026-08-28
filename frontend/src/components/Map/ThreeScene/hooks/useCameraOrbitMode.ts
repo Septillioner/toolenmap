@@ -455,6 +455,7 @@ export const useCameraOrbitMode = (
         markEarthAsOrbitTarget,
         markSatelliteAsOrbitTarget,
         skyInteriorViewRef,
+        povLookRef,
         isSkyInteriorView,
         isPovLookLocked,
         setPovLookLocked,
