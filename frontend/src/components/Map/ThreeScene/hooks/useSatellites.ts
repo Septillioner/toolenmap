@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // @ts-ignore
 import SatelliteWorker from '../../../../workers/satellite.worker?worker';
 import { createSatellites, disposeSatellites, type SatelliteEntry, type SatellitePoints } from '../Satellites';
-import { attachToEarthPickGroup } from '../earth/createEarth';
+import { attachToEarthPickGroup, resolveEarthPickGroup } from '../earth/createEarth';
 import { CONFIG } from '../../../../config';
 import {
     DEFAULT_SATELLITE_COLOR_MODE,
@@ -17,6 +17,19 @@ import {
     writeSatellitePointColors,
 } from '../satellitePointColor';
 import type { SceneClockRate } from './useSceneClock';
+import {
+    collectLodPinNoradIds,
+    compactInterpolatedPositions,
+    createSatelliteLodScratch,
+    lodPinKey,
+    resolveSatelliteLodRanker,
+    selectDisplayedSatelliteIndices,
+    shouldReselectSatelliteLod,
+    writeSatelliteLodOrigin,
+    type SatelliteLodDrive,
+    type SatelliteLodRankerId,
+    type SatelliteLodScratch,
+} from '../satelliteLod';
 
 const MAX_QUEUED_POSITION_BUFFERS = 2;
 
@@ -32,6 +45,8 @@ export interface SceneClockDrive {
     generationRef: MutableRefObject<number>;
 }
 
+export type { SatelliteLodDrive };
+
 const applyPointColors = (
     created: SatellitePoints,
     colorMode: SatelliteColorMode,
@@ -41,8 +56,23 @@ const applyPointColors = (
     created.instanceColors.needsUpdate = true;
 };
 
-// Capped so high simulation rates propagate more often per wall second instead
-// of linearly interpolating across a large orbit arc (chord through the globe).
+const satelliteEntryFromLoaded = (satellite: Satellite): SatelliteEntry => ({
+    satId: satellite.id,
+    noradId: satellite.noradId,
+    name: satellite.name.trim(),
+});
+
+const instanceCountForLoaded = (loadedCount: number): number =>
+    Math.min(loadedCount, CONFIG.SATELLITE.MAX_VISIBLE_SATELLITES);
+
+const buildNoradIndex = (satellites: Satellite[]): Map<number, number> => {
+    const indexByNorad = new Map<number, number>();
+    for (let i = 0; i < satellites.length; i++) {
+        indexByNorad.set(satellites[i].noradId, i);
+    }
+    return indexByNorad;
+};
+
 const sampleStepMs = (rate: number): number => Math.min(
     CONFIG.SATELLITE.UPDATE_INTERVAL_MS * rate,
     CONFIG.SATELLITE.MAX_SAMPLE_STEP_SCENE_MS,
@@ -54,11 +84,21 @@ export const useSatellites = (
     colorMode: SatelliteColorMode = DEFAULT_SATELLITE_COLOR_MODE,
     isSceneReady: boolean = false,
     sceneClock?: SceneClockDrive,
+    lodDrive?: SatelliteLodDrive,
 ) => {
     const satelliteMeshRef = useRef<THREE.Points | null>(null);
     const satelliteSceneRef = useRef<SatellitePoints | null>(null);
     const satellitePositionsRef = useRef<Float32Array | null>(null);
     const satelliteDataRef = useRef<SatelliteEntry[]>([]);
+    const loadedSatellitesRef = useRef<Satellite[]>(satellites);
+    const displayedSatellitesRef = useRef<Satellite[]>([]);
+    const noradIndexRef = useRef<Map<number, number>>(new Map());
+    const lodScratchRef = useRef<SatelliteLodScratch | null>(null);
+    const displayedCountRef = useRef(0);
+    const lastRankerRef = useRef<SatelliteLodRankerId | null>(null);
+    const lastPinKeyRef = useRef('');
+    const lastSelectAtMsRef = useRef(0);
+    const hasLodSelectionRef = useRef(false);
 
     const workerRef = useRef<Worker | null>(null);
     const currentSampleRef = useRef<PositionSample | null>(null);
@@ -75,6 +115,8 @@ export const useSatellites = (
     const getInterpolatedScenePositionRef = useRef<(noradId: number) => { x: number; y: number; z: number } | null>(
         () => null,
     );
+
+    loadedSatellitesRef.current = satellites;
 
     useEffect(() => {
         colorModeRef.current = colorMode;
@@ -136,7 +178,29 @@ export const useSatellites = (
         pendingSceneTimeRef.current = null;
         workerIdleRef.current = true;
         nextTargetTimeRef.current = sceneNowMs();
+        hasLodSelectionRef.current = false;
     }, [sceneNowMs]);
+
+    const applyDisplayedSet = useCallback((
+        created: SatellitePoints,
+        sourceIndices: Uint32Array,
+        displayedCount: number,
+    ) => {
+        const loaded = loadedSatellitesRef.current;
+        const displayed: Satellite[] = [];
+        const entries: SatelliteEntry[] = [];
+        for (let i = 0; i < displayedCount; i++) {
+            const satellite = loaded[sourceIndices[i]];
+            displayed.push(satellite);
+            entries.push(satelliteEntryFromLoaded(satellite));
+        }
+        displayedSatellitesRef.current = displayed;
+        satelliteDataRef.current = entries;
+        displayedCountRef.current = displayedCount;
+        created.dots.count = displayedCount;
+        created.points.geometry.setDrawRange(0, displayedCount);
+        applyPointColors(created, colorModeRef.current, displayed);
+    }, []);
 
     useEffect(() => {
         if (!isSceneReady || !sceneRef.current) return;
@@ -154,10 +218,21 @@ export const useSatellites = (
         appliedGenerationRef.current = currentGeneration();
         satellitePositionsRef.current = null;
         satelliteDataRef.current = [];
+        displayedSatellitesRef.current = [];
+        displayedCountRef.current = 0;
+        hasLodSelectionRef.current = false;
+        lastRankerRef.current = null;
 
         if (satellites.length === 0) {
+            noradIndexRef.current = new Map();
+            lodScratchRef.current = null;
             return;
         }
+
+        const loadedCount = satellites.length;
+        const instanceCount = instanceCountForLoaded(loadedCount);
+        noradIndexRef.current = buildNoradIndex(satellites);
+        lodScratchRef.current = createSatelliteLodScratch(loadedCount, instanceCount);
 
         workerRef.current = new SatelliteWorker();
 
@@ -187,12 +262,14 @@ export const useSatellites = (
             }
         };
 
-        const created = createSatellites(satellites, colorModeRef.current);
+        const created = createSatellites(satellites.slice(0, instanceCount), colorModeRef.current);
         attachToEarthPickGroup(created.group, sceneRef.current, sceneRef.current);
         satelliteSceneRef.current = created;
         satelliteMeshRef.current = created.points;
         satellitePositionsRef.current = created.positions;
         satelliteDataRef.current = created.satelliteData;
+        displayedSatellitesRef.current = satellites.slice(0, instanceCount);
+        displayedCountRef.current = instanceCount;
 
         workerRef.current.postMessage({ type: 'INIT', payload: satellites });
 
@@ -219,16 +296,18 @@ export const useSatellites = (
 
     useEffect(() => {
         const created = satelliteSceneRef.current;
-        if (!created) {
+        const displayed = displayedSatellitesRef.current;
+        if (!created || displayed.length === 0) {
             return;
         }
-        applyPointColors(created, colorMode, satellites);
-    }, [colorMode, satellites]);
+        applyPointColors(created, colorMode, displayed);
+    }, [colorMode]);
 
     const updateSatellites = useCallback(() => {
         const points = satelliteMeshRef.current;
         const writeBuffer = satellitePositionsRef.current;
-        if (!points || !writeBuffer) return;
+        const scratch = lodScratchRef.current;
+        if (!points || !writeBuffer || !scratch) return;
 
         const generation = currentGeneration();
         if (appliedGenerationRef.current !== generation) {
@@ -275,21 +354,105 @@ export const useSatellites = (
             alpha = 0;
         }
 
-        if (alpha === lastAlphaRef.current && alpha >= 1 && nextSampleRef.current === null) {
+        const loadedCurrent = current.positions;
+        const loadedNext = nextSampleRef.current?.positions ?? loadedCurrent;
+        const loadedCount = loadedSatellitesRef.current.length;
+        const expectedLength = loadedCount * SATELLITE_POSITION_COMPONENTS;
+        if (loadedCurrent.length !== expectedLength) {
+            return;
+        }
+
+        const drive = lodDrive;
+        const scene = drive?.sceneRef.current ?? sceneRef.current;
+        const camera = drive?.cameraRef.current;
+        const earthPickGroup = scene ? resolveEarthPickGroup(scene) : null;
+        const ranker = drive
+            ? resolveSatelliteLodRanker(
+                drive.activeToolIdRef.current,
+                drive.cameraOrbitModeRef.current,
+                drive.observerRef.current,
+            )
+            : 'globe';
+        const pins = drive
+            ? collectLodPinNoradIds(
+                drive.selectedNoradIdRef.current,
+                drive.radarTargetRef.current,
+            )
+            : [];
+        const pinKey = lodPinKey(pins);
+
+        if (camera && earthPickGroup) {
+            writeSatelliteLodOrigin(
+                ranker,
+                camera,
+                earthPickGroup,
+                drive?.observerRef.current ?? null,
+                drive?.homePositionRef.current ?? null,
+                drive?.radarTargetRef.current ?? null,
+                loadedCurrent,
+                noradIndexRef.current,
+                scratch.origin,
+                scratch.world,
+            );
+        }
+
+        const needsReselect = shouldReselectSatelliteLod(
+            ranker,
+            pinKey,
+            scratch.origin,
+            sceneNow,
+            lastRankerRef.current,
+            lastPinKeyRef.current,
+            scratch.lastOrigin,
+            lastSelectAtMsRef.current,
+            hasLodSelectionRef.current,
+        );
+
+        if (needsReselect) {
+            const displayedCount = selectDisplayedSatelliteIndices(
+                loadedCurrent,
+                loadedCount,
+                CONFIG.SATELLITE.MAX_VISIBLE_SATELLITES,
+                scratch.origin,
+                pins,
+                noradIndexRef.current,
+                scratch,
+            );
+            const created = satelliteSceneRef.current;
+            if (created) {
+                applyDisplayedSet(created, scratch.sourceIndices, displayedCount);
+            }
+            lastRankerRef.current = ranker;
+            lastPinKeyRef.current = pinKey;
+            scratch.lastOrigin.copy(scratch.origin);
+            lastSelectAtMsRef.current = sceneNow;
+            hasLodSelectionRef.current = true;
+            lastAlphaRef.current = -1;
+        }
+
+        const displayedCount = displayedCountRef.current;
+        if (displayedCount === 0) {
+            return;
+        }
+
+        if (
+            alpha === lastAlphaRef.current
+            && alpha >= 1
+            && nextSampleRef.current === null
+            && !needsReselect
+        ) {
             return;
         }
         lastAlphaRef.current = alpha;
 
-        const count = writeBuffer.length / SATELLITE_POSITION_COMPONENTS;
-        const curr = current.positions;
-        const nextPositions = nextSampleRef.current?.positions ?? curr;
-
-        for (let i = 0; i < count; i++) {
-            const idx = i * SATELLITE_POSITION_COMPONENTS;
-            writeBuffer[idx] = curr[idx] + (nextPositions[idx] - curr[idx]) * alpha;
-            writeBuffer[idx + 1] = curr[idx + 1] + (nextPositions[idx + 1] - curr[idx + 1]) * alpha;
-            writeBuffer[idx + 2] = curr[idx + 2] + (nextPositions[idx + 2] - curr[idx + 2]) * alpha;
-        }
+        compactInterpolatedPositions(
+            loadedCurrent,
+            loadedNext,
+            alpha,
+            scratch.sourceIndices,
+            displayedCount,
+            writeBuffer,
+        );
 
         const positionAttr = points.geometry.getAttribute('position') as THREE.BufferAttribute;
         positionAttr.needsUpdate = true;
@@ -298,14 +461,17 @@ export const useSatellites = (
             created.instancePositions.needsUpdate = true;
         }
         if (created && colorModeRef.current === 'altitude') {
-            writeAltitudeSatelliteColors(created.colors, writeBuffer, count);
+            writeAltitudeSatelliteColors(created.colors, writeBuffer, displayedCount);
             created.instanceColors.needsUpdate = true;
         }
     }, [
+        applyDisplayedSet,
         currentGeneration,
         flushPositionPipeline,
+        lodDrive,
         requestNextUpdateIfIdle,
         sceneNowMs,
+        sceneRef,
         shiftQueuedPositions,
     ]);
 

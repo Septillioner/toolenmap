@@ -10,6 +10,7 @@ import { DROPUP, HUD_COLORS, HUD_FONT, HUD_LEGEND, hudPanelMaxWidthCss, hudStrip
 interface ColorScaleLegendProps {
     colorMode: SatelliteColorScaleMode;
     compact?: boolean;
+    embedded?: boolean;
     groupRows?: ColorScaleLegendRow[];
 }
 
@@ -27,7 +28,12 @@ const tickTextAlign = (index: number, count: number): React.CSSProperties['textA
     return 'center';
 };
 
-const ColorScaleLegend: React.FC<ColorScaleLegendProps> = ({ colorMode, compact = false, groupRows }) => {
+const ColorScaleLegend: React.FC<ColorScaleLegendProps> = ({
+    colorMode,
+    compact = false,
+    embedded = false,
+    groupRows,
+}) => {
     // Group mode has no gradient scale; its rows are the whole legend, so keep them in compact state too.
     const isGroupLegend = colorMode === 'group';
     const legend = isGroupLegend
@@ -37,24 +43,39 @@ const ColorScaleLegend: React.FC<ColorScaleLegendProps> = ({ colorMode, compact 
     const showRows = (isGroupLegend || !compact) && legend.rows.length > 0;
     const barHeightPx = compact ? HUD_LEGEND.BAR_HEIGHT_COMPACT_PX : HUD_LEGEND.BAR_HEIGHT_EXPANDED_PX;
     const legendWidthPx = showRows ? HUD_LEGEND.WIDTH_ALTITUDE_PX : HUD_LEGEND.WIDTH_COMPACT_PX;
+    const shellStyle = embedded
+        ? {
+            display: 'flex' as const,
+            flexDirection: 'column' as const,
+            alignItems: 'stretch' as const,
+            width: '100%',
+            boxSizing: 'border-box' as const,
+            gap: `${DROPUP.GAP_PX}px`,
+            padding: `${DROPUP.PADDING_PX + 2}px ${DROPUP.PADDING_PX + 6}px`,
+            color: HUD_COLORS.TEXT,
+            pointerEvents: 'none' as const,
+            flexShrink: 0,
+            borderTop: `1px solid ${HUD_COLORS.BORDER_MUTED}`,
+        }
+        : {
+            ...hudStripStyle(true),
+            flexDirection: 'column' as const,
+            alignItems: 'stretch' as const,
+            width: `${legendWidthPx}px`,
+            maxWidth: hudPanelMaxWidthCss(legendWidthPx),
+            boxSizing: 'border-box' as const,
+            gap: `${DROPUP.GAP_PX}px`,
+            padding: `${DROPUP.PADDING_PX + 2}px ${DROPUP.PADDING_PX + 6}px`,
+            color: HUD_COLORS.TEXT,
+            pointerEvents: 'none' as const,
+            flexShrink: 0,
+        };
 
     return (
         <div
             role="img"
             aria-label={legend.title}
-            style={{
-                ...hudStripStyle(true),
-                flexDirection: 'column',
-                alignItems: 'stretch',
-                width: `${legendWidthPx}px`,
-                maxWidth: hudPanelMaxWidthCss(legendWidthPx),
-                boxSizing: 'border-box',
-                gap: `${DROPUP.GAP_PX}px`,
-                padding: `${DROPUP.PADDING_PX + 2}px ${DROPUP.PADDING_PX + 6}px`,
-                color: HUD_COLORS.TEXT,
-                pointerEvents: 'none',
-                flexShrink: 0,
-            }}
+            style={shellStyle}
         >
             <span
                 style={{
@@ -135,7 +156,7 @@ const ColorScaleLegend: React.FC<ColorScaleLegendProps> = ({ colorMode, compact 
             )}
             {showRows && legend.rows.map((row) => (
                 <div
-                    key={row.label}
+                    key={row.groupId ?? row.label}
                     style={{
                         display: 'flex',
                         alignItems: 'center',

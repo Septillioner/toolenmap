@@ -10,14 +10,14 @@ import {
     type GroupRecipe,
 } from '../../../types/earth';
 import { getSatelliteGroups, getSatelliteList, type SatelliteGroupInfo } from '../../../services/api';
-import { DEFAULT_SATELLITE_COLOR_MODE, isSatelliteColorScaleMode, mapSatelliteData } from '../../../types/satellite';
+import { DEFAULT_SATELLITE_COLOR_MODE, mapSatelliteData } from '../../../types/satellite';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../types/camera';
 import type { ShareableCameraPose } from '../../../utils/viewUrl';
 import { useShareableCameraView } from '../../../hooks/useShareableCameraView';
 
 import { useThreeScene } from './hooks/useThreeScene';
 import { resetToOpeningCameraFraming } from './Controls';
-import { useSatellites } from './hooks/useSatellites';
+import { useSatellites, type SatelliteLodDrive } from './hooks/useSatellites';
 import { useSceneClock } from './hooks/useSceneClock';
 import { useInteraction } from './hooks/useInteraction';
 import { useCameraAnimation, type HomeFocusRequest } from './hooks/useCameraAnimation';
@@ -26,6 +26,8 @@ import { useCameraOrbitMode } from './hooks/useCameraOrbitMode';
 import { usePovCameraFeed } from './hooks/usePovCameraFeed';
 import { useAllOrbits } from './hooks/useAllOrbits';
 import { useRadar } from './hooks/useRadar';
+import { useHomeMarker } from './hooks/useHomeMarker';
+import { usePasses } from './hooks/usePasses';
 import { useSkyGrid } from './hooks/useSkyGrid';
 import { useSelectionRing } from './hooks/useSelectionRing';
 import { useSelectedFootprint } from './hooks/useSelectedFootprint';
@@ -34,17 +36,15 @@ import { useSelectedTrail } from './hooks/useSelectedTrail';
 import { useGroundTrack } from './hooks/useGroundTrack';
 import { useHoverNameLabel } from './hooks/useHoverNameLabel';
 import type {
-    SelectedOverlayId,
     SelectedOverlayVisibility,
 } from './hooks/useSelectedOverlayVisibility';
 import { useTools } from './tools/useTools';
 import type { ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
 import PovCrosshair from './ui/PovCrosshair';
-import OverlayLegend from './ui/OverlayLegend';
-import ColorScaleLegend from './ui/ColorScaleLegend';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
+import PassesHud from './ui/PassesHud';
 import type { LocationStatus } from './ui/RadarHud';
 import SatelliteGroupSidebar, { type SatelliteListStatus } from './ui/SatelliteGroupSidebar';
 import Clock from '../../UI/Clock';
@@ -69,16 +69,11 @@ import {
     sceneUnitsToKm,
 } from '../../../utils/orbit';
 import {
-    HUD_CHIP,
-    HUD_COLORS,
     HUD_FONT,
     HUD_STACK,
     TOOLBAR,
-    hudAboveClockBottomCss,
     hudOffsetLeftCss,
-    hudOffsetRightCss,
     hudOffsetTopCss,
-    hudStripStyle,
 } from './ui/toolbarStyles';
 import { useHudLayout } from './hooks/useHudLayout';
 import type { LoadingPhase } from '../../UI/LoadingScreen';
@@ -121,8 +116,8 @@ interface ThreeSceneProps {
     inboundGeneration: number;
     onSatelliteFocusReady?: (focusSatellite: () => void) => void;
     onSetRadarTargetReady?: (setRadarTarget: (noradId: number) => void) => void;
+    onFindPassesReady?: (findPasses: (noradId: number) => void) => void;
     overlayVisibility: SelectedOverlayVisibility;
-    onOverlayToggle: (id: SelectedOverlayId) => void;
 }
 
 const ThreeScene: React.FC<ThreeSceneProps> = ({
@@ -150,8 +145,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     inboundGeneration,
     onSatelliteFocusReady,
     onSetRadarTargetReady,
+    onFindPassesReady,
     overlayVisibility,
-    onOverlayToggle,
 }) => {
     const [earthLayer, setEarthLayer] = useState<EarthLayerMode>(
         () => readDebugEarthLayer() ?? DEFAULT_EARTH_LAYER,
@@ -164,6 +159,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const [satelliteGroups, setSatelliteGroups] = useState<SatelliteGroupInfo[]>([]);
     const [groupsStatus, setGroupsStatus] = useState<SatelliteListStatus>('loading');
     const [groupsFetchNonce, setGroupsFetchNonce] = useState(0);
+    const [passesMinElevationDeg, setPassesMinElevationDeg] = useState<number>(
+        CONFIG.PASSES.DEFAULT_MIN_ELEVATION_DEG,
+    );
+    const [passesSpanMs, setPassesSpanMs] = useState<number>(CONFIG.PASSES.DEFAULT_SPAN_MS);
     const [focusRequestId, setFocusRequestId] = useState(0);
     const [homeFocusRequest, setHomeFocusRequest] = useState<HomeFocusRequest | null>(null);
     const [globeEnterRequestId, setGlobeEnterRequestId] = useState(0);
@@ -249,7 +248,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
     const filteredSatellites = useMemo(() => {
         if (activeGroups.length === 0) return [];
-        return visibleSatellites.slice(0, CONFIG.SATELLITE.MAX_VISIBLE_SATELLITES);
+        return visibleSatellites;
     }, [visibleSatellites, activeGroups]);
 
     const isSelectedInVisibleSet = useMemo(() => {
@@ -273,16 +272,42 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const didNotifyMapReady = useRef(false);
     const {
         radarTarget,
+        homePosition,
+        passesTargetNoradId,
         observer,
         overlayHostRef,
         isToolHudOpen,
         activateTool,
         setRadarTargetToSatellite,
-        setRadarTargetToObserver,
-        setRadarTargetToObserverIfUnset,
+        setHomePosition,
+        setHomePositionIfUnset,
+        openPassesForSatellite,
         setObserverFromClick,
         setObserverLocation,
     } = useTools(sceneContext, isSceneReady, activeToolId, onActiveToolIdChange);
+
+    const cameraOrbitModeRef = useRef(cameraOrbitMode);
+    cameraOrbitModeRef.current = cameraOrbitMode;
+    const activeToolIdRef = useRef(activeToolId);
+    activeToolIdRef.current = activeToolId;
+    const observerRef = useRef(observer);
+    observerRef.current = observer;
+    const homePositionRef = useRef(homePosition);
+    homePositionRef.current = homePosition;
+    const radarTargetRef = useRef(radarTarget);
+    radarTargetRef.current = radarTarget;
+    const selectedNoradIdRef = useRef<number | null>(selectedSatellite?.noradId ?? null);
+    selectedNoradIdRef.current = selectedSatellite?.noradId ?? null;
+    const satelliteLodDrive = useMemo<SatelliteLodDrive>(() => ({
+        sceneRef,
+        cameraRef,
+        cameraOrbitModeRef,
+        activeToolIdRef,
+        observerRef,
+        homePositionRef,
+        radarTargetRef,
+        selectedNoradIdRef,
+    }), [sceneRef, cameraRef]);
 
     const sceneClock = useSceneClock();
     const {
@@ -317,12 +342,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             return;
         }
         setObserverLocation(debugObserver.lat, debugObserver.lng, 'manual');
-        setRadarTargetToObserver({
+        setHomePosition({
             lat: debugObserver.lat,
             lng: debugObserver.lng,
             altM: CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
         });
-    }, [setObserverLocation, setRadarTargetToObserver]);
+    }, [setObserverLocation, setHomePosition]);
 
     const satelliteContext = useSatellites(
         sceneRef,
@@ -330,6 +355,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         satelliteColorMode,
         isSceneReady,
         sceneClockDrive,
+        satelliteLodDrive,
     );
     useAllOrbits(
         sceneRef,
@@ -438,6 +464,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         filteredSatellites,
         activeToolId === 'radar',
         radarTarget,
+        homePosition,
         overlayHostRef,
         isSceneReady,
         skyInteriorViewRef,
@@ -446,6 +473,16 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     useEffect(() => {
         updateRadarRef.current = updateRadar;
     });
+
+    const { updateHomeMarkerFrame } = useHomeMarker(
+        sceneContext,
+        homePosition,
+        overlayHostRef,
+        isSceneReady,
+        skyInteriorViewRef,
+    );
+    const updateHomeMarkerRef = useRef(updateHomeMarkerFrame);
+    updateHomeMarkerRef.current = updateHomeMarkerFrame;
 
     const { updateSkyGrid } = useSkyGrid(
         sceneContext,
@@ -609,10 +646,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             return null;
         }
         setObserverLocation(coordinates.lat, coordinates.lng, coordinates.source, coordinates.altM);
-        setRadarTargetToObserverIfUnset(coordinates);
+        setHomePositionIfUnset(coordinates);
         setLocationStatus('idle');
         return coordinates;
-    }, [setObserverLocation, setRadarTargetToObserverIfUnset]);
+    }, [setObserverLocation, setHomePositionIfUnset]);
 
     const flyCameraToObserver = useCallback((lat: number, lng: number) => {
         setIsEarthFocusActive(false);
@@ -628,7 +665,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
     const handleFocusHome = useCallback(async () => {
         if (observer) {
-            setRadarTargetToObserver(observer);
+            setHomePosition(observer);
             flyCameraToObserver(observer.lat, observer.lng);
             return;
         }
@@ -639,21 +676,30 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         if (!coordinates) {
             return;
         }
-        setRadarTargetToObserver(coordinates);
+        setHomePosition(coordinates);
         flyCameraToObserver(coordinates.lat, coordinates.lng);
     }, [
         observer,
         locationStatus,
         handleUseMyLocation,
         flyCameraToObserver,
-        setRadarTargetToObserver,
+        setHomePosition,
     ]);
 
-    const radarPassObserver = radarTarget?.kind === 'observer' ? radarTarget : null;
+    const passesResult = usePasses(
+        passesTargetNoradId,
+        filteredSatellites,
+        homePosition,
+        passesMinElevationDeg,
+        passesSpanMs,
+        activeToolId === 'passes',
+        sceneTimeMsRef,
+    );
+
     const stationsPassHint = useStationsPassHint(
         filteredSatellites,
         activeGroups,
-        radarPassObserver,
+        radarTarget?.kind === 'home' ? homePosition : null,
         activeToolId === 'radar',
         sceneTimeMsRef,
     );
@@ -675,6 +721,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     useEffect(() => {
         onSetRadarTargetReady?.(setRadarTargetToSatellite);
     }, [setRadarTargetToSatellite, onSetRadarTargetReady]);
+
+    useEffect(() => {
+        onFindPassesReady?.(openPassesForSatellite);
+    }, [openPassesForSatellite, onFindPassesReady]);
 
     useEffect(() => {
         if (!selectedSatellite) {
@@ -772,6 +822,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             }
 
             updateRadarRef.current();
+            updateHomeMarkerRef.current();
             updateSkyGridRef.current();
             if (TIME_ANIMATION_STAGES) {
                 stageStart = markFrameStage(FrameStage.Radar, stageStart);
@@ -919,9 +970,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         && !isToolHudOpen
         && !selectedSatellite,
     );
-    const showColorLegend = isSatelliteColorScaleMode(satelliteColorMode);
-    const showOverlayLegend = Boolean(selectedSatellite) && !isCompact;
-    const showRightHudStack = showColorLegend || showOverlayLegend || showCoordChip;
 
     return (
         <div
@@ -983,7 +1031,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 </div>
             )}
 
-            <AttributionStrip isCompact={isCompact} />
+            {!selectedSatellite && <AttributionStrip isCompact={isCompact} />}
 
             {cameraOrbitMode === CameraOrbitMode.Pov && <PovCrosshair />}
 
@@ -1044,7 +1092,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 allOrbitsEnabled={allOrbitsEnabled}
                 onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}
                 activeToolId={activeToolId}
-                isToolHudOpen={isToolHudOpen}
                 onToolSelect={(toolId) => {
                     activateTool(toolId);
                 }}
@@ -1055,6 +1102,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             {activeToolId === 'radar' && (
                 <RadarHud
                     radarTarget={radarTarget}
+                    homePosition={homePosition}
                     satLocation={radarSatLocation}
                     nearby={radarNearby}
                     selectedNoradId={selectedSatellite?.noradId ?? null}
@@ -1065,6 +1113,21 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     locationStatus={locationStatus}
                     passHint={stationsPassHint}
                     onPassHintClick={handleRadarNearbyClick}
+                    onClose={() => activateTool('radar')}
+                />
+            )}
+
+            {activeToolId === 'passes' && (
+                <PassesHud
+                    result={passesResult}
+                    homePosition={homePosition}
+                    targetNoradId={passesTargetNoradId}
+                    minElevationDeg={passesMinElevationDeg}
+                    onMinElevationChange={setPassesMinElevationDeg}
+                    spanMs={passesSpanMs}
+                    onSpanChange={setPassesSpanMs}
+                    onPassClick={handleRadarNearbyClick}
+                    onClose={() => activateTool('passes')}
                 />
             )}
 
@@ -1078,54 +1141,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 groupsStatus={groupsStatus}
                 onRetryGroups={() => setGroupsFetchNonce((nonce) => nonce + 1)}
                 onApplyRecipe={handleApplyRecipe}
+                hudRootRef={hudRootRef}
+                colorMode={satelliteColorMode}
+                groupLegendRows={groupLegendRows}
             />
 
-            {showRightHudStack && (
-                <div
-                    style={{
-                        position: 'absolute',
-                        right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
-                        bottom: hudAboveClockBottomCss(),
-                        zIndex: HUD_STACK.OVERLAY_LEGEND_Z_INDEX,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'flex-end',
-                        gap: `${HUD_STACK.GAP_PX}px`,
-                        pointerEvents: 'none',
-                    }}
-                >
-                    {showColorLegend && (
-                        <ColorScaleLegend
-                            colorMode={satelliteColorMode}
-                            compact={isCompact}
-                            groupRows={groupLegendRows}
-                        />
-                    )}
-                    {showOverlayLegend && (
-                        <OverlayLegend
-                            visibility={overlayVisibility}
-                            onToggle={onOverlayToggle}
-                        />
-                    )}
-                    {showCoordChip && observer && (
-                        <div
-                            style={{
-                                ...hudStripStyle(true, isCompact),
-                                padding: `${HUD_CHIP.PADDING_Y_PX}px ${HUD_CHIP.PADDING_X_PX}px`,
-                                color: HUD_COLORS.TEXT,
-                                fontFamily: HUD_FONT.NUMERIC,
-                                fontSize: `${HUD_CHIP.FONT_SIZE_PX}px`,
-                                fontVariantNumeric: 'tabular-nums',
-                                whiteSpace: 'nowrap',
-                            }}
-                        >
-                            {formatObserverCoordinates(observer.lat, observer.lng)}
-                        </div>
-                    )}
-                </div>
-            )}
             <Clock
-                hudRootRef={hudRootRef}
                 isCompact={isCompact}
                 time={displayTime}
                 rate={sceneRate}
@@ -1133,6 +1154,9 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 liveTracking={liveTracking}
                 onSelectPreset={applyScenePreset}
                 onGoLive={goSceneLive}
+                coordinateLabel={showCoordChip && observer
+                    ? formatObserverCoordinates(observer.lat, observer.lng)
+                    : null}
             />
         </div>
     );

@@ -1,80 +1,26 @@
-const CELESTRAK_GROUPS = {
-    'Special-Interest Satellites': [
-        'last-30-days',
-        'stations',
-        'visual',
-        'active',
-        'analyst',
-        'cosmos-1408-debris',
-        'fengyun-1c-debris',
-        'iridium-33-debris',
-        'cosmos-2251-debris',
-    ],
-    'Weather & Earth Resources Satellites': [
-        'weather',
-        'noaa',
-        'goes',
-        'resource',
-        'sarsat',
-        'dmc',
-        'tdrss',
-        'argos',
-        'planet',
-        'spire',
-    ],
-    'Communications Satellites': [
-        'geo',
-        'intelsat',
-        'ses',
-        'eutelsat',
-        'telesat',
-        'starlink',
-        'oneweb',
-        'qianfan',
-        'hulianwang',
-        'kuiper',
-        'iridium-NEXT',
-        'orbcomm',
-        'globalstar',
-        'amateur',
-        'satnogs',
-        'x-comm',
-        'other-comm',
-    ],
-    'Navigation Satellites': [
-        'gnss',
-        'gps-ops',
-        'glo-ops',
-        'galileo',
-        'beidou',
-        'sbas',
-        'nnss',
-        'musson',
-    ],
-    'Scientific Satellites': [
-        'science',
-        'geodetic',
-        'engineering',
-        'education',
-    ],
-    'Miscellaneous Satellites': [
-        'military',
-        'radar',
-        'cubesat',
-        'other',
-    ],
-};
+const catalog = require('../../../shared/celestrakGroups.json');
 
-const ALL_GROUPS = Object.values(CELESTRAK_GROUPS).flat();
 const DEFAULT_CATEGORY_NAME = 'Unknown';
 
-function getGroupCategory(groupName) {
-    for (const [category, groups] of Object.entries(CELESTRAK_GROUPS)) {
-        if (groups.includes(groupName)) {
-            return category;
-        }
+const ALL_GROUPS = catalog.groups.map((group) => group.id);
+
+const entryById = new Map(catalog.groups.map((group) => [group.id, group]));
+
+const CELESTRAK_GROUPS = catalog.groups.reduce((byCategory, group) => {
+    const category = group.celestrakCategory;
+    if (!Object.prototype.hasOwnProperty.call(byCategory, category)) {
+        byCategory[category] = [];
     }
-    return DEFAULT_CATEGORY_NAME;
+    byCategory[category].push(group.id);
+    return byCategory;
+}, {});
+
+function getGroupCategory(groupName) {
+    const entry = entryById.get(groupName);
+    if (entry == null) {
+        return DEFAULT_CATEGORY_NAME;
+    }
+    return entry.celestrakCategory;
 }
 
 module.exports = {

@@ -23,7 +23,7 @@ import {
     writeRadarGuideLines,
     type RadarGuideLine,
 } from '../radar/createRadarMesh';
-import type { ToolOrigin } from '../tools/types';
+import type { ObserverLocation, ToolOrigin } from '../tools/types';
 
 const ORIGIN_LENGTH_EPSILON = 1e-8;
 const POLE_ALIGN_DOT = 0.99;
@@ -112,6 +112,7 @@ export const useRadar = (
     satellites: Satellite[],
     enabled: boolean,
     origin: ToolOrigin | null,
+    homePosition: ObserverLocation | null,
     overlayHostRef: React.MutableRefObject<THREE.Group | null>,
     isSceneReady: boolean,
     skyInteriorViewRef: React.MutableRefObject<boolean>,
@@ -288,11 +289,18 @@ export const useRadar = (
                 lng: satGeodetic.lng,
             };
         } else {
-            nextLabel = formatObserverCoordinates(origin.lat, origin.lng);
+            if (!homePosition) {
+                hideRadar(mesh);
+                return;
+            }
+            nextLabel = formatObserverCoordinates(homePosition.lat, homePosition.lng);
+            lookObserverScratch.current.lat = homePosition.lat;
+            lookObserverScratch.current.lng = homePosition.lng;
+            lookObserverScratch.current.altM = homePosition.altM;
             attachToEarthPickGroup(mesh, scene, overlayHost ?? scene);
             sphereGeometryLatLngToLocal(
-                origin.lat,
-                origin.lng,
+                homePosition.lat,
+                homePosition.lng,
                 CONFIG.EARTH.RADIUS + CONFIG.RADAR.SURFACE_LIFT,
                 mesh.position,
             );
@@ -324,9 +332,7 @@ export const useRadar = (
         const scanHits = scanHitsRef.current;
         const count = data.length;
         let hitCount = 0;
-        const lookObserver = origin.kind === 'observer'
-            ? origin
-            : lookObserverScratch.current;
+        const lookObserver = lookObserverScratch.current;
 
         for (let i = 0; i < count; i++) {
             if (originNoradId !== null && data[i].noradId === originNoradId) {
@@ -410,6 +416,7 @@ export const useRadar = (
     }, [
         enabled,
         origin,
+        homePosition,
         namesByNorad,
         sceneRef,
         cameraRef,

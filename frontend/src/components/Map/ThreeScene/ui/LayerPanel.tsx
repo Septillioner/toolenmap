@@ -9,14 +9,12 @@ import {
 import {
     DROPUP,
     HUD_COLORS,
-    HUD_SAFE_AREA,
-    TOOLBAR,
-    dropupAboveStripStyle,
+    dropupAboveTriggerStyle,
     dropupButtonStyle,
     hudStripStyle,
+    hudToolbarMaxWidthCss,
     toolbarDividerStyle,
 } from './toolbarStyles';
-import { useViewportClamp } from './useViewportClamp';
 
 interface LayerPanelProps {
     earthLayer: EarthLayerMode;
@@ -25,12 +23,10 @@ interface LayerPanelProps {
     onEarthLayerChange: (mode: EarthLayerMode) => void;
     onBorderModeChange: (mode: BorderMode) => void;
     onWireframeChange: (enabled: boolean) => void;
-    stackOffsetPx?: number;
 }
 
 const WIREFRAME_LABEL = 'Lat/Long';
 const WIREFRAME_TITLE = 'Toggle latitude/longitude grid';
-const VIEWPORT_INSET_PX = TOOLBAR.LEFT_OFFSET * 2;
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 
 const layerIcon = (id: EarthLayerMode) => {
@@ -72,22 +68,16 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
     onEarthLayerChange,
     onBorderModeChange,
     onWireframeChange,
-    stackOffsetPx = 0,
-}) => {
-    const { clampRef, clampStyle } = useViewportClamp();
-
-    return (
+}) => (
     <div
-        ref={clampRef}
         role="group"
         aria-label="Map configuration"
         style={{
             ...hudStripStyle(true),
-            ...dropupAboveStripStyle(stackOffsetPx),
-            ...clampStyle,
+            ...dropupAboveTriggerStyle('end'),
             gap: `${DROPUP.GAP_PX}px`,
             padding: `${DROPUP.PADDING_PX}px`,
-            maxWidth: `calc(100vw - ${VIEWPORT_INSET_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`,
+            maxWidth: hudToolbarMaxWidthCss(),
             flexWrap: 'wrap',
             color: HUD_COLORS.TEXT,
         }}
@@ -152,7 +142,6 @@ const LayerPanel: React.FC<LayerPanelProps> = ({
             </button>
         </div>
     </div>
-    );
-};
+);
 
 export default LayerPanel;

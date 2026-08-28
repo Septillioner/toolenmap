@@ -4,13 +4,12 @@ import type { RadarNearbySatellite, RadarSatLocation } from '../hooks/useRadar';
 import { useHudLayout } from '../hooks/useHudLayout';
 import type { ObserverLocation, ToolOrigin } from '../tools/types';
 import ToolHud from '../tools/ToolHud';
-import type { NextPassHint } from '../../../../utils/nextPass';
+import type { NextPassHint } from '../../../../hooks/useStationsPassHint';
 import { formatObserverCoordinates } from '../../../../utils/observerLocation';
 import {
     HUD_COLORS,
     HUD_FONT,
     TOOL_HUD,
-    toolHudTableMaxHeightPx,
 } from './toolbarStyles';
 import {
     HUD_FOCUSABLE_CLASS,
@@ -20,6 +19,7 @@ import {
     locationButtonLabel,
     toolHudActionButtonStyle,
     toolHudRowButtonStyle,
+    toolHudStackedRowStyle,
     toolHudTableHeaderStyle,
     toolHudTableNameStyle,
     toolHudTableNumberStyle,
@@ -46,6 +46,7 @@ const SAT_NAME_COORD_SEPARATOR = ' ';
 
 interface RadarHudProps {
     radarTarget: ToolOrigin | null;
+    homePosition: ObserverLocation | null;
     satLocation: RadarSatLocation | null;
     nearby: RadarNearbySatellite[];
     selectedNoradId: number | null;
@@ -54,6 +55,7 @@ interface RadarHudProps {
     locationStatus: LocationStatus;
     passHint: NextPassHint | null;
     onPassHintClick: (noradId: number) => void;
+    onClose: () => void;
 }
 
 const PASS_ELEVATION_DECIMALS = 0;
@@ -98,10 +100,11 @@ const formatSatelliteCenterLine = (sat: RadarSatLocation | null): string =>
 
 const radarCenterLine = (
     radarTarget: ToolOrigin | null,
+    homePosition: ObserverLocation | null,
     satLocation: RadarSatLocation | null,
 ): string | null => {
-    if (radarTarget?.kind === 'observer') {
-        return formatEarthCenterLine(radarTarget);
+    if (radarTarget?.kind === 'home') {
+        return homePosition ? formatEarthCenterLine(homePosition) : null;
     }
     if (radarTarget?.kind === 'satellite') {
         return formatSatelliteCenterLine(satLocation);
@@ -118,6 +121,7 @@ const formatLookCell = (degrees: number | null): string => {
 
 const RadarHud: React.FC<RadarHudProps> = ({
     radarTarget,
+    homePosition,
     satLocation,
     nearby,
     selectedNoradId,
@@ -126,14 +130,16 @@ const RadarHud: React.FC<RadarHudProps> = ({
     locationStatus,
     passHint,
     onPassHintClick,
+    onClose,
 }) => {
     const { isCompact } = useHudLayout();
-    const hasRadarOrigin = radarTarget != null;
+    const hasRadarOrigin = radarTarget?.kind === 'satellite'
+        || (radarTarget?.kind === 'home' && homePosition != null);
     const listedCount = nearby.length;
     const rangeLabel = hasRadarOrigin
         ? `${listedCount}${RANGE_WITHIN_SEPARATOR}${CONFIG.RADAR.RANGE_KM} km`
         : `${CONFIG.RADAR.RANGE_KM} km`;
-    const locationLine = radarCenterLine(radarTarget, satLocation);
+    const locationLine = radarCenterLine(radarTarget, homePosition, satLocation);
     const isListCapped = listedCount >= CONFIG.RADAR.MAX_RESULTS;
     const isLocating = locationStatus === 'pending';
     const passTitle = passHint
@@ -144,7 +150,7 @@ const RadarHud: React.FC<RadarHudProps> = ({
         : '';
 
     return (
-        <ToolHud title={TITLE_LABEL} meta={rangeLabel}>
+        <ToolHud title={TITLE_LABEL} meta={rangeLabel} onClose={onClose}>
             <div
                 title={locationLine ?? HINT_NO_ORIGIN}
                 style={{
@@ -209,8 +215,6 @@ const RadarHud: React.FC<RadarHudProps> = ({
                     flexDirection: 'column',
                     gap: `${TOOL_HUD.TABLE_ROW_GAP_PX}px`,
                     minHeight: 0,
-                    maxHeight: `${toolHudTableMaxHeightPx(isCompact)}px`,
-                    overflowY: 'auto',
                 }}
             >
                 {hasRadarOrigin && nearby.length === 0 && (
@@ -219,7 +223,7 @@ const RadarHud: React.FC<RadarHudProps> = ({
                     </div>
                 )}
 
-                {listedCount > 0 && (
+                {listedCount > 0 && !isCompact && (
                     <div role="row" style={toolHudTableHeaderStyle}>
                         <span role="columnheader" style={{ fontFamily: HUD_FONT.FAMILY }}>
                             {COLUMN_NAME_LABEL}
@@ -240,6 +244,43 @@ const RadarHud: React.FC<RadarHudProps> = ({
                     const isSelected = entry.noradId === selectedNoradId;
                     const hasAzimuth = entry.azimuthDeg != null && Number.isFinite(entry.azimuthDeg);
                     const hasElevation = entry.elevationDeg != null && Number.isFinite(entry.elevationDeg);
+                    const azimuthCell = formatLookCell(entry.azimuthDeg);
+                    const elevationCell = formatLookCell(entry.elevationDeg);
+                    const rangeCell = formatRangeKmCompact(entry.distanceKm);
+                    if (isCompact) {
+                        return (
+                            <button
+                                key={entry.noradId}
+                                type="button"
+                                className={HUD_FOCUSABLE_CLASS}
+                                onClick={() => onNearbyClick(entry.noradId)}
+                                style={toolHudStackedRowStyle(isSelected)}
+                            >
+                                <span style={toolHudTableNameStyle}>{entry.name}</span>
+                                <span
+                                    style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        gap: `${TOOL_HUD.TABLE_COL_GAP_PX}px`,
+                                        fontFamily: HUD_FONT.NUMERIC,
+                                        fontVariantNumeric: 'tabular-nums',
+                                        fontSize: `${TOOL_HUD.DISTANCE_SIZE_PX}px`,
+                                        color: HUD_COLORS.TEXT_MUTED,
+                                    }}
+                                >
+                                    <span style={{ color: hasAzimuth ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT_MUTED }}>
+                                        {`${COLUMN_AZIMUTH_LABEL} ${azimuthCell}`}
+                                    </span>
+                                    <span style={{ color: hasElevation ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT_MUTED }}>
+                                        {`${COLUMN_ELEVATION_LABEL} ${elevationCell}`}
+                                    </span>
+                                    <span style={toolHudTableNumberStyle}>
+                                        {`${rangeCell} ${COLUMN_RANGE_LABEL}`}
+                                    </span>
+                                </span>
+                            </button>
+                        );
+                    }
                     return (
                         <button
                             key={entry.noradId}

@@ -3,11 +3,10 @@ import {
     DROPUP,
     HUD_COLORS,
     HUD_FONT,
-    dropupAboveStripStyle,
+    dropupAboveTriggerStyle,
     hudPanelMaxWidthCss,
     hudStripStyle,
 } from './toolbarStyles';
-import { useViewportClamp } from './useViewportClamp';
 
 export const SHORTCUTS_ARIA_LABEL = 'Shortcuts';
 export const SHORTCUTS_TITLE = 'Shortcuts';
@@ -22,22 +21,13 @@ const POPOVER_WIDTH_PX = 240;
 const POPOVER_PADDING_PX = 12;
 const SECTION_LABEL = 'Shortcuts';
 
-interface ShortcutsPopoverProps {
-    stackOffsetPx?: number;
-}
-
-const ShortcutsPopover: React.FC<ShortcutsPopoverProps> = ({ stackOffsetPx = 0 }) => {
-    const { clampRef, clampStyle } = useViewportClamp();
-
-    return (
+const ShortcutsPopover: React.FC = () => (
     <div
-        ref={clampRef}
         role="dialog"
         aria-label={SHORTCUTS_ARIA_LABEL}
         style={{
             ...hudStripStyle(true),
-            ...dropupAboveStripStyle(stackOffsetPx),
-            ...clampStyle,
+            ...dropupAboveTriggerStyle('end'),
             width: `${POPOVER_WIDTH_PX}px`,
             maxWidth: hudPanelMaxWidthCss(POPOVER_WIDTH_PX),
             padding: `${POPOVER_PADDING_PX}px`,
@@ -73,7 +63,6 @@ const ShortcutsPopover: React.FC<ShortcutsPopoverProps> = ({ stackOffsetPx = 0 }
             </div>
         ))}
     </div>
-    );
-};
+);
 
 export default ShortcutsPopover;

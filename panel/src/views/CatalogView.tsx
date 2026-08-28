@@ -15,9 +15,10 @@ import {
 } from 'lucide-react';
 import {
     ALL_CATEGORIES,
-    CATEGORY_COLOR_MAP,
     DEFAULT_CATEGORY,
     getGroupCategory,
+    getGroupColor,
+    groupMatchesCategory,
     type CategoryName,
 } from '../constants/categories';
 import {
@@ -102,10 +103,7 @@ export default function CatalogView({
             if (!matchesQuery) {
                 return false;
             }
-            if (selectedCategory === DEFAULT_CATEGORY) {
-                return true;
-            }
-            return getGroupCategory(group.name) === selectedCategory;
+            return groupMatchesCategory(group.name, selectedCategory);
         });
 
         return filtered.sort((a, b) => {
@@ -256,7 +254,7 @@ export default function CatalogView({
                             )}
                             {filteredAndSortedGroups.map((group) => {
                                 const category = getGroupCategory(group.name);
-                                const categoryColor = CATEGORY_COLOR_MAP[category] ?? '#64748b';
+                                const categoryColor = getGroupColor(group.name);
                                 const isThisGroupSyncing = isEngineRunning && syncingGroupTarget === group.name;
                                 const barWidth = Math.max(
                                     3,

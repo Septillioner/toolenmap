@@ -7,7 +7,7 @@ import {
     HUD_COLORS,
     HUD_FONT,
     TOOL_HUD,
-    dropupAboveStripStyle,
+    dropupAboveTriggerStyle,
     dropupButtonStyle,
     hudPanelMaxHeightCss,
     hudPanelMaxWidthCss,
@@ -83,8 +83,6 @@ type DeveloperToolsTabId = (typeof DEVELOPER_TOOLS_TABS)[number]['id'];
 
 interface DeveloperToolsHudProps {
     onClose: () => void;
-    leftOffsetPx?: number;
-    stackOffsetPx?: number;
     isCompact?: boolean;
 }
 
@@ -359,8 +357,6 @@ const useThrottledPerfSnapshot = (enabled: boolean): PerfSnapshot => {
 
 const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
     onClose,
-    leftOffsetPx = 0,
-    stackOffsetPx = 0,
     isCompact = false,
 }) => {
     const [activeTabId, setActiveTabId] = useState<DeveloperToolsTabId>(RENDERING_TAB_ID);
@@ -385,8 +381,7 @@ const DeveloperToolsHud: React.FC<DeveloperToolsHudProps> = ({
             aria-label={PANEL_TITLE}
             style={{
                 ...hudStripStyle(true),
-                ...dropupAboveStripStyle(stackOffsetPx),
-                left: `${leftOffsetPx}px`,
+                ...dropupAboveTriggerStyle('end'),
                 width: `${DEV_TOOLS_HUD.WIDTH_PX}px`,
                 maxWidth: hudPanelMaxWidthCss(DEV_TOOLS_HUD.WIDTH_PX),
                 maxHeight: hudPanelMaxHeightCss(DEV_TOOLS_HUD.MAX_HEIGHT_PX, { isCompact }),

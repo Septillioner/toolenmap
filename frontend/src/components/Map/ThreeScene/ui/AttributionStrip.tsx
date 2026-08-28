@@ -5,7 +5,7 @@ import {
     HUD_FONT,
     HUD_STACK,
     TOOLBAR,
-    hudOffsetRightCss,
+    hudOffsetLeftCss,
     hudOffsetTopCss,
     hudPanelMaxWidthCss,
     hudStripStyle,
@@ -66,12 +66,12 @@ const AttributionStrip = ({ isCompact = false }: AttributionStripProps) => (
         style={{
             ...hudStripStyle(true, isCompact),
             position: 'absolute',
-            top: hudOffsetTopCss(HUD_CREDIT.TOP_PX),
-            right: hudOffsetRightCss(HUD_CREDIT.RIGHT_PX),
+            top: hudOffsetTopCss(HUD_CREDIT.TOP_PX + HUD_CREDIT.WATERMARK_OFFSET_PX),
+            left: hudOffsetLeftCss(HUD_CREDIT.LEFT_PX),
             zIndex: HUD_STACK.WATERMARK_Z_INDEX,
             pointerEvents: 'none',
             flexDirection: 'column',
-            alignItems: 'flex-end',
+            alignItems: 'flex-start',
             gap: `${HUD_CREDIT.ROW_GAP_PX}px`,
             padding: `${HUD_CREDIT.PADDING_Y_PX}px ${HUD_CREDIT.PADDING_X_PX}px`,
             color: HUD_COLORS.TEXT_MUTED,
@@ -83,7 +83,7 @@ const AttributionStrip = ({ isCompact = false }: AttributionStripProps) => (
             maxWidth: isCompact
                 ? hudPanelMaxWidthCss(TOOLBAR.CLOCK_CLEARANCE_FALLBACK_PX)
                 : undefined,
-            textAlign: 'right',
+            textAlign: 'left',
         }}
     >
         <span>

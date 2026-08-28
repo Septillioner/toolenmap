@@ -9,6 +9,23 @@ const OBLIQUITY_RAD = 23.44 * (Math.PI / 180);
 const SPRING_EQUINOX_DAY = 79;
 const DAYS_PER_YEAR = 365.25;
 const MS_PER_DAY = 86400000;
+const UTC_JANUARY_MONTH_INDEX = 0;
+const UTC_YEAR_START_DAY = 1;
+
+/**
+ * Mean-sun direction in Three.js Y-up (TEME X→scene X, TEME Z→scene Y, TEME Y→scene −Z).
+ * Ecliptic longitude λ, latitude 0: equatorial (cos λ, sin λ cos ε, sin λ sin ε).
+ */
+const sunScenePositionFromSolarLongitude = (
+    solarLongitudeRad: number,
+    target: THREE.Vector3,
+): THREE.Vector3 => {
+    const sinLongitude = Math.sin(solarLongitudeRad);
+    const temeX = Math.cos(solarLongitudeRad);
+    const temeY = sinLongitude * Math.cos(OBLIQUITY_RAD);
+    const temeZ = sinLongitude * Math.sin(OBLIQUITY_RAD);
+    return target.set(temeX * AU_SCALE, temeZ * AU_SCALE, -temeY * AU_SCALE);
+};
 
 export const createSun = (scene: THREE.Scene) => {
     const sunGroup = new THREE.Group();
@@ -29,28 +46,26 @@ export const createSun = (scene: THREE.Scene) => {
     sunGroup.add(sunLight);
 
     const sunDirection = new THREE.Vector3(1, 0, 0);
-    let cachedYear = -1;
-    let startOfYearMs = 0;
+    const sunPositionScratch = new THREE.Vector3();
+    let cachedUtcYear = -1;
+    let startOfUtcYearMs = 0;
 
     const updateSun = (date: Date) => {
-        const year = date.getFullYear();
-        if (year !== cachedYear) {
-            cachedYear = year;
-            startOfYearMs = new Date(year, 0, 1).getTime();
+        const utcYear = date.getUTCFullYear();
+        if (utcYear !== cachedUtcYear) {
+            cachedUtcYear = utcYear;
+            startOfUtcYearMs = Date.UTC(utcYear, UTC_JANUARY_MONTH_INDEX, UTC_YEAR_START_DAY);
         }
 
-        const dayOfYear = (date.getTime() - startOfYearMs) / MS_PER_DAY;
+        const dayOfYear = (date.getTime() - startOfUtcYearMs) / MS_PER_DAY;
         const solarLongitude = ((dayOfYear - SPRING_EQUINOX_DAY) / DAYS_PER_YEAR) * 2 * Math.PI;
+        sunScenePositionFromSolarLongitude(solarLongitude, sunPositionScratch);
 
-        const x = Math.cos(solarLongitude) * AU_SCALE;
-        const z = Math.sin(solarLongitude) * Math.cos(OBLIQUITY_RAD) * AU_SCALE;
-        const y = Math.sin(solarLongitude) * Math.sin(OBLIQUITY_RAD) * AU_SCALE;
-
-        sunGroup.position.set(x, y, z);
+        sunGroup.position.copy(sunPositionScratch);
         sunLight.target.position.set(0, 0, 0);
         sunLight.target.updateMatrixWorld();
 
-        sunDirection.set(x, y, z).normalize();
+        sunDirection.copy(sunPositionScratch).normalize();
         return sunDirection;
     };
 

@@ -1,10 +1,19 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
-import { DROPUP, HUD_COLORS, HUD_DOCK, HUD_FONT, HUD_MOBILE, HUD_SAFE_AREA, HUD_STACK, TOOLBAR } from './toolbarStyles';
+import {
+    DROPUP,
+    HUD_COLORS,
+    HUD_DOCK,
+    HUD_DOCK_INLINE_SIZE_VAR,
+    HUD_FONT,
+    HUD_MOBILE,
+    HUD_SAFE_AREA,
+    HUD_STACK,
+    TOOLBAR,
+    hudOffsetBottomCss,
+    hudOffsetTopCss,
+} from './toolbarStyles';
 
-const PANEL_HEIGHT = '40vh';
-const PANEL_MIN_HEIGHT_PX = 280;
-const PANEL_MAX_HEIGHT_PX = 480;
 const BORDER_NONE = 'none';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const HEADER_PADDING_Y_PX = 10;
@@ -17,6 +26,8 @@ interface DockedPanelProps {
     tabIcon: React.ReactNode;
     tabTitle?: string;
     defaultOpen?: boolean;
+    hudRootRef: React.RefObject<HTMLElement | null>;
+    footer?: React.ReactNode;
     children: React.ReactNode;
 }
 
@@ -25,22 +36,43 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
     tabIcon,
     tabTitle,
     defaultOpen = false,
+    hudRootRef,
+    footer,
     children,
 }) => {
     const [isOpen, setIsOpen] = useState(defaultOpen);
+    const dockRef = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+        const dock = dockRef.current;
+        const root = hudRootRef.current;
+        if (!dock || !root) {
+            return;
+        }
+        const syncSize = () => {
+            root.style.setProperty(HUD_DOCK_INLINE_SIZE_VAR, `${dock.offsetWidth}px`);
+        };
+        syncSize();
+        const observer = new ResizeObserver(syncSize);
+        observer.observe(dock);
+        return () => {
+            observer.disconnect();
+            root.style.removeProperty(HUD_DOCK_INLINE_SIZE_VAR);
+        };
+    }, [hudRootRef, isOpen]);
 
     return (
         <div
+            ref={dockRef}
             style={{
                 position: 'absolute',
-                top: '50%',
+                top: hudOffsetTopCss(HUD_DOCK.EDGE_INSET_PX),
+                bottom: hudOffsetBottomCss(HUD_DOCK.EDGE_INSET_PX),
                 right: HUD_SAFE_AREA.RIGHT,
-                transform: 'translateY(-50%)',
                 zIndex: HUD_STACK.DOCK_Z_INDEX,
                 display: 'flex',
                 alignItems: 'stretch',
                 fontFamily: HUD_FONT.FAMILY,
-                maxHeight: `min(${PANEL_MAX_HEIGHT_PX}px, calc(100dvh - ${TOOLBAR.BOTTOM_OFFSET * 2}px - ${HUD_SAFE_AREA.TOP} - ${HUD_SAFE_AREA.BOTTOM}))`,
                 touchAction: 'manipulation',
             }}
         >
@@ -88,9 +120,7 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
                     width: isOpen
                         ? `min(${HUD_DOCK.PANEL_WIDTH_OPEN_PX}px, calc(100vw - ${HUD_DOCK.TAB_WIDTH_PX}px - ${TOOLBAR.LEFT_OFFSET}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT}))`
                         : `${HUD_DOCK.PANEL_WIDTH_CLOSED_PX}px`,
-                    height: PANEL_HEIGHT,
-                    minHeight: `${PANEL_MIN_HEIGHT_PX}px`,
-                    maxHeight: `${PANEL_MAX_HEIGHT_PX}px`,
+                    height: '100%',
                     overflow: 'hidden',
                     background: HUD_COLORS.SURFACE_SOLID,
                     backdropFilter: `blur(${DROPUP.BLUR_PX}px)`,
@@ -148,6 +178,7 @@ const DockedPanel: React.FC<DockedPanelProps> = ({
                         <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
                             {children}
                         </div>
+                        {footer}
                     </>
                 )}
             </div>

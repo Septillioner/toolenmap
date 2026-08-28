@@ -3,6 +3,7 @@ import {
     DROPUP,
     HUD_COLORS,
     HUD_FONT,
+    HUD_MOBILE,
     TOOL_HUD,
 } from './toolbarStyles';
 
@@ -45,6 +46,20 @@ export const toolHudRowButtonStyle = (isSelected: boolean): CSSProperties => ({
     justifyContent: 'space-between',
     alignItems: 'baseline',
     gap: `${DROPUP.GAP_PX}px`,
+});
+
+export const toolHudStackedRowStyle = (isSelected: boolean): CSSProperties => ({
+    ...toolHudRowResetStyle(isSelected),
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: `${DROPUP.GAP_PX}px`,
+    boxSizing: 'border-box',
+    flexShrink: 0,
+    padding: `${TOOL_HUD.TABLE_ROW_PADDING_Y_COMPACT_PX}px 0`,
+    minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
+    lineHeight: TOOL_HUD.TABLE_ROW_LINE_HEIGHT,
+    touchAction: 'manipulation',
 });
 
 export const toolHudTableRowStyle = (isSelected: boolean, isCompact = false): CSSProperties => ({

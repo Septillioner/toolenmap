@@ -11,11 +11,11 @@ import {
 import {
     DROPUP,
     HUD_COLORS,
+    dropupAboveTriggerStyle,
     dropupButtonStyle,
     hudPanelMaxWidthCss,
     hudStripStyle,
 } from './toolbarStyles';
-import { useViewportClamp } from './useViewportClamp';
 
 interface ColorModeDropupProps {
     colorMode: SatelliteColorMode;
@@ -44,17 +44,13 @@ const COLOR_MODE_TITLE: Record<SatelliteColorMode, string> = {
 const ColorModeDropup: React.FC<ColorModeDropupProps> = ({
     colorMode,
     onColorModeChange,
-}) => {
-    const { clampRef, clampStyle } = useViewportClamp();
-
-    return (
+}) => (
     <div
-        ref={clampRef}
         role="menu"
         aria-label={COLOR_MODE_GROUP_LABEL}
         style={{
             ...hudStripStyle(true),
-            ...clampStyle,
+            ...dropupAboveTriggerStyle('end'),
             gap: `${DROPUP.GAP_PX}px`,
             padding: `${DROPUP.PADDING_PX}px`,
             color: HUD_COLORS.TEXT,
@@ -91,7 +87,6 @@ const ColorModeDropup: React.FC<ColorModeDropupProps> = ({
             );
         })}
     </div>
-    );
-};
+);
 
 export default ColorModeDropup;

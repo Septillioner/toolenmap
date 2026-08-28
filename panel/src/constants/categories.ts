@@ -1,78 +1,15 @@
-export const CELESTRAK_CATEGORY_MAP: Record<string, string[]> = {
-    'Special-Interest': [
-        'last-30-days',
-        'stations',
-        'visual',
-        'active',
-        'analyst',
-        'cosmos-1408-debris',
-        'fengyun-1c-debris',
-        'iridium-33-debris',
-        'cosmos-2251-debris',
-    ],
-    'Weather & Earth': [
-        'weather',
-        'noaa',
-        'goes',
-        'resource',
-        'sarsat',
-        'dmc',
-        'tdrss',
-        'argos',
-        'planet',
-        'spire',
-    ],
-    'Communications': [
-        'geo',
-        'intelsat',
-        'ses',
-        'eutelsat',
-        'telesat',
-        'starlink',
-        'oneweb',
-        'qianfan',
-        'hulianwang',
-        'kuiper',
-        'iridium-NEXT',
-        'orbcomm',
-        'globalstar',
-        'amateur',
-        'satnogs',
-        'x-comm',
-        'other-comm',
-    ],
-    'Navigation': [
-        'gnss',
-        'gps-ops',
-        'glo-ops',
-        'galileo',
-        'beidou',
-        'sbas',
-        'nnss',
-        'musson',
-    ],
-    'Scientific': [
-        'science',
-        'geodetic',
-        'engineering',
-        'education',
-    ],
-    'Miscellaneous': [
-        'military',
-        'radar',
-        'cubesat',
-        'other',
-    ],
-};
+import catalog from '@shared/celestrakGroups.json';
+
+const DEFAULT_CLASS_ID = 'payload';
+const UNLISTED_FAMILY_LABEL = 'Unlisted';
+
+const classById = new Map(catalog.classes.map((item) => [item.id, item]));
+const familyById = new Map(catalog.families.map((item) => [item.id, item]));
+const groupById = new Map(catalog.groups.map((item) => [item.id, item]));
 
 export const ALL_CATEGORIES = [
     'All',
-    'Special-Interest',
-    'Weather & Earth',
-    'Communications',
-    'Navigation',
-    'Scientific',
-    'Miscellaneous',
+    ...catalog.classes.map((item) => item.label),
 ] as const;
 
 export type CategoryName = (typeof ALL_CATEGORIES)[number];
@@ -80,22 +17,43 @@ export type CategoryName = (typeof ALL_CATEGORIES)[number];
 export const DEFAULT_CATEGORY: CategoryName = 'All';
 export const UNKNOWN_CATEGORY = 'General';
 
-export function getGroupCategory(groupName: string): string {
-    const normalizedName = groupName.toLowerCase();
-    for (const [category, groupList] of Object.entries(CELESTRAK_CATEGORY_MAP)) {
-        if (groupList.some((item) => item.toLowerCase() === normalizedName)) {
-            return category;
-        }
-    }
-    return UNKNOWN_CATEGORY;
-}
+const CLASS_LABEL_SATELLITES = catalog.classes.find((item) => item.id === DEFAULT_CLASS_ID)?.label
+    ?? 'Satellites';
 
 export const CATEGORY_COLOR_MAP: Record<string, string> = {
-    'Special-Interest': '#38bdf8',
-    'Weather & Earth': '#34d399',
-    'Communications': '#818cf8',
-    'Navigation': '#fbbf24',
-    'Scientific': '#a78bfa',
-    'Miscellaneous': '#94a3b8',
-    'General': '#64748b',
+    Satellites: '#818cf8',
+    Debris: '#f87171',
+    'Catalog slices': '#94a3b8',
+    General: '#64748b',
 };
+
+export function getGroupClassLabel(groupName: string): string {
+    const entry = groupById.get(groupName);
+    if (entry == null) {
+        return CLASS_LABEL_SATELLITES;
+    }
+    return classById.get(entry.classId)?.label ?? CLASS_LABEL_SATELLITES;
+}
+
+export function getGroupFamilyLabel(groupName: string): string {
+    const entry = groupById.get(groupName);
+    if (entry == null) {
+        return UNLISTED_FAMILY_LABEL;
+    }
+    return familyById.get(entry.familyId)?.label ?? UNLISTED_FAMILY_LABEL;
+}
+
+export function getGroupCategory(groupName: string): string {
+    return getGroupFamilyLabel(groupName);
+}
+
+export function getGroupColor(groupName: string): string {
+    return CATEGORY_COLOR_MAP[getGroupClassLabel(groupName)] ?? CATEGORY_COLOR_MAP[UNKNOWN_CATEGORY];
+}
+
+export function groupMatchesCategory(groupName: string, category: CategoryName): boolean {
+    if (category === DEFAULT_CATEGORY) {
+        return true;
+    }
+    return getGroupClassLabel(groupName) === category;
+}

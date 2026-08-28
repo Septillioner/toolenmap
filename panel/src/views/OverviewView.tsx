@@ -21,8 +21,8 @@ import {
     Zap,
 } from 'lucide-react';
 import {
-    CATEGORY_COLOR_MAP,
     getGroupCategory,
+    getGroupColor,
 } from '../constants/categories';
 import {
     ICON_SIZE_BUTTON_PX,
@@ -470,7 +470,7 @@ export default function OverviewView({
                         )}
                         {topGroups.map((group) => {
                             const category = getGroupCategory(group.name);
-                            const categoryColor = CATEGORY_COLOR_MAP[category] ?? '#64748b';
+                            const categoryColor = getGroupColor(group.name);
                             const barWidthPercent = Math.max(
                                 4,
                                 Math.round((group.satellite_count / maxSatelliteCount) * PERCENT_MULTIPLIER),

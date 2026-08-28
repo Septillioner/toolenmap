@@ -12,9 +12,8 @@ export const HUD_SAFE_AREA = {
 export const HUD_BREAKPOINT_PX = 720;
 
 export const HUD_TOOLBAR_HEIGHT_VAR = '--hud-toolbar-block-size';
-export const HUD_CLOCK_INLINE_SIZE_VAR = '--hud-clock-inline-size';
-export const HUD_CLOCK_BLOCK_SIZE_VAR = '--hud-clock-block-size';
-export const HUD_CLOCK_STACK_BOTTOM_VAR = '--hud-clock-stack-bottom';
+export const HUD_TOOLBAR_INLINE_SIZE_VAR = '--hud-toolbar-inline-size';
+export const HUD_DOCK_INLINE_SIZE_VAR = '--hud-dock-inline-size';
 
 export const HUD_DESKTOP = {
     BUTTON_SIZE_PX: 32,
@@ -38,7 +37,8 @@ export const TOOLBAR = {
     LEFT_OFFSET: 24,
     Z_INDEX: 1001,
     STRIP_BLUR_PX: 16,
-    // Until Clock publishes --hud-clock-inline-size on the scene root.
+    // Until MapToolbar publishes --hud-toolbar-inline-size on the scene root.
+    INLINE_SIZE_FALLBACK_PX: 400,
     CLOCK_CLEARANCE_FALLBACK_PX: 320,
 } as const;
 
@@ -46,7 +46,6 @@ const DROPUP_OFFSET_PX = 8;
 
 export const DROPUP = {
     OFFSET_PX: DROPUP_OFFSET_PX,
-    VIEWPORT_CLAMP_PADDING_PX: DROPUP_OFFSET_PX,
     PADDING_PX: 4,
     GAP_PX: 4,
     GROUP_GAP_PX: 4,
@@ -63,15 +62,17 @@ export const DROPUP = {
     ACTIVE_BORDER_WIDTH_PX: 2,
 } as const;
 
+const HUD_TOP_EDGE_INSET_PX = 16;
+
 export const HUD_STACK = {
     GAP_PX: DROPUP.OFFSET_PX,
+    // Room above a bottom-anchored sheet so search + attribution stay visible.
+    TOP_RESERVE_PX: HUD_TOP_EDGE_INSET_PX,
     CAMERA_FEED_Z_INDEX: 0,
     SCENE_CANVAS_Z_INDEX: 1,
     TOOL_HUD_Z_INDEX: 1000,
-    COLOR_LEGEND_Z_INDEX: 1000,
     SEARCH_Z_INDEX: 1100,
     CLOCK_Z_INDEX: 1000,
-    OVERLAY_LEGEND_Z_INDEX: 1002,
     INFO_Z_INDEX: 1000,
     WATERMARK_Z_INDEX: 500,
     POV_CROSSHAIR_Z_INDEX: 600,
@@ -155,12 +156,6 @@ export const TOOL_HUD = {
     LOOK_ANGLE_DECIMALS: CONFIG.TOOLS.LOOK_ANGLE_DECIMALS,
 } as const;
 
-export const TOOL_HUD_DRAG = {
-    HANDLE_HEIGHT_PX: DROPUP.BUTTON_HEIGHT_PX,
-    DEFAULT_LEFT_PX: TOOLBAR.LEFT_OFFSET,
-    CLAMP_PADDING_PX: DROPUP.VIEWPORT_CLAMP_PADDING_PX,
-    MIN_VISIBLE_WIDTH_PX: TOOLBAR.BUTTON_SIZE,
-} as const;
 
 export const HUD_CLOCK = {
     PADDING_Y_PX: 8,
@@ -211,6 +206,7 @@ export const HUD_OVERLAY_LEGEND = {
 } as const;
 
 export const HUD_DOCK = {
+    EDGE_INSET_PX: TOOLBAR.BOTTOM_OFFSET,
     TAB_WIDTH_PX: TOOLBAR.BUTTON_SIZE,
     TAB_MIN_HEIGHT_PX: 80,
     TAB_ICON_SIZE_PX: TOOLBAR.ICON_SIZE,
@@ -237,7 +233,6 @@ const DEV_TOOLS_TREE_TOGGLE_GAP_PX = 4;
 export const DEV_TOOLS_HUD = {
     WIDTH_PX: 440,
     MAX_HEIGHT_PX: 640,
-    VIEWPORT_INSET_PX: TOOLBAR.LEFT_OFFSET * 2,
     TITLE_LETTER_SPACING_PX: TOOL_HUD.TITLE_LETTER_SPACING_PX,
     CELL_PADDING_Y_PX: 5,
     CELL_PADDING_X_PX: 8,
@@ -266,7 +261,7 @@ export const HUD_INFO = {
 
 export const HUD_SEARCH = {
     WIDTH_PX: 320,
-    TOP_PX: 16,
+    TOP_PX: HUD_STACK.TOP_RESERVE_PX,
     NAME_SIZE_PX: HUD_FONT.NAME_SIZE_PX,
     NORAD_SIZE_PX: HUD_FONT.TITLE_SIZE_PX,
     LIST_MAX_HEIGHT_PX: 300,
@@ -283,7 +278,8 @@ export const HUD_POV_CROSSHAIR = {
 
 export const HUD_CREDIT = {
     TOP_PX: HUD_SEARCH.TOP_PX,
-    RIGHT_PX: TOOLBAR.LEFT_OFFSET,
+    LEFT_PX: TOOLBAR.LEFT_OFFSET,
+    WATERMARK_OFFSET_PX: 28,
     PADDING_Y_PX: 6,
     PADDING_X_PX: 10,
     ROW_GAP_PX: 2,
@@ -324,15 +320,16 @@ export const toolHudTableMaxHeightPx = (isCompact = false): number => {
 
 export const toolHudMaxHeightPx = (isCompact = false): number => {
     const chromeRowCount = TOOL_HUD.HEADER_ROW_COUNT + TOOL_HUD.ACTION_ROW_COUNT;
-    const handleExtraPx = TOOL_HUD_DRAG.HANDLE_HEIGHT_PX - TOOL_HUD.ROW_SIZE_PX;
     return (
         TOOL_HUD.PADDING_Y_PX * 2
         + chromeRowCount * TOOL_HUD.ROW_SIZE_PX
         + chromeRowCount * DROPUP.GAP_PX
-        + handleExtraPx
         + toolHudTableMaxHeightPx(isCompact)
     );
 };
+
+export const hudDockInlineSizeFallbackPx = (): number =>
+    Math.max(HUD_DOCK.TAB_WIDTH_PX, HUD_MOBILE.MIN_HIT_TARGET_PX);
 
 export const hudOffsetBottomCss = (offsetPx: number): string =>
     `calc(${offsetPx}px + ${HUD_SAFE_AREA.BOTTOM})`;
@@ -349,11 +346,14 @@ export const hudOffsetTopCss = (offsetPx: number): string =>
 export const hudAboveStripBottomPx = (): number =>
     TOOLBAR.BOTTOM_OFFSET + toolbarStripHeightPx() + HUD_STACK.GAP_PX;
 
-export const hudAboveStripBottomCss = (): string =>
+export const hudAboveStripOffsetCss = (): string =>
     `calc(${TOOLBAR.BOTTOM_OFFSET}px + var(${HUD_TOOLBAR_HEIGHT_VAR}, ${toolbarStripHeightPx()}px) + ${HUD_STACK.GAP_PX}px + ${HUD_SAFE_AREA.BOTTOM})`;
 
+export const hudAboveStripBottomCss = (): string =>
+    hudAboveStripOffsetCss();
+
 export const hudPanelMaxWidthCss = (preferredPx: number): string =>
-    `min(${preferredPx}px, calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT}))`;
+    `min(${preferredPx}px, calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - var(${HUD_DOCK_INLINE_SIZE_VAR}, ${hudDockInlineSizeFallbackPx()}px) - ${HUD_STACK.GAP_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT}))`;
 
 export const hudPanelMaxHeightCss = (
     preferredPx: number,
@@ -367,11 +367,32 @@ export const hudPanelMaxHeightCss = (
     return `min(${preferredPx}px, ${maxVh}vh)`;
 };
 
-export const hudToolbarMaxWidthCss = (isCompact: boolean): string => {
-    if (isCompact) {
-        return `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
+export const hudAboveStripMaxHeightCss = (
+    preferredPx: number,
+    options: { isCompact?: boolean } = {},
+): string => {
+    const available = `calc(100dvh - ${hudAboveStripOffsetCss()} - ${HUD_STACK.TOP_RESERVE_PX}px - ${HUD_SAFE_AREA.TOP})`;
+    if (!options.isCompact) {
+        return `min(${preferredPx}px, ${available})`;
     }
-    return `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - var(${HUD_CLOCK_INLINE_SIZE_VAR}, ${TOOLBAR.CLOCK_CLEARANCE_FALLBACK_PX}px) - ${HUD_STACK.GAP_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
+    return `min(${preferredPx}px, ${HUD_MOBILE.MAX_PANEL_HEIGHT_VH}vh, ${available})`;
+};
+
+export const hudToolbarMaxWidthCss = (): string =>
+    `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px - var(${HUD_DOCK_INLINE_SIZE_VAR}, ${hudDockInlineSizeFallbackPx()}px) - ${HUD_STACK.GAP_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
+
+export const hudClockMaxWidthCss = (isCompact: boolean): string => {
+    if (isCompact) {
+        return hudToolbarMaxWidthCss();
+    }
+    return `calc(100vw - ${TOOLBAR.LEFT_OFFSET}px - var(${HUD_TOOLBAR_INLINE_SIZE_VAR}, ${TOOLBAR.INLINE_SIZE_FALLBACK_PX}px) - ${HUD_STACK.GAP_PX}px - var(${HUD_DOCK_INLINE_SIZE_VAR}, ${hudDockInlineSizeFallbackPx()}px) - ${HUD_STACK.GAP_PX}px - ${HUD_SAFE_AREA.LEFT} - ${HUD_SAFE_AREA.RIGHT})`;
+};
+
+export const hudClockLeftCss = (isCompact: boolean): string => {
+    if (isCompact) {
+        return hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET);
+    }
+    return `calc(${TOOLBAR.LEFT_OFFSET}px + ${HUD_SAFE_AREA.LEFT} + var(${HUD_TOOLBAR_INLINE_SIZE_VAR}, ${TOOLBAR.INLINE_SIZE_FALLBACK_PX}px) + ${HUD_STACK.GAP_PX}px)`;
 };
 
 export const hudClockBottomCss = (isCompact: boolean): string => {
@@ -381,44 +402,16 @@ export const hudClockBottomCss = (isCompact: boolean): string => {
     return hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET);
 };
 
-export const hudClockStackBottomValue = (isCompact: boolean): string =>
-    hudClockBottomCss(isCompact);
+export type DropupAlign = 'start' | 'end';
 
-export const toolHudStackOffsetPx = (isToolHudOpen: boolean): number =>
-    isToolHudOpen
-        ? toolHudMaxHeightPx() + HUD_STACK.GAP_PX
-        : 0;
-
-export const dropupAboveStripStyle = (stackOffsetPx = 0): CSSProperties => ({
+export const dropupAboveTriggerStyle = (align: DropupAlign = 'start'): CSSProperties => ({
     position: 'absolute',
-    left: 0,
-    right: 'auto',
+    left: align === 'start' ? 0 : 'auto',
+    right: align === 'end' ? 0 : 'auto',
     top: 'auto',
-    bottom: `calc(100% + ${DROPUP.OFFSET_PX + stackOffsetPx}px)`,
+    bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
     zIndex: HUD_STACK.DROPUP_Z_INDEX,
 });
-
-export const dropupAboveTriggerStyle = (stackOffsetPx = 0): CSSProperties => ({
-    position: 'absolute',
-    left: 0,
-    right: 'auto',
-    top: 'auto',
-    bottom: `calc(100% + ${DROPUP.OFFSET_PX + stackOffsetPx}px)`,
-    zIndex: HUD_STACK.DROPUP_Z_INDEX,
-});
-
-export const hudClockHeightPx = (): number =>
-    HUD_CLOCK.PADDING_Y_PX * 2 + Math.max(HUD_CLOCK.TIME_SIZE_PX, HUD_CLOCK.BUTTON_SIZE_PX);
-
-export const hudAboveClockBottomCss = (): string =>
-    `calc(var(${HUD_CLOCK_STACK_BOTTOM_VAR}, ${TOOLBAR.BOTTOM_OFFSET}px + ${HUD_SAFE_AREA.BOTTOM}) + var(${HUD_CLOCK_BLOCK_SIZE_VAR}, ${hudClockHeightPx()}px) + ${HUD_STACK.GAP_PX}px)`;
-
-export const hudAboveClockBottomPx = (): number =>
-    TOOLBAR.BOTTOM_OFFSET + hudClockHeightPx() + HUD_STACK.GAP_PX;
-
-export const hudCoordChipBottomCss = (): string => hudAboveClockBottomCss();
-
-export const hudCoordChipBottomPx = (): number => hudAboveClockBottomPx();
 
 export const hudStripStyle = (solid = false, wrap = true): CSSProperties => ({
     display: 'flex',

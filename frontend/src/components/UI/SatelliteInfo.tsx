@@ -60,6 +60,7 @@ const COPIED_VIEW_LABEL = 'Copied';
 const COPY_VIEW_FAILED_LABEL = 'Copy failed';
 const FOCUS_ACTION_LABEL = 'Focus';
 const SET_RADAR_TARGET_LABEL = 'Set radar target';
+const FIND_PASSES_LABEL = 'Find passes';
 const NORAD_PREFIX = 'NORAD';
 const CLOSE_SATELLITE_LABEL = 'Close satellite info';
 const TLE_DETAILS_OPEN_LABEL = 'Hide TLE';
@@ -95,6 +96,7 @@ interface SatelliteInfoProps {
     viewHref?: string;
     onFocus?: () => void;
     onSetRadarTarget?: (noradId: number) => void;
+    onFindPasses?: (noradId: number) => void;
     overlayVisibility?: SelectedOverlayVisibility;
     onOverlayToggle?: (id: SelectedOverlayId) => void;
 }
@@ -204,6 +206,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     viewHref,
     onFocus,
     onSetRadarTarget,
+    onFindPasses,
     overlayVisibility,
     onOverlayToggle,
 }) => {
@@ -234,7 +237,8 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     const canShowInGroup = Boolean(resolvedGroupId && onShowInGroup);
     const canFocus = Boolean(onFocus) && isInVisibleGroup;
     const canSetRadarTarget = Boolean(onSetRadarTarget);
-    const showOverlayToggles = Boolean(isCompact && overlayVisibility && onOverlayToggle);
+    const canFindPasses = Boolean(onFindPasses);
+    const showOverlayToggles = Boolean(overlayVisibility && onOverlayToggle);
     const copyViewLabel = copyStatus === 'copied'
         ? COPIED_VIEW_LABEL
         : copyStatus === 'failed'
@@ -377,6 +381,12 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
                     onClick={() => onSetRadarTarget?.(satellite.noradId)}
                 >
                     {SET_RADAR_TARGET_LABEL}
+                </CardActionButton>
+                <CardActionButton
+                    disabled={!canFindPasses}
+                    onClick={() => onFindPasses?.(satellite.noradId)}
+                >
+                    {FIND_PASSES_LABEL}
                 </CardActionButton>
                 {viewHref && (
                     <CardActionButton

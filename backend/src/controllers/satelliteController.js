@@ -1,13 +1,21 @@
 const { knex } = require('../db');
 const sharedConstants = require('../../../shared/constants.json');
+const {
+    applyCatalogCacheHeaders,
+    quoteEtag,
+    clientHasMatchingEtag,
+    sendNotModified,
+    toEtagPart,
+} = require('../httpCache');
 
 const DEFAULT_GROUP_NAME = sharedConstants.DEFAULT_GROUP_NAME;
 const GROUP_QUERY_ALL = sharedConstants.GROUP_QUERY_ALL;
-const MAX_VISIBLE_SATELLITES = sharedConstants.MAX_VISIBLE_SATELLITES;
+const MAX_LOADED_SATELLITES = sharedConstants.MAX_LOADED_SATELLITES;
 const MAX_REQUESTED_GROUPS = 32;
 const SEARCH_RESULT_LIMIT = sharedConstants.SEARCH_RESULT_LIMIT;
 const SEARCH_QUERY_MIN_LENGTH = sharedConstants.SEARCH_QUERY_MIN_LENGTH;
 const LIKE_ESCAPE_CHAR = '!';
+const CATALOG_ETAG_PREFIX = 'cat';
 
 const SATELLITE_SELECT = {
     OBJECT_NAME: 'name',
@@ -151,8 +159,27 @@ async function fetchLatestSatelliteByName(satName) {
         .first();
 }
 
+async function fetchCatalogEtag() {
+    const [satRow, groupRow] = await Promise.all([
+        knex('satellites').max({ max_epoch: 'epoch_date' }).first(),
+        knex('groups').max({ max_updated: 'last_updated' }).first(),
+    ]);
+    const token = [
+        CATALOG_ETAG_PREFIX,
+        toEtagPart(satRow?.max_epoch),
+        toEtagPart(groupRow?.max_updated),
+    ].join('-');
+    return quoteEtag(token);
+}
+
 exports.getList = async (req, res) => {
     try {
+        const etag = await fetchCatalogEtag();
+        if (clientHasMatchingEtag(req, etag)) {
+            sendNotModified(res, etag);
+            return;
+        }
+
         const searchTerm = parseSearchQuery(req.query.q);
         const requestedGroups = parseRequestedGroups(req.query.group);
         const wantsAll = requestedGroups.some(
@@ -161,7 +188,9 @@ exports.getList = async (req, res) => {
 
         if (searchTerm.length > 0) {
             if (searchTerm.length < SEARCH_QUERY_MIN_LENGTH) {
-                return res.json({ satellites: [], total: 0 });
+                applyCatalogCacheHeaders(res, etag);
+                res.json({ satellites: [], total: 0 });
+                return;
             }
 
             const groupFilter = (wantsAll || requestedGroups.length === 0)
@@ -172,16 +201,19 @@ exports.getList = async (req, res) => {
                 groupFilter,
                 SEARCH_RESULT_LIMIT
             );
-            return res.json({ satellites, total });
+            applyCatalogCacheHeaders(res, etag);
+            res.json({ satellites, total });
+            return;
         }
 
         const satellites = wantsAll
-            ? await fetchUniqueSatellites(null, MAX_VISIBLE_SATELLITES)
+            ? await fetchUniqueSatellites(null, MAX_LOADED_SATELLITES)
             : await fetchUniqueSatellites(
                 requestedGroups.length > 0 ? requestedGroups : [DEFAULT_GROUP_NAME],
-                MAX_VISIBLE_SATELLITES
+                MAX_LOADED_SATELLITES
             );
 
+        applyCatalogCacheHeaders(res, etag);
         res.json({ satellites });
     } catch (error) {
         console.error('Error fetching satellite list:', error);
@@ -191,11 +223,18 @@ exports.getList = async (req, res) => {
 
 exports.getGroups = async (req, res) => {
     try {
+        const etag = await fetchCatalogEtag();
+        if (clientHasMatchingEtag(req, etag)) {
+            sendNotModified(res, etag);
+            return;
+        }
+
         const groups = await knex('groups')
             .select('name')
             .select(knex.raw('COALESCE(satellite_count, 0) AS satellite_count'))
             .orderBy('name');
 
+        applyCatalogCacheHeaders(res, etag);
         res.json({ groups });
     } catch (error) {
         console.error('Error fetching satellite groups:', error);

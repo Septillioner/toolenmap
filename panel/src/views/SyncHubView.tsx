@@ -20,8 +20,8 @@ import {
     Zap,
 } from 'lucide-react';
 import {
-    CATEGORY_COLOR_MAP,
     getGroupCategory,
+    getGroupColor,
 } from '../constants/categories';
 import {
     ICON_SIZE_BUTTON_PX,
@@ -295,7 +295,7 @@ export default function SyncHubView({
                             {availableGroups.map((group) => {
                                 const isChecked = selectedBatch.includes(group);
                                 const category = getGroupCategory(group);
-                                const categoryColor = CATEGORY_COLOR_MAP[category] ?? '#64748b';
+                                const categoryColor = getGroupColor(group);
 
                                 return (
                                     <label
@@ -382,7 +382,7 @@ export default function SyncHubView({
                         {activeFailedGroups.map((item, idx) => {
                             const itemKey = `${item.group}-${idx}`;
                             const category = getGroupCategory(item.group);
-                            const categoryColor = CATEGORY_COLOR_MAP[category] ?? '#64748b';
+                            const categoryColor = getGroupColor(item.group);
                             const isRetrying = isEngineRunning && syncingGroupTarget === item.group;
                             const isCopied = copiedGroupKey === itemKey;
 
@@ -550,7 +550,7 @@ export default function SyncHubView({
                     )}
                     {filteredMatrixGroups.map((group) => {
                         const category = getGroupCategory(group);
-                        const categoryColor = CATEGORY_COLOR_MAP[category] ?? '#64748b';
+                        const categoryColor = getGroupColor(group);
                         const isThisGroupSyncing = isEngineRunning && syncingGroupTarget === group;
                         const hasError = recentErrorMap.has(group);
                         const errorReason = recentErrorMap.get(group);

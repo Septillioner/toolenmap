@@ -1,19 +1,31 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Satellite } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Satellite } from 'lucide-react';
 import {
     CELESTRAK_GROUP_ALL,
     DEFAULT_GROUP_SIDEBAR_OPEN,
     GROUP_RECIPES,
-    PINNED_CELESTRAK_GROUPS,
     mapUiGroupIdsToCelestrak,
     type GroupRecipe,
 } from '../../../../types/earth';
+import {
+    buildCelestrakGroupTaxonomy,
+    getCelestrakGroupLabel,
+    type CelestrakGroupKind,
+    type TaxonomyClassSection,
+    type TaxonomyFamilySection,
+    type TaxonomyGroupRow,
+} from '../../../../types/celestrakGroups';
 import type { SatelliteGroupInfo } from '../../../../services/api';
+import type { SatelliteColorMode } from '../../../../types/satellite';
+import type { ColorScaleLegendRow } from '../satellitePointColor';
+import { groupSwatchCssById } from '../satellitePointColor';
+import ColorScaleLegend from './ColorScaleLegend';
 import DockedPanel from './DockedPanel';
 import {
     HUD_COLORS,
     HUD_DOCK,
     HUD_FONT,
+    HUD_LEGEND,
     HUD_MOBILE,
     hudInputStyle,
 } from './toolbarStyles';
@@ -29,6 +41,7 @@ const GROUP_SEARCH_PLACEHOLDER = 'Filter groups';
 const LOADING_BOTH_LABEL = 'Loading...';
 const CHECKBOX_SIZE_PX = 14;
 const CHECK_ICON_SIZE_PX = 10;
+const CHEVRON_SIZE_PX = 12;
 const ROW_GAP_PX = 8;
 const ROW_PADDING_Y_PX = 6;
 const ROW_PADDING_X_PX = 10;
@@ -54,6 +67,15 @@ const BADGE_PAD_X_PX = 6;
 const RETRY_RADIUS_PX = 4;
 const RETRY_PAD_Y_PX = 2;
 const RETRY_PAD_X_PX = 8;
+const CLASS_HEADER_LETTER_SPACING_PX = 1;
+const FAMILY_HEADER_PAD_LEFT_PX = 6;
+const GROUP_ROW_PAD_LEFT_PX = 8;
+const SLICE_KIND_UNION: CelestrakGroupKind = 'union';
+const SLICE_KIND_TEMPORAL: CelestrakGroupKind = 'temporal';
+const SLICE_KIND_OBSERVATIONAL: CelestrakGroupKind = 'observational';
+const SINGLE_FAMILY_COUNT = 1;
+const EXPAND_CLASS_LABEL = 'Expand';
+const COLLAPSE_CLASS_LABEL = 'Collapse';
 
 interface SatelliteGroupSidebarProps {
     activeGroups: string[];
@@ -65,6 +87,9 @@ interface SatelliteGroupSidebarProps {
     groupsStatus: SatelliteListStatus;
     onRetryGroups: () => void;
     onApplyRecipe: (recipe: GroupRecipe) => void;
+    hudRootRef: React.RefObject<HTMLElement | null>;
+    colorMode: SatelliteColorMode;
+    groupLegendRows: ColorScaleLegendRow[];
 }
 
 const statusLabel = (
@@ -98,37 +123,21 @@ const groupsStatusLabel = (groupsStatus: SatelliteListStatus, groupCount: number
     return '';
 };
 
-const formatCelestrakGroupLabel = (name: string): string =>
-    name
-        .split(/[-_]/)
-        .filter((part) => part.length > 0)
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(' ');
-
-const sortSatelliteGroups = (groups: SatelliteGroupInfo[]): SatelliteGroupInfo[] =>
-    [...groups].sort((left, right) => {
-        const leftPinnedIndex = PINNED_CELESTRAK_GROUPS.indexOf(left.name);
-        const rightPinnedIndex = PINNED_CELESTRAK_GROUPS.indexOf(right.name);
-        const leftIsPinned = leftPinnedIndex !== -1;
-        const rightIsPinned = rightPinnedIndex !== -1;
-        if (leftIsPinned && rightIsPinned) {
-            return leftPinnedIndex - rightPinnedIndex;
-        }
-        if (leftIsPinned) {
-            return -1;
-        }
-        if (rightIsPinned) {
-            return 1;
-        }
-        return left.name.localeCompare(right.name);
-    });
-
-const matchesGroupFilter = (name: string, label: string, filterText: string): boolean => {
+const matchesGroupFilter = (
+    name: string,
+    label: string,
+    familyLabel: string,
+    classLabel: string,
+    filterText: string,
+): boolean => {
     if (filterText.length < GROUP_FILTER_MIN_LENGTH) {
         return true;
     }
     const query = filterText.toLowerCase();
-    return name.toLowerCase().includes(query) || label.toLowerCase().includes(query);
+    return name.toLowerCase().includes(query)
+        || label.toLowerCase().includes(query)
+        || familyLabel.toLowerCase().includes(query)
+        || classLabel.toLowerCase().includes(query);
 };
 
 const isRecipeActive = (recipe: GroupRecipe, activeCelestrakIds: string[], isAllActive: boolean): boolean => {
@@ -139,6 +148,44 @@ const isRecipeActive = (recipe: GroupRecipe, activeCelestrakIds: string[], isAll
         return false;
     }
     return recipe.groups.every((groupId) => activeCelestrakIds.includes(groupId));
+};
+
+const isSliceKind = (kind: CelestrakGroupKind): boolean =>
+    kind === SLICE_KIND_UNION
+    || kind === SLICE_KIND_TEMPORAL
+    || kind === SLICE_KIND_OBSERVATIONAL;
+
+const filterTaxonomy = (
+    sections: TaxonomyClassSection[],
+    filterText: string,
+): TaxonomyClassSection[] => {
+    if (filterText.length < GROUP_FILTER_MIN_LENGTH) {
+        return sections;
+    }
+    const filtered: TaxonomyClassSection[] = [];
+    for (const classSection of sections) {
+        const families: TaxonomyFamilySection[] = [];
+        for (const family of classSection.families) {
+            const groups = family.groups.filter((group) =>
+                matchesGroupFilter(
+                    group.id,
+                    group.label,
+                    family.label,
+                    classSection.label,
+                    filterText,
+                ),
+            );
+            if (groups.length === 0) {
+                continue;
+            }
+            families.push({ ...family, groups });
+        }
+        if (families.length === 0) {
+            continue;
+        }
+        filtered.push({ ...classSection, families });
+    }
+    return filtered;
 };
 
 const retryButtonStyle: React.CSSProperties = {
@@ -183,8 +230,11 @@ const GroupRow: React.FC<{
     label: string;
     isActive: boolean;
     satelliteCount?: number;
+    isSlice?: boolean;
+    indent?: boolean;
+    swatchCss?: string;
     onToggle: (groupId: string) => void;
-}> = ({ groupId, label, isActive, satelliteCount, onToggle }) => (
+}> = ({ groupId, label, isActive, satelliteCount, isSlice = false, indent = false, swatchCss, onToggle }) => (
     <button
         type="button"
         className="hud-focusable"
@@ -195,13 +245,14 @@ const GroupRow: React.FC<{
             gap: `${ROW_GAP_PX}px`,
             width: '100%',
             padding: `${ROW_PADDING_Y_PX}px ${ROW_PADDING_X_PX}px`,
+            paddingLeft: `${ROW_PADDING_X_PX + (indent ? GROUP_ROW_PAD_LEFT_PX : 0)}px`,
             marginBottom: `${ROW_MARGIN_BOTTOM_PX}px`,
             borderRadius: `${ROW_RADIUS_PX}px`,
             background: isActive ? HUD_COLORS.HEADER_FILL : 'transparent',
             border: 'none',
             cursor: 'pointer',
             fontSize: `${HUD_FONT.BODY_SIZE_PX}px`,
-            color: HUD_COLORS.TEXT,
+            color: isSlice ? HUD_COLORS.TEXT_DIM : HUD_COLORS.TEXT,
             textAlign: 'left',
             outline: 'none',
         }}
@@ -219,8 +270,20 @@ const GroupRow: React.FC<{
                 flexShrink: 0,
             }}
         >
-                    {isActive && <Check size={CHECK_ICON_SIZE_PX} color="white" />}
+            {isActive && <Check size={CHECK_ICON_SIZE_PX} color="white" />}
         </span>
+        {swatchCss && (
+            <span
+                aria-hidden
+                style={{
+                    width: `${HUD_LEGEND.SWATCH_SIZE_PX}px`,
+                    height: `${HUD_LEGEND.SWATCH_SIZE_PX}px`,
+                    borderRadius: `${HUD_LEGEND.SWATCH_RADIUS_PX}px`,
+                    background: swatchCss,
+                    flexShrink: 0,
+                }}
+            />
+        )}
         <span
             style={{
                 flex: 1,
@@ -251,6 +314,52 @@ const GroupRow: React.FC<{
     </button>
 );
 
+const AccordionHeader: React.FC<{
+    label: string;
+    isExpanded: boolean;
+    isFamily: boolean;
+    onToggle: () => void;
+    buttonHeightPx: number;
+}> = ({ label, isExpanded, isFamily, onToggle, buttonHeightPx }) => {
+    const Chevron = isExpanded ? ChevronDown : ChevronRight;
+    const toggleLabel = isExpanded ? `${COLLAPSE_CLASS_LABEL} ${label}` : `${EXPAND_CLASS_LABEL} ${label}`;
+    return (
+        <button
+            type="button"
+            className="hud-focusable"
+            onClick={onToggle}
+            aria-expanded={isExpanded}
+            title={toggleLabel}
+            style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: `${ROW_GAP_PX}px`,
+                width: '100%',
+                minHeight: `${buttonHeightPx}px`,
+                padding: `${ROW_PADDING_Y_PX}px ${ROW_PADDING_X_PX}px`,
+                paddingLeft: isFamily
+                    ? `${ROW_PADDING_X_PX + FAMILY_HEADER_PAD_LEFT_PX}px`
+                    : `${ROW_PADDING_X_PX}px`,
+                marginBottom: `${ROW_MARGIN_BOTTOM_PX}px`,
+                borderRadius: `${ROW_RADIUS_PX}px`,
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: `${STATUS_FONT_SIZE_PX}px`,
+                color: HUD_COLORS.TEXT_MUTED,
+                letterSpacing: isFamily ? 0 : `${CLASS_HEADER_LETTER_SPACING_PX}px`,
+                textTransform: isFamily ? 'none' : 'uppercase',
+                textAlign: 'left',
+                fontFamily: 'inherit',
+                outline: 'none',
+            }}
+        >
+            <Chevron size={CHEVRON_SIZE_PX} aria-hidden />
+            <span>{label}</span>
+        </button>
+    );
+};
+
 const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     activeGroups,
     onToggleGroup,
@@ -261,9 +370,14 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     groupsStatus,
     onRetryGroups,
     onApplyRecipe,
+    hudRootRef,
+    colorMode,
+    groupLegendRows,
 }) => {
     const { isCompact } = useHudLayout();
     const [groupFilter, setGroupFilter] = useState('');
+    const [collapsedClassIds, setCollapsedClassIds] = useState<ReadonlySet<string>>(new Set());
+    const [collapsedFamilyIds, setCollapsedFamilyIds] = useState<ReadonlySet<string>>(new Set());
     const hasActiveGroups = activeGroups.length > 0;
     const activeCelestrakIds = useMemo(
         () => mapUiGroupIdsToCelestrak(activeGroups),
@@ -271,17 +385,28 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
     );
     const isAllActive = activeCelestrakIds.includes(CELESTRAK_GROUP_ALL);
     const filterText = groupFilter.trim();
+    const forceExpandForFilter = filterText.length > GROUP_FILTER_MIN_LENGTH;
     const showAllSatellites = matchesGroupFilter(
         CELESTRAK_GROUP_ALL,
         ALL_SATELLITES_LABEL,
+        ALL_SATELLITES_LABEL,
+        ALL_SATELLITES_LABEL,
         filterText,
     );
+    const accordionHeaderHeightPx = isCompact
+        ? HUD_MOBILE.MIN_HIT_TARGET_PX
+        : RECIPE_BUTTON_HEIGHT_PX;
+    const groupSwatches = useMemo(
+        () => (colorMode === 'group' ? groupSwatchCssById(groupLegendRows) : new Map<string, string>()),
+        [colorMode, groupLegendRows],
+    );
+    const scaleFooterMode = colorMode === 'inclination' || colorMode === 'altitude'
+        ? colorMode
+        : null;
 
-    const visibleGroups = useMemo(() => {
-        const sortedGroups = sortSatelliteGroups(groups);
-        return sortedGroups.filter((group) =>
-            matchesGroupFilter(group.name, formatCelestrakGroupLabel(group.name), filterText),
-        );
+    const visibleSections = useMemo(() => {
+        const taxonomy = buildCelestrakGroupTaxonomy(groups);
+        return filterTaxonomy(taxonomy, filterText);
     }, [groups, filterText]);
 
     const groupsLabel = groupsStatusLabel(groupsStatus, groups.length);
@@ -304,12 +429,77 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
         }
     };
 
+    const toggleClassExpanded = (classId: string) => {
+        setCollapsedClassIds((current) => {
+            const next = new Set(current);
+            if (next.has(classId)) {
+                next.delete(classId);
+            } else {
+                next.add(classId);
+            }
+            return next;
+        });
+    };
+
+    const toggleFamilyExpanded = (familyId: string) => {
+        setCollapsedFamilyIds((current) => {
+            const next = new Set(current);
+            if (next.has(familyId)) {
+                next.delete(familyId);
+            } else {
+                next.add(familyId);
+            }
+            return next;
+        });
+    };
+
+    const renderGroupRow = (group: TaxonomyGroupRow) => (
+        <GroupRow
+            key={group.id}
+            groupId={group.id}
+            label={getCelestrakGroupLabel(group.id)}
+            isActive={!isAllActive && activeCelestrakIds.includes(group.id)}
+            satelliteCount={group.satelliteCount}
+            isSlice={isSliceKind(group.kind)}
+            indent
+            swatchCss={groupSwatches.get(group.id)}
+            onToggle={onToggleGroup}
+        />
+    );
+
+    const renderFamily = (family: TaxonomyFamilySection, hideHeader: boolean, classExpanded: boolean) => {
+        const familyExpanded = forceExpandForFilter || !collapsedFamilyIds.has(family.id);
+        const showGroups = classExpanded && (hideHeader || familyExpanded);
+        return (
+            <div key={family.id}>
+                {!hideHeader && classExpanded && (
+                    <AccordionHeader
+                        label={family.label}
+                        isExpanded={familyExpanded}
+                        isFamily
+                        onToggle={() => toggleFamilyExpanded(family.id)}
+                        buttonHeightPx={accordionHeaderHeightPx}
+                    />
+                )}
+                {showGroups && family.groups.map(renderGroupRow)}
+            </div>
+        );
+    };
+
     return (
         <DockedPanel
             title="Satellite Groups"
             tabTitle="Satellite Groups"
             tabIcon={<Satellite size={HUD_DOCK.TAB_ICON_SIZE_PX} />}
             defaultOpen={DEFAULT_GROUP_SIDEBAR_OPEN}
+            hudRootRef={hudRootRef}
+            footer={scaleFooterMode ? (
+                <ColorScaleLegend
+                    colorMode={scaleFooterMode}
+                    compact
+                    embedded
+                />
+            ) : undefined}
         >
             <div
                 style={{
@@ -408,16 +598,24 @@ const SatelliteGroupSidebar: React.FC<SatelliteGroupSidebarProps> = ({
                             onToggle={onToggleGroup}
                         />
                     )}
-                    {visibleGroups.map((group) => (
-                        <GroupRow
-                            key={group.name}
-                            groupId={group.name}
-                            label={formatCelestrakGroupLabel(group.name)}
-                            isActive={!isAllActive && activeCelestrakIds.includes(group.name)}
-                            satelliteCount={group.satellite_count ?? 0}
-                            onToggle={onToggleGroup}
-                        />
-                    ))}
+                    {visibleSections.map((classSection) => {
+                        const classExpanded = forceExpandForFilter || !collapsedClassIds.has(classSection.id);
+                        const hideFamilyHeaders = classSection.families.length === SINGLE_FAMILY_COUNT;
+                        return (
+                            <div key={classSection.id}>
+                                <AccordionHeader
+                                    label={classSection.label}
+                                    isExpanded={classExpanded}
+                                    isFamily={false}
+                                    onToggle={() => toggleClassExpanded(classSection.id)}
+                                    buttonHeightPx={accordionHeaderHeightPx}
+                                />
+                                {classSection.families.map((family) =>
+                                    renderFamily(family, hideFamilyHeaders, classExpanded),
+                                )}
+                            </div>
+                        );
+                    })}
                 </div>
             </div>
         </DockedPanel>

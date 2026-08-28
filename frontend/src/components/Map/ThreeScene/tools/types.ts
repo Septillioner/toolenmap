@@ -1,7 +1,7 @@
-export type ToolId = 'none' | 'radar';
+export type ToolId = 'none' | 'radar' | 'passes';
 export type ActiveToolId = Exclude<ToolId, 'none'>;
 
-export const ACTIVE_TOOL_IDS: readonly ActiveToolId[] = ['radar'];
+export const ACTIVE_TOOL_IDS: readonly ActiveToolId[] = ['radar', 'passes'];
 
 export type ObserverSource = 'click' | 'geoip' | 'geolocation' | 'manual';
 
@@ -15,15 +15,19 @@ export interface ObserverContext extends ObserverLocation {
     source: ObserverSource;
 }
 
+/**
+ * Tool origin never carries coordinates: the station lives in a single
+ * `homePosition` snapshot that Radar and Passes both read.
+ */
 export type ToolOrigin =
     | { kind: 'satellite'; noradId: number }
-    | ({ kind: 'observer' } & ObserverLocation);
+    | { kind: 'home' };
 
-export const observerToolOrigin = (location: ObserverLocation): ToolOrigin => ({
-    kind: 'observer',
-    lat: location.lat,
-    lng: location.lng,
-    altM: location.altM,
+export const HOME_TOOL_ORIGIN: ToolOrigin = { kind: 'home' };
+
+export const satelliteToolOrigin = (noradId: number): ToolOrigin => ({
+    kind: 'satellite',
+    noradId,
 });
 
 export interface ToolCatalogEntry {
@@ -37,6 +41,11 @@ export const TOOL_CATALOG: readonly ToolCatalogEntry[] = [
         id: 'radar',
         label: 'Radar',
         title: 'Range rings and nearby satellites',
+    },
+    {
+        id: 'passes',
+        label: 'Passes',
+        title: 'Upcoming passes over your station',
     },
 ];
 

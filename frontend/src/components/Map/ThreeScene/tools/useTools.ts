@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { CONFIG } from '../../../../config';
 import { createToolOverlayHost, disposeToolOverlayHost } from './createToolOverlayHost';
 import {
-    observerToolOrigin,
+    HOME_TOOL_ORIGIN,
+    satelliteToolOrigin,
     type ActiveToolId,
     type ObserverContext,
     type ObserverLocation,
@@ -23,7 +24,9 @@ export const useTools = (
     setActiveToolId: (toolId: ToolId) => void,
 ) => {
     const [observer, setObserver] = useState<ObserverContext | null>(null);
+    const [homePosition, setHomePositionState] = useState<ObserverLocation | null>(null);
     const [radarTarget, setRadarTarget] = useState<ToolOrigin | null>(null);
+    const [passesTargetNoradId, setPassesTargetNoradId] = useState<number | null>(null);
     const observerRef = useRef(observer);
     observerRef.current = observer;
     const overlayHostRef = useRef<THREE.Group | null>(null);
@@ -67,28 +70,54 @@ export const useTools = (
     }, [setObserverLocation]);
 
     const setRadarTargetToSatellite = useCallback((noradId: number) => {
-        setRadarTarget({ kind: 'satellite', noradId });
+        setRadarTarget(satelliteToolOrigin(noradId));
     }, []);
 
-    const setRadarTargetToObserver = useCallback((location: ObserverLocation) => {
-        setRadarTarget(observerToolOrigin(location));
+    const setRadarTargetToHome = useCallback(() => {
+        setRadarTarget(HOME_TOOL_ORIGIN);
     }, []);
 
-    const setRadarTargetToObserverIfUnset = useCallback((location: ObserverLocation) => {
-        setRadarTarget((current) => current ?? observerToolOrigin(location));
+    const setHomePosition = useCallback((location: ObserverLocation) => {
+        setHomePositionState({
+            lat: location.lat,
+            lng: location.lng,
+            altM: location.altM,
+        });
     }, []);
 
+    const setHomePositionIfUnset = useCallback((location: ObserverLocation) => {
+        setHomePositionState((current) => current ?? {
+            lat: location.lat,
+            lng: location.lng,
+            altM: location.altM,
+        });
+    }, []);
+
+    const setPassesTarget = useCallback((noradId: number) => {
+        setPassesTargetNoradId(noradId);
+    }, []);
+
+    const openPassesForSatellite = useCallback((noradId: number) => {
+        setPassesTargetNoradId(noradId);
+        setActiveToolId('passes');
+    }, [setActiveToolId]);
+
+    // Opening any tool freezes the current live observer as the station.
     useEffect(() => {
         if (activeToolId === 'none') {
             return;
         }
-        setRadarTarget((current) => {
+        setHomePositionState((current) => {
             if (current) {
                 return current;
             }
             const station = observerRef.current;
-            return station ? observerToolOrigin(station) : current;
+            if (!station) {
+                return current;
+            }
+            return { lat: station.lat, lng: station.lng, altM: station.altM };
         });
+        setRadarTarget((current) => current ?? HOME_TOOL_ORIGIN);
     }, [activeToolId]);
 
     const activateTool = useCallback((toolId: ActiveToolId) => {
@@ -101,13 +130,18 @@ export const useTools = (
 
     return {
         radarTarget,
+        homePosition,
+        passesTargetNoradId,
         observer,
         overlayHostRef,
         isToolHudOpen: activeToolId !== 'none',
         activateTool,
         setRadarTargetToSatellite,
-        setRadarTargetToObserver,
-        setRadarTargetToObserverIfUnset,
+        setRadarTargetToHome,
+        setHomePosition,
+        setHomePositionIfUnset,
+        setPassesTarget,
+        openPassesForSatellite,
         setObserverFromClick,
         setObserverLocation,
     };

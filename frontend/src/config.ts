@@ -9,6 +9,8 @@ import sharedConstants from '@shared/constants.json';
 const EARTH_RADIUS = 1;
 const EARTH_SEGMENTS = 96;
 const SCENE_MAX_PIXEL_RATIO = 1.5;
+const SATELLITE_LOD_RESELECT_MS = 250;
+const SATELLITE_LOD_RESELECT_CAMERA_DELTA = 0.02;
 const EARTH_LAND_SHELL_SCALE = 1.0015;
 const EARTH_BORDER_SHELL_SCALE = 1.003;
 const EARTH_COUNTRY_OUTLINE_RADIUS_SCALE = 1.0025;
@@ -166,6 +168,28 @@ const NADIR_RENDER_ORDER = 997;
 const NADIR_DASH_KM = 40;
 const NADIR_GAP_KM = 24;
 const NADIR_FLOW_KM_PER_SEC = 400;
+// Station marker on the globe. Cyan so it reads apart from radar green,
+// footprint amber, ground-track pink and the blue selection accent.
+const HOME_MARKER_COLOR = 0x00e5d0;
+const HOME_MARKER_RADIUS_KM = 60;
+const HOME_MARKER_SEGMENTS = 48;
+const HOME_MARKER_STROKE_HALF_SCENE = 0.0016;
+const HOME_MARKER_SURFACE_LIFT = 0.006;
+const HOME_MARKER_RENDER_ORDER = 998;
+const HOME_MARKER_OPACITY = 0.95;
+const HOME_MARKER_CORE_RADIUS_KM = 12;
+const HOME_MARKER_CORE_OPACITY = 0.7;
+
+const MS_PER_HOUR = 60 * 60 * 1000;
+const MS_PER_DAY = 24 * MS_PER_HOUR;
+// Coarse horizon-crossing scan, then binary refine to sub-second AOS/LOS and a
+// ternary search for the culmination. 8 halvings take a 30 s bracket to ~120 ms.
+const PASSES_COARSE_STEP_MS = 30_000;
+const PASSES_REFINE_ITERATIONS = 8;
+const PASSES_TCA_ITERATIONS = 20;
+const PASSES_MIN_ELEVATION_OPTIONS_DEG = [0, 5, 10, 20, 30] as const;
+const PASSES_SPAN_OPTIONS_MS = [MS_PER_DAY, 3 * MS_PER_DAY, 7 * MS_PER_DAY] as const;
+
 // List safety cap after RANGE_KM cull, nearest-first. Not the HUD viewport.
 const RADAR_MAX_RESULTS = 512;
 const TOOLS_HUD_VISIBLE_ROWS = 8;
@@ -262,7 +286,6 @@ export const CONFIG = {
         // Black layer (default, unlit, lights-off). Do not lower SUN.LIGHT_INTENSITY (8K/4K).
         BLACK_MAX_BRIGHTNESS: EARTH_BLACK_MAX_BRIGHTNESS,
         BLACK_OCEAN_COLOR: EARTH_BLACK_OCEAN_COLOR,
-        FLAT_MAP_PATH: '/textures/planets/earth_flat_4096.png',
         FLAT_LAND_COLOR: EARTH_FLAT_LAND_COLOR,
         LAND_MASK_EDGE_MIN: 0.18,
         LAND_MASK_EDGE_MAX: 0.58,
@@ -293,8 +316,8 @@ export const CONFIG = {
         COUNTRY_LINES_LINE_BOOST: 1.2,
         // Black-layer city lights: additive night-side overlay above the flat
         // shells. Intensity stays subtle so the lights-off BLACK_MAX_BRIGHTNESS
-        // design still reads. 4K texture, lazy-loaded on first black frame.
-        CITY_LIGHTS_TEXTURE_PATH: '/textures/planets/earth_night_4096.jpg',
+        // design still reads. 4K night texture URL is CITY_LIGHTS_TEXTURE_PATH
+        // in textureRegistry.ts (Vite-hashed), lazy-loaded on first black frame.
         CITY_LIGHTS_INTENSITY: 0.42,
         CITY_LIGHTS_NIGHT_FADE_MIN: -0.15,
         CITY_LIGHTS_NIGHT_FADE_MAX: 0.05,
@@ -339,6 +362,9 @@ export const CONFIG = {
         // worker runs more often per wall second instead.
         MAX_SAMPLE_STEP_SCENE_MS: 60_000,
         MAX_VISIBLE_SATELLITES: sharedConstants.MAX_VISIBLE_SATELLITES,
+        MAX_LOADED_SATELLITES: sharedConstants.MAX_LOADED_SATELLITES,
+        LOD_RESELECT_MS: SATELLITE_LOD_RESELECT_MS,
+        LOD_RESELECT_CAMERA_DELTA: SATELLITE_LOD_RESELECT_CAMERA_DELTA,
         OPACITY: 1,
         // Raycaster Points.threshold is world units (Earth radius = 1). Convert these CSS-px
         // radii at camera distance so zoom does not inflate the hit cylinder (old 0.02 world
@@ -498,6 +524,21 @@ export const CONFIG = {
         GUIDE_FLOW_KM_PER_SEC: RADAR_GUIDE_FLOW_KM_PER_SEC,
     },
 
+    // Station marker at homePosition. Shown whenever a station exists, not only
+    // while Radar is open. Geographic radius is fixed; stroke follows the radar
+    // camera-distance rule so it stays legible when zoomed out.
+    HOME_MARKER: {
+        COLOR: HOME_MARKER_COLOR,
+        OPACITY: HOME_MARKER_OPACITY,
+        RADIUS_KM: HOME_MARKER_RADIUS_KM,
+        SEGMENTS: HOME_MARKER_SEGMENTS,
+        STROKE_HALF_SCENE: HOME_MARKER_STROKE_HALF_SCENE,
+        SURFACE_LIFT: HOME_MARKER_SURFACE_LIFT,
+        RENDER_ORDER: HOME_MARKER_RENDER_ORDER,
+        CORE_RADIUS_KM: HOME_MARKER_CORE_RADIUS_KM,
+        CORE_OPACITY: HOME_MARKER_CORE_OPACITY,
+    },
+
     // Selected-satellite coverage footprint: horizon circle at the subsatellite
     // point, angular radius lambda = acos(R / (R + h)). Geographic radius is
     // never scaled; only the stroke width follows camera distance (radar rule).
@@ -562,6 +603,22 @@ export const CONFIG = {
         GEOLOCATION_TIMEOUT_MS: 8000,
         GEOLOCATION_MAXIMUM_AGE_MS: 300000,
         GEOLOCATION_ENABLE_HIGH_ACCURACY: false,
+    },
+
+    // Geometric passes over homePosition: the satellite is above MIN_ELEVATION.
+    // Optical visibility (observer in darkness, satellite sunlit) is out of scope,
+    // so the HUD never claims a pass is "visible".
+    PASSES: {
+        COARSE_STEP_MS: PASSES_COARSE_STEP_MS,
+        REFINE_ITERATIONS: PASSES_REFINE_ITERATIONS,
+        TCA_ITERATIONS: PASSES_TCA_ITERATIONS,
+        MIN_ELEVATION_OPTIONS_DEG: PASSES_MIN_ELEVATION_OPTIONS_DEG,
+        DEFAULT_MIN_ELEVATION_DEG: PASSES_MIN_ELEVATION_OPTIONS_DEG[2],
+        SPAN_OPTIONS_MS: PASSES_SPAN_OPTIONS_MS,
+        DEFAULT_SPAN_MS: PASSES_SPAN_OPTIONS_MS[0],
+        MAX_RESULTS: 60,
+        REFRESH_MS: 30_000,
+        STALE_TLE_DAYS: 14,
     },
 
     SCENE_CLOCK: {

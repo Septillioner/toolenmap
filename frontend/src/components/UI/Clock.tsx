@@ -1,23 +1,20 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pause } from 'lucide-react';
 import { CONFIG } from '../../config';
 import {
     DROPUP,
+    HUD_CHIP,
     HUD_CLOCK,
-    HUD_CLOCK_BLOCK_SIZE_VAR,
-    HUD_CLOCK_INLINE_SIZE_VAR,
-    HUD_CLOCK_STACK_BOTTOM_VAR,
     HUD_COLORS,
     HUD_FONT,
     HUD_STACK,
     TOOLBAR,
     dropupButtonStyle,
     hudClockBottomCss,
-    hudClockStackBottomValue,
-    hudOffsetRightCss,
+    hudClockLeftCss,
+    hudClockMaxWidthCss,
     hudStripStyle,
 } from '../Map/ThreeScene/ui/toolbarStyles';
-import { useViewportClamp } from '../Map/ThreeScene/ui/useViewportClamp';
 import {
     SCENE_CLOCK_PAUSE_RATE,
     formatSceneClockRate,
@@ -34,7 +31,6 @@ const PRESET_RATES = CONFIG.SCENE_CLOCK.RATES;
 const LIVE_RATE = CONFIG.SCENE_CLOCK.LIVE_RATE;
 
 interface ClockProps {
-    hudRootRef: React.RefObject<HTMLElement | null>;
     isCompact: boolean;
     time: Date;
     rate: SceneClockRate;
@@ -42,6 +38,7 @@ interface ClockProps {
     liveTracking: boolean;
     onSelectPreset: (preset: SceneClockRate) => void;
     onGoLive: () => void;
+    coordinateLabel?: string | null;
 }
 
 const formatUtcTime = (date: Date): string =>
@@ -80,36 +77,33 @@ const presetLabel = (preset: SceneClockRate): React.ReactNode =>
         : formatSceneClockRate(preset);
 
 interface ClockSpeedMenuProps {
+    isCompact: boolean;
     activePreset: SceneClockRate;
     onSelectPreset: (preset: SceneClockRate) => void;
     onClose: () => void;
 }
 
 const ClockSpeedMenu: React.FC<ClockSpeedMenuProps> = ({
+    isCompact,
     activePreset,
     onSelectPreset,
     onClose,
-}) => {
-    const { clampRef, clampStyle } = useViewportClamp();
-
-    return (
-        <div
-            ref={clampRef}
-            role="group"
-            aria-label={SPEED_TITLE}
-            style={{
-                ...hudStripStyle(true, true),
-                ...clampStyle,
-                position: 'absolute',
-                right: 0,
-                bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
-                padding: `${DROPUP.PADDING_PX}px`,
-                gap: `${DROPUP.GAP_PX}px`,
-                zIndex: HUD_STACK.DROPUP_Z_INDEX,
-                flexWrap: 'wrap',
-                maxWidth: `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px)`,
-            }}
-        >
+}) => (
+    <div
+        role="group"
+        aria-label={SPEED_TITLE}
+        style={{
+            ...hudStripStyle(true, true),
+            position: 'absolute',
+            right: 0,
+            bottom: `calc(100% + ${DROPUP.OFFSET_PX}px)`,
+            padding: `${DROPUP.PADDING_PX}px`,
+            gap: `${DROPUP.GAP_PX}px`,
+            zIndex: HUD_STACK.DROPUP_Z_INDEX,
+            flexWrap: 'wrap',
+            maxWidth: hudClockMaxWidthCss(isCompact),
+        }}
+    >
             {PRESET_RATES.map((preset) => (
                 <button
                     key={preset}
@@ -132,12 +126,10 @@ const ClockSpeedMenu: React.FC<ClockSpeedMenuProps> = ({
                     {presetLabel(preset)}
                 </button>
             ))}
-        </div>
-    );
-};
+    </div>
+);
 
 const Clock: React.FC<ClockProps> = ({
-    hudRootRef,
     isCompact,
     time,
     rate,
@@ -145,10 +137,9 @@ const Clock: React.FC<ClockProps> = ({
     liveTracking,
     onSelectPreset,
     onGoLive,
+    coordinateLabel,
 }) => {
     const [isSpeedOpen, setIsSpeedOpen] = useState(false);
-    const stripRef = useRef<HTMLDivElement>(null);
-
     const isLive = liveTracking && !paused && rate === LIVE_RATE;
     const activePreset: SceneClockRate = paused ? SCENE_CLOCK_PAUSE_RATE : rate;
     const speedIndicator = paused
@@ -169,59 +160,28 @@ const Clock: React.FC<ClockProps> = ({
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [isSpeedOpen]);
 
-    useLayoutEffect(() => {
-        const root = hudRootRef.current;
-        if (!root) {
-            return;
-        }
-        root.style.setProperty(HUD_CLOCK_STACK_BOTTOM_VAR, hudClockStackBottomValue(isCompact));
-        return () => {
-            root.style.removeProperty(HUD_CLOCK_STACK_BOTTOM_VAR);
-        };
-    }, [hudRootRef, isCompact]);
-
-    useLayoutEffect(() => {
-        const strip = stripRef.current;
-        const root = hudRootRef.current;
-        if (!strip || !root) {
-            return;
-        }
-        const syncSize = () => {
-            root.style.setProperty(HUD_CLOCK_INLINE_SIZE_VAR, `${strip.offsetWidth}px`);
-            root.style.setProperty(HUD_CLOCK_BLOCK_SIZE_VAR, `${strip.offsetHeight}px`);
-        };
-        syncSize();
-        const observer = new ResizeObserver(syncSize);
-        observer.observe(strip);
-        return () => {
-            observer.disconnect();
-            root.style.removeProperty(HUD_CLOCK_INLINE_SIZE_VAR);
-            root.style.removeProperty(HUD_CLOCK_BLOCK_SIZE_VAR);
-        };
-    }, [hudRootRef, isCompact, isLive, isSpeedOpen]);
-
     return (
         <div
             style={{
                 position: 'absolute',
                 bottom: clockBottomCss,
-                right: hudOffsetRightCss(TOOLBAR.LEFT_OFFSET),
+                left: hudClockLeftCss(isCompact),
                 zIndex: HUD_STACK.CLOCK_Z_INDEX,
                 pointerEvents: 'auto',
                 touchAction: 'manipulation',
                 userSelect: 'none',
-                maxWidth: `calc(100vw - ${TOOLBAR.LEFT_OFFSET * 2}px)`,
+                maxWidth: hudClockMaxWidthCss(isCompact),
             }}
         >
             {isSpeedOpen && (
                 <ClockSpeedMenu
+                    isCompact={isCompact}
                     activePreset={activePreset}
                     onSelectPreset={onSelectPreset}
                     onClose={() => setIsSpeedOpen(false)}
                 />
             )}
             <div
-                ref={stripRef}
                 title={time.toUTCString()}
                 style={{
                     ...hudStripStyle(true, isCompact),
@@ -259,6 +219,17 @@ const Clock: React.FC<ClockProps> = ({
                     {LIVE_LABEL}
                 </button>
                 <span>{formatUtcTime(time)}</span>
+                {coordinateLabel && (
+                    <span
+                        style={{
+                            color: HUD_COLORS.TEXT,
+                            fontSize: `${HUD_CHIP.FONT_SIZE_PX}px`,
+                            fontWeight: 500,
+                        }}
+                    >
+                        {coordinateLabel}
+                    </span>
+                )}
                 {!isLive && (
                     <span
                         style={{

@@ -1,8 +1,13 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const BACKEND_DEV_ORIGIN = 'http://127.0.0.1:5001';
 const PANEL_DEV_PORT = 5174;
+const panelDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(panelDir, '..');
+const sharedDir = path.join(repoRoot, 'shared');
 
 const PRODUCTION_CSP = [
   "default-src 'self'",
@@ -44,6 +49,11 @@ export default defineConfig(({ command, mode }) => {
       react(),
       ...(isProductionBuild ? [productionCspPlugin()] : []),
     ],
+    resolve: {
+      alias: {
+        '@shared': sharedDir,
+      },
+    },
     esbuild: isProductionBuild
       ? { drop: ['console', 'debugger'] }
       : undefined,
@@ -53,6 +63,9 @@ export default defineConfig(({ command, mode }) => {
     server: {
       host: '0.0.0.0',
       port: PANEL_DEV_PORT,
+      fs: {
+        allow: [panelDir, sharedDir],
+      },
       proxy: {
         '/api': {
           target: BACKEND_DEV_ORIGIN,

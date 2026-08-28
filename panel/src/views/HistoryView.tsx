@@ -20,8 +20,8 @@ import {
     XCircle,
 } from 'lucide-react';
 import {
-    CATEGORY_COLOR_MAP,
     getGroupCategory,
+    getGroupColor,
 } from '../constants/categories';
 import {
     ICON_SIZE_BUTTON_PX,
@@ -272,7 +272,7 @@ export default function HistoryView({
                                 const isRetrying = isEngineRunning && syncingGroupTarget === item.group_name;
                                 const isCopied = copiedRowId === item.id;
                                 const category = getGroupCategory(item.group_name);
-                                const categoryColor = CATEGORY_COLOR_MAP[category] ?? '#64748b';
+                                const categoryColor = getGroupColor(item.group_name);
 
                                 return (
                                     <Fragment key={item.id}>

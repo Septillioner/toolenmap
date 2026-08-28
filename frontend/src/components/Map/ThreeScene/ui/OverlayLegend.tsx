@@ -12,7 +12,6 @@ import {
     HUD_LEGEND,
     HUD_MOBILE,
     HUD_OVERLAY_LEGEND,
-    hudStripStyle,
 } from './toolbarStyles';
 
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
@@ -40,11 +39,6 @@ interface OverlayToggleButtonsProps {
     visibility: SelectedOverlayVisibility;
     onToggle: (id: SelectedOverlayId) => void;
     layout?: OverlayToggleLayout;
-}
-
-interface OverlayLegendProps {
-    visibility: SelectedOverlayVisibility;
-    onToggle: (id: SelectedOverlayId) => void;
 }
 
 const overlayToggleTitle = (label: string, isVisible: boolean): string => {
@@ -127,23 +121,3 @@ export const OverlayToggleButtons = ({
         })}
     </div>
 );
-
-const OverlayLegend = ({ visibility, onToggle }: OverlayLegendProps) => (
-    <div
-        style={{
-            ...hudStripStyle(true),
-            pointerEvents: 'auto',
-            touchAction: 'manipulation',
-            flexDirection: 'column',
-            alignItems: 'stretch',
-            gap: `${HUD_OVERLAY_LEGEND.ROW_GAP_PX}px`,
-            padding: `${HUD_OVERLAY_LEGEND.PADDING_Y_PX}px ${HUD_OVERLAY_LEGEND.PADDING_X_PX}px`,
-            color: HUD_COLORS.TEXT,
-            userSelect: 'none',
-        }}
-    >
-        <OverlayToggleButtons visibility={visibility} onToggle={onToggle} />
-    </div>
-);
-
-export default OverlayLegend;

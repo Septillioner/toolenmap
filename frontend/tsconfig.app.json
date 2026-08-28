@@ -29,5 +29,5 @@
       "@shared/*": ["../shared/*"]
     }
   },
-  "include": ["src", "../shared/constants.json"]
+  "include": ["src", "../shared/constants.json", "../shared/celestrakGroups.json"]
 }

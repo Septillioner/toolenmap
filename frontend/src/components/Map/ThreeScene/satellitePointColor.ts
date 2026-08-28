@@ -1,3 +1,4 @@
+import { getCelestrakGroupLabel } from '../../../types/celestrakGroups';
 import { CONFIG } from '../../../config';
 import type { Satellite, SatelliteColorMode } from '../../../types/satellite';
 import {
@@ -76,6 +77,7 @@ export interface ColorScaleTick {
 }
 
 export interface ColorScaleLegendRow {
+    groupId?: string;
     label: string;
     range: string;
     swatchCss: string;
@@ -379,10 +381,23 @@ export const getGroupColorLegendRows = (
     satellites: readonly Satellite[],
 ): ColorScaleLegendRow[] =>
     buildSatelliteGroupColorAssignments(satellites).map((assignment) => ({
-        label: assignment.group,
+        groupId: assignment.group,
+        label: getCelestrakGroupLabel(assignment.group),
         range: `${assignment.satelliteCount}`,
         swatchCss: hexColorToCss(assignment.colorHex),
     }));
+
+export const groupSwatchCssById = (
+    rows: readonly ColorScaleLegendRow[],
+): ReadonlyMap<string, string> => {
+    const swatchById = new Map<string, string>();
+    for (const row of rows) {
+        if (row.groupId) {
+            swatchById.set(row.groupId, row.swatchCss);
+        }
+    }
+    return swatchById;
+};
 
 export const getGroupColorScaleLegendModel = (
     rows: ColorScaleLegendRow[],

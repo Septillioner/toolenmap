@@ -5,6 +5,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { float, normalWorldGeometry, normalize, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 
 import { CONFIG } from '../../../../config';
+import { CITY_LIGHTS_TEXTURE_PATH } from './textureRegistry';
 
 const skipRaycast: THREE.Mesh['raycast'] = () => {};
 
@@ -25,9 +26,10 @@ export interface CityLightsShell {
  */
 export function createCityLightsShell(sphereGeometry: THREE.SphereGeometry): CityLightsShell {
     // Imageless Texture = the renderer binds its shared 1x1 black default (zero
-    // added light) until the real image arrives, then rebuilds the GPU texture at
-    // full size. Never a DataTexture: isDataTexture forces the writeTexture
-    // typed-array upload path, which throws once an image element is swapped in.
+    // added light) until the Vite-hashed 4K night image arrives, then rebuilds
+    // the GPU texture at full size. Never a DataTexture: isDataTexture forces
+    // the writeTexture typed-array upload path, which throws once an image
+    // element is swapped in.
     const nightTexture = new THREE.Texture();
 
     const sunDirectionUniform = uniform(vec3(1, 0, 0));
@@ -62,7 +64,7 @@ export function createCityLightsShell(sphereGeometry: THREE.SphereGeometry): Cit
             return;
         }
         textureRequested = true;
-        new THREE.TextureLoader().load(CONFIG.EARTH.CITY_LIGHTS_TEXTURE_PATH, (loaded) => {
+        new THREE.TextureLoader().load(CITY_LIGHTS_TEXTURE_PATH, (loaded) => {
             if (isDisposed) {
                 loaded.dispose();
                 return;

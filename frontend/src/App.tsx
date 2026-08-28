@@ -56,6 +56,7 @@ function App() {
   >(undefined);
   const [focusSatellite, setFocusSatellite] = useState<(() => void) | undefined>(undefined);
   const [setRadarTarget, setSetRadarTarget] = useState<((noradId: number) => void) | undefined>(undefined);
+  const [findPasses, setFindPasses] = useState<((noradId: number) => void) | undefined>(undefined);
   const [isMapReady, setIsMapReady] = useState(false);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>('scene');
   const [satFetchFailed, setSatFetchFailed] = useState(false);
@@ -79,6 +80,10 @@ function App() {
 
   const handleSetRadarTargetReady = useCallback((handler: (noradId: number) => void) => {
     setSetRadarTarget(() => handler);
+  }, []);
+
+  const handleFindPassesReady = useCallback((handler: (noradId: number) => void) => {
+    setFindPasses(() => handler);
   }, []);
 
   const selectSatellite = useCallback((sat: Satellite | null) => {
@@ -348,8 +353,8 @@ function App() {
         inboundGeneration={inboundGeneration}
         onSatelliteFocusReady={handleSatelliteFocusReady}
         onSetRadarTargetReady={handleSetRadarTargetReady}
+        onFindPassesReady={handleFindPassesReady}
         overlayVisibility={overlayVisibility}
-        onOverlayToggle={toggleOverlay}
       />
 
       <SatelliteInfo
@@ -361,6 +366,7 @@ function App() {
         viewHref={viewHref}
         onFocus={focusSatellite}
         onSetRadarTarget={setRadarTarget}
+        onFindPasses={findPasses}
         overlayVisibility={overlayVisibility}
         onOverlayToggle={toggleOverlay}
       />

@@ -161,7 +161,7 @@ Sonuç: Rank 1 (`getObjectByName` + `updateMatrixWorld` × N) kapandı (~0 ms). 
 ## 9. Bilinçli olarak dışarıda bırakılanlar
 
 - Worker SGP4 WASM / vektörizasyon.
-- `MAX_VISIBLE_SATELLITES` 8000’i büyütmek.
+- `MAX_VISIBLE_SATELLITES` 8000 **instance** tavanını büyütmek (yükleme tavanı ayrı: `MAX_LOADED_SATELLITES` 20000; seçim `satelliteLod.ts`).
 - MSAA / pixel ratio kalite kademesi (headless fill-rate ayrılmadı).
 - All-orbits 500 cap.
 - 8K streaming (KTX2 ayrı).
@@ -179,8 +179,8 @@ Sonuç: Rank 1 (`getObjectByName` + `updateMatrixWorld` × N) kapandı (~0 ms). 
 | FOV isimler | `hooks/useHoverNameLabel.ts` |
 | World dönüşümü | `earth/createEarth.ts` — `earthPickGroupLocalToWorld` |
 | Radar CPU | `hooks/useRadar.ts` |
-| Interpolasyon | `hooks/useSatellites.ts` |
+| Interpolasyon + LOD compact | `hooks/useSatellites.ts`, `satelliteLod.ts` |
 | Worker | `frontend/src/workers/satellite.worker.ts` |
-| Caps | `frontend/src/config.ts` |
+| Caps | `frontend/src/config.ts`, `shared/constants.json` |
 
 Mimari bellek: `PMAP.md`.

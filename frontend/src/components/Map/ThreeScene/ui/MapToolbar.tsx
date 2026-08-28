@@ -1,26 +1,23 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Camera, CodeXml, Compass, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
+import { Camera, CircleHelp, CodeXml, Compass, Crosshair, Eye, Globe, House, Layers, LocateFixed, Lock, Orbit, Palette, Scan, Search, Wrench } from 'lucide-react';
 import LayerPanel from './LayerPanel';
 import ColorModeDropup from './ColorModeDropup';
 import DeveloperToolsHud from './DeveloperToolsHud';
-import ShortcutsPopover from './ShortcutsPopover';
+import ShortcutsPopover, { SHORTCUTS_TITLE } from './ShortcutsPopover';
 import ToolsDropup from '../tools/ToolsDropup';
 import { CONFIG } from '../../../../config';
 import { isDeveloperToolsQueryEnabled } from '../../../../debugQuery';
 import {
     HUD_COLORS,
-    HUD_STACK,
     HUD_TOOLBAR_HEIGHT_VAR,
-    TOOL_HUD,
+    HUD_TOOLBAR_INLINE_SIZE_VAR,
     TOOLBAR,
-    dropupAboveTriggerStyle,
     hudOffsetBottomCss,
     hudOffsetLeftCss,
     hudStripStyle,
     hudToolbarMaxWidthCss,
     stripButtonStyle,
     toolbarDividerStyle,
-    toolHudStackOffsetPx,
 } from './toolbarStyles';
 import type { BorderMode, EarthLayerMode } from '../../../../types/earth';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
@@ -87,7 +84,6 @@ interface MapToolbarProps {
     allOrbitsEnabled: boolean;
     onAllOrbitsToggle: () => void;
     activeToolId: ToolId;
-    isToolHudOpen: boolean;
     onToolSelect: (toolId: ActiveToolId) => void;
     colorMode: SatelliteColorMode;
     onColorModeChange: (mode: SatelliteColorMode) => void;
@@ -196,7 +192,6 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     allOrbitsEnabled,
     onAllOrbitsToggle,
     activeToolId,
-    isToolHudOpen,
     onToolSelect,
     colorMode,
     onColorModeChange,
@@ -247,6 +242,14 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         setIsToolsOpen(false);
     };
 
+    const toggleShortcuts = () => {
+        setIsShortcutsOpen((open) => !open);
+        setIsLayersOpen(false);
+        setIsColorOpen(false);
+        setIsToolsOpen(false);
+        setIsDeveloperToolsOpen(false);
+    };
+
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (isTypingTarget(event.target)) {
@@ -278,11 +281,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     const showLockPov = isSkyInteriorView && (canLockPov || isPovLookLocked);
     const showGyro = isSkyInteriorView;
     const showCamera = isSkyInteriorView;
-    const hudStackOffsetPx = toolHudStackOffsetPx(isToolHudOpen);
     const isToolActive = activeToolId !== 'none';
-    const developerToolsLeftPx = isToolHudOpen
-        ? TOOL_HUD.WIDTH_PX + HUD_STACK.GAP_PX
-        : 0;
     const stripRef = useRef<HTMLDivElement>(null);
 
     useLayoutEffect(() => {
@@ -291,15 +290,17 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         if (!strip || !root) {
             return;
         }
-        const syncHeight = () => {
+        const syncSize = () => {
             root.style.setProperty(HUD_TOOLBAR_HEIGHT_VAR, `${strip.offsetHeight}px`);
+            root.style.setProperty(HUD_TOOLBAR_INLINE_SIZE_VAR, `${strip.offsetWidth}px`);
         };
-        syncHeight();
-        const observer = new ResizeObserver(syncHeight);
+        syncSize();
+        const observer = new ResizeObserver(syncSize);
         observer.observe(strip);
         return () => {
             observer.disconnect();
             root.style.removeProperty(HUD_TOOLBAR_HEIGHT_VAR);
+            root.style.removeProperty(HUD_TOOLBAR_INLINE_SIZE_VAR);
         };
     }, [buttonSizePx, hudRootRef, isCompact, showFollow, showLockPov, showGyro, showCamera, showDeveloperTools]);
 
@@ -310,7 +311,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                     bottom: hudOffsetBottomCss(TOOLBAR.BOTTOM_OFFSET),
                     left: hudOffsetLeftCss(TOOLBAR.LEFT_OFFSET),
                     zIndex: TOOLBAR.Z_INDEX,
-                    maxWidth: hudToolbarMaxWidthCss(isCompact),
+                    maxWidth: hudToolbarMaxWidthCss(),
                     pointerEvents: 'auto',
                     touchAction: 'manipulation',
                 }}
@@ -490,16 +491,28 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
 
             <ToolbarDivider />
 
-            <ToolbarIconButton
-                title={LAYERS_TITLE}
-                ariaExpanded={isLayersOpen}
-                ariaHasPopup="menu"
-                active={isLayersOpen}
-                buttonSizePx={buttonSizePx}
-                onClick={toggleLayers}
-            >
-                <Layers size={TOOLBAR.ICON_SIZE} />
-            </ToolbarIconButton>
+            <div style={{ position: 'relative' }}>
+                <ToolbarIconButton
+                    title={LAYERS_TITLE}
+                    ariaExpanded={isLayersOpen}
+                    ariaHasPopup="menu"
+                    active={isLayersOpen}
+                    buttonSizePx={buttonSizePx}
+                    onClick={toggleLayers}
+                >
+                    <Layers size={TOOLBAR.ICON_SIZE} />
+                </ToolbarIconButton>
+                {isLayersOpen && (
+                    <LayerPanel
+                        earthLayer={earthLayer}
+                        borderMode={borderMode}
+                        wireframeEnabled={wireframeEnabled}
+                        onEarthLayerChange={onEarthLayerChange}
+                        onBorderModeChange={onBorderModeChange}
+                        onWireframeChange={onWireframeChange}
+                    />
+                )}
+            </div>
 
             <div style={{ position: 'relative' }}>
                 <ToolbarIconButton
@@ -514,57 +527,53 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 >
                     <Palette size={TOOLBAR.ICON_SIZE} />
                 </ToolbarIconButton>
-
                 {isColorOpen && (
-                    <div style={dropupAboveTriggerStyle()}>
-                        <ColorModeDropup
-                            colorMode={colorMode}
-                            onColorModeChange={onColorModeChange}
-                        />
-                    </div>
+                    <ColorModeDropup
+                        colorMode={colorMode}
+                        onColorModeChange={onColorModeChange}
+                    />
                 )}
             </div>
 
-            {isLayersOpen && (
-                <LayerPanel
-                    earthLayer={earthLayer}
-                    borderMode={borderMode}
-                    wireframeEnabled={wireframeEnabled}
-                    onEarthLayerChange={onEarthLayerChange}
-                    onBorderModeChange={onBorderModeChange}
-                    onWireframeChange={onWireframeChange}
-                    stackOffsetPx={hudStackOffsetPx}
-                />
-            )}
-
-            {isShortcutsOpen && (
-                <ShortcutsPopover stackOffsetPx={hudStackOffsetPx} />
-            )}
+            <div style={{ position: 'relative' }}>
+                <ToolbarIconButton
+                    title={SHORTCUTS_TITLE}
+                    ariaLabel={SHORTCUTS_TITLE}
+                    ariaExpanded={isShortcutsOpen}
+                    ariaHasPopup="dialog"
+                    active={isShortcutsOpen}
+                    buttonSizePx={buttonSizePx}
+                    onClick={toggleShortcuts}
+                >
+                    <CircleHelp size={TOOLBAR.ICON_SIZE} />
+                </ToolbarIconButton>
+                {isShortcutsOpen && <ShortcutsPopover />}
+            </div>
 
             {showDeveloperTools && (
                 <>
                     <ToolbarDivider />
-                    <ToolbarIconButton
-                        title={DEVELOPER_TOOLS_TITLE}
-                        ariaLabel={DEVELOPER_TOOLS_TITLE}
-                        ariaPressed={isDeveloperToolsOpen}
-                        ariaExpanded={isDeveloperToolsOpen}
-                        ariaHasPopup="dialog"
-                        active={isDeveloperToolsOpen}
-                        buttonSizePx={buttonSizePx}
-                        onClick={toggleDeveloperTools}
-                    >
-                        <CodeXml size={TOOLBAR.ICON_SIZE} />
-                    </ToolbarIconButton>
+                    <div style={{ position: 'relative' }}>
+                        <ToolbarIconButton
+                            title={DEVELOPER_TOOLS_TITLE}
+                            ariaLabel={DEVELOPER_TOOLS_TITLE}
+                            ariaPressed={isDeveloperToolsOpen}
+                            ariaExpanded={isDeveloperToolsOpen}
+                            ariaHasPopup="dialog"
+                            active={isDeveloperToolsOpen}
+                            buttonSizePx={buttonSizePx}
+                            onClick={toggleDeveloperTools}
+                        >
+                            <CodeXml size={TOOLBAR.ICON_SIZE} />
+                        </ToolbarIconButton>
+                        {isDeveloperToolsOpen && (
+                            <DeveloperToolsHud
+                                onClose={() => setIsDeveloperToolsOpen(false)}
+                                isCompact={isCompact}
+                            />
+                        )}
+                    </div>
                 </>
-            )}
-
-            {showDeveloperTools && isDeveloperToolsOpen && (
-                <DeveloperToolsHud
-                    onClose={() => setIsDeveloperToolsOpen(false)}
-                    leftOffsetPx={developerToolsLeftPx}
-                    isCompact={isCompact}
-                />
             )}
             </div>
         </div>

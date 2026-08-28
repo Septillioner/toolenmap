@@ -10,13 +10,15 @@ const {
     geoipRateLimit,
     adminLoginRateLimit,
 } = require('../httpSecurity');
+const { applyPrivateNoStore } = require('../httpCache');
 
 router.use(generalApiRateLimit);
+router.use('/admin', applyPrivateNoStore);
 
 router.get('/satellite/list', satelliteRateLimit, satelliteController.getList);
 router.get('/satellite/groups', satelliteRateLimit, satelliteController.getGroups);
-router.get('/satellite/get', satelliteRateLimit, satelliteController.getSatellite);
-router.get('/geoip', geoipRateLimit, geoipController.getGeoIP);
+router.get('/satellite/get', satelliteRateLimit, applyPrivateNoStore, satelliteController.getSatellite);
+router.get('/geoip', geoipRateLimit, applyPrivateNoStore, geoipController.getGeoIP);
 
 router.post('/admin/login', adminLoginRateLimit, adminController.login);
 router.post('/admin/logout', adminController.logout);
