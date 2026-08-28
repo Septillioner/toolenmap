@@ -9,6 +9,7 @@ const {
     satelliteRateLimit,
     geoipRateLimit,
     adminLoginRateLimit,
+    adminPasswordChangeRateLimit,
 } = require('../httpSecurity');
 const { applyPrivateNoStore } = require('../httpCache');
 
@@ -24,6 +25,7 @@ router.get('/geoip', geoipRateLimit, applyPrivateNoStore, geoipController.getGeo
 router.post('/admin/login', adminLoginRateLimit, adminController.login);
 router.post('/admin/logout', adminController.logout);
 router.get('/admin/me', requireAdminSession, adminController.me);
+router.post('/admin/password', adminPasswordChangeRateLimit, requireAdminSession, adminController.changePassword);
 router.get('/admin/status', requireAdminSession, adminController.getStatus);
 router.post('/admin/sync', requireAdminSession, adminController.triggerSync);
 router.post('/admin/sync/transmitters', requireAdminSession, adminController.triggerTransmitterSync);

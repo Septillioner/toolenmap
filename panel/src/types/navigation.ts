@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 
-export type ViewId = 'overview' | 'sync' | 'catalog' | 'history' | 'health';
+export type ViewId = 'overview' | 'sync' | 'catalog' | 'history' | 'health' | 'account';
 
 export interface NavigationItem {
     id: ViewId;

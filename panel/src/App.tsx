@@ -12,6 +12,7 @@ const SPINNER_ICON_SIZE_PX = 18;
 export default function App() {
     const [session, setSession] = useState<SessionState>('checking');
     const [username, setUsername] = useState('');
+    const [loginNotice, setLoginNotice] = useState<string | null>(null);
 
     const markAnonymous = useCallback(() => {
         setUsername('');
@@ -20,8 +21,16 @@ export default function App() {
 
     const markAuthenticated = useCallback((nextUsername: string) => {
         setUsername(nextUsername);
+        setLoginNotice(null);
         setSession('authenticated');
     }, []);
+
+    // A password change invalidates every issued cookie server-side, so the only
+    // valid next state is the login screen.
+    const handlePasswordChanged = useCallback((message: string) => {
+        setLoginNotice(message);
+        markAnonymous();
+    }, [markAnonymous]);
 
     useEffect(() => {
         let cancelled = false;
@@ -70,7 +79,7 @@ export default function App() {
     }
 
     if (session === 'anonymous') {
-        return <LoginView onLoggedIn={markAuthenticated} />;
+        return <LoginView onLoggedIn={markAuthenticated} notice={loginNotice} />;
     }
 
     return (
@@ -78,6 +87,7 @@ export default function App() {
             username={username}
             onLoggedOut={() => void handleLogout()}
             onUnauthorized={markAnonymous}
+            onPasswordChanged={handlePasswordChanged}
         />
     );
 }

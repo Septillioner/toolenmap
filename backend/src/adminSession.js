@@ -6,6 +6,8 @@ const SESSION_TTL_MS = 86_400_000;
 const HMAC_ALGORITHM = 'sha256';
 const PAYLOAD_USERNAME_KEY = 'u';
 const PAYLOAD_EXPIRY_KEY = 'exp';
+const PAYLOAD_FINGERPRINT_KEY = 'pf';
+const FINGERPRINT_LENGTH = 32;
 const TOKEN_SEPARATOR = '.';
 const NODE_ENV_PRODUCTION = 'production';
 const COOKIE_PATH = '/';
@@ -46,10 +48,21 @@ function signPayloadPart(payloadPart) {
         .digest('base64url');
 }
 
-function createSessionToken(username) {
+// Binding the token to a digest of the stored password hash makes every cookie
+// issued before a password change unusable, without a session table.
+function passwordFingerprint(passwordHash) {
+    return crypto
+        .createHmac(HMAC_ALGORITHM, readSessionSecret())
+        .update(String(passwordHash))
+        .digest('base64url')
+        .slice(0, FINGERPRINT_LENGTH);
+}
+
+function createSessionToken(username, passwordHash) {
     const payload = JSON.stringify({
         [PAYLOAD_USERNAME_KEY]: username,
         [PAYLOAD_EXPIRY_KEY]: Date.now() + SESSION_TTL_MS,
+        [PAYLOAD_FINGERPRINT_KEY]: passwordFingerprint(passwordHash),
     });
     const payloadPart = Buffer.from(payload, 'utf8').toString('base64url');
     return `${payloadPart}${TOKEN_SEPARATOR}${signPayloadPart(payloadPart)}`;
@@ -103,13 +116,17 @@ function verifySessionToken(token) {
         payload == null
         || typeof payload[PAYLOAD_USERNAME_KEY] !== 'string'
         || typeof payload[PAYLOAD_EXPIRY_KEY] !== 'number'
+        || typeof payload[PAYLOAD_FINGERPRINT_KEY] !== 'string'
     ) {
         return null;
     }
     if (payload[PAYLOAD_EXPIRY_KEY] <= Date.now()) {
         return null;
     }
-    return { username: payload[PAYLOAD_USERNAME_KEY] };
+    return {
+        username: payload[PAYLOAD_USERNAME_KEY],
+        passwordFingerprint: payload[PAYLOAD_FINGERPRINT_KEY],
+    };
 }
 
 function buildSetCookie(value, maxAgeSeconds) {
@@ -126,8 +143,11 @@ function buildSetCookie(value, maxAgeSeconds) {
     return parts.join('; ');
 }
 
-function attachSessionCookie(res, username) {
-    res.setHeader('Set-Cookie', buildSetCookie(createSessionToken(username), SESSION_TTL_MS / 1000));
+function attachSessionCookie(res, username, passwordHash) {
+    res.setHeader(
+        'Set-Cookie',
+        buildSetCookie(createSessionToken(username, passwordHash), SESSION_TTL_MS / 1000),
+    );
 }
 
 function clearSessionCookie(res) {
@@ -147,6 +167,10 @@ async function requireAdminSession(req, res, next) {
     try {
         const user = await findUserByUsername(session.username);
         if (user == null) {
+            res.status(HTTP_UNAUTHORIZED).json({ error: 'Unauthorized' });
+            return;
+        }
+        if (!secretsMatch(session.passwordFingerprint, passwordFingerprint(user.password_hash))) {
             res.status(HTTP_UNAUTHORIZED).json({ error: 'Unauthorized' });
             return;
         }

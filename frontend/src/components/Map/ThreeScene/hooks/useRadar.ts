@@ -47,6 +47,12 @@ const scanDistanceSquared = new Float32Array(SCAN_CAPACITY);
 const nearestSatelliteIndices: number[] = [];
 const nearestAzimuthDeg = new Float32Array(NEAREST_CAPACITY);
 const nearestElevationDeg = new Float32Array(NEAREST_CAPACITY);
+const radarLabelSource: RadarLabelSource = {
+    isActive: false,
+    count: 0,
+    satelliteIndices: new Int32Array(NEAREST_CAPACITY),
+    noradIds: new Int32Array(NEAREST_CAPACITY),
+};
 const guideLinePool: RadarGuideLine[] = Array.from(
     { length: CONFIG.RADAR.MAX_GUIDE_LINES },
     () => ({ local: new THREE.Vector3(), distanceKm: 0 }),
@@ -64,6 +70,20 @@ const compareByDistanceThenNorad = (left: number, right: number): number => {
     }
     return sortComparatorData[left].noradId - sortComparatorData[right].noradId;
 };
+
+/**
+ * The in-range set handed to the scene name labels. Written only when the radar
+ * scan runs (SCAN_REFRESH_MS), nearest-first, in fixed buffers so the rAF path
+ * stays allocation-free. Slot indices are paired with their NORAD id because a
+ * displayed slot index is only valid for the data identity it was scanned from
+ * (index-space contract); the consumer revalidates before using one.
+ */
+export interface RadarLabelSource {
+    isActive: boolean;
+    count: number;
+    satelliteIndices: Int32Array;
+    noradIds: Int32Array;
+}
 
 export interface RadarNearbySatellite {
     noradId: number;
@@ -192,6 +212,21 @@ const scanNearestSatellites = (
     return take;
 };
 
+const writeLabelSource = (data: SatelliteEntry[], nearestCount: number): void => {
+    for (let row = 0; row < nearestCount; row++) {
+        const satelliteIndex = nearestSatelliteIndices[row];
+        radarLabelSource.satelliteIndices[row] = satelliteIndex;
+        radarLabelSource.noradIds[row] = data[satelliteIndex].noradId;
+    }
+    radarLabelSource.count = nearestCount;
+    radarLabelSource.isActive = true;
+};
+
+const clearLabelSource = (): void => {
+    radarLabelSource.count = 0;
+    radarLabelSource.isActive = false;
+};
+
 /**
  * Guide geometry tracks live satellite positions, so endpoints, range colour
  * and dash flow are rewritten every frame for the <= MAX_GUIDE_LINES nearest
@@ -254,6 +289,7 @@ export const useRadar = (
     const hasLastKnownSatLocalRef = useRef(false);
     const guideWorldScratch = useRef(new THREE.Vector3());
     const lookObserverScratch = useRef({ lat: 0, lng: 0, altM: 0 });
+    const labelSourceRef = useRef(radarLabelSource);
     const indexByNoradRef = useRef(new Map<number, number>());
     const indexedDataRef = useRef<SatelliteEntry[] | null>(null);
 
@@ -285,6 +321,7 @@ export const useRadar = (
         return () => {
             disposeRadarMesh(mesh);
             meshRef.current = null;
+            clearLabelSource();
         };
     }, [sceneRef, overlayHostRef, isSceneReady]);
 
@@ -345,6 +382,7 @@ export const useRadar = (
     const hideRadar = useCallback((mesh: THREE.Group) => {
         mesh.visible = false;
         writeRadarGuideLines(mesh, guideLinePool, 0);
+        clearLabelSource();
         clearList();
     }, [clearList]);
 
@@ -436,6 +474,7 @@ export const useRadar = (
             if (!placed) {
                 mesh.visible = false;
                 writeRadarGuideLines(mesh, guideLinePool, 0);
+                writeLabelSource(data, 0);
                 publishEmptyList(nextLabel, { name: nextLabel, lat: null, lng: null });
                 return;
             }
@@ -490,6 +529,7 @@ export const useRadar = (
             nearestCountRef.current = 0;
             scannedDataRef.current = null;
             writeRadarGuideLines(mesh, guideLinePool, 0);
+            writeLabelSource(data, 0);
             publishEmptyList(nextLabel, nextSatLocation);
             return;
         }
@@ -511,6 +551,7 @@ export const useRadar = (
                 originNoradId,
                 satScratch.current,
             );
+            writeLabelSource(data, nearestCountRef.current);
             if (TIME_RADAR_WORK) {
                 recordThrottledWorkMs(ThrottledWork.RadarScan, performance.now() - scanAt);
             }
@@ -574,5 +615,6 @@ export const useRadar = (
         nearby,
         satLocation,
         updateRadar,
+        labelSourceRef,
     };
 };

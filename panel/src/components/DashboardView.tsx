@@ -22,6 +22,7 @@ import {
     type SyncStatusResponse,
 } from '../services/adminApi';
 import type { ViewId } from '../types/navigation';
+import AccountView from '../views/AccountView';
 import CatalogView from '../views/CatalogView';
 import HistoryView from '../views/HistoryView';
 import OverviewView from '../views/OverviewView';
@@ -34,6 +35,7 @@ interface DashboardViewProps {
     username: string;
     onLoggedOut: () => void;
     onUnauthorized: () => void;
+    onPasswordChanged: (message: string) => void;
 }
 
 function formatUtcClock(date: Date): string {
@@ -47,6 +49,7 @@ export default function DashboardView({
     username,
     onLoggedOut,
     onUnauthorized,
+    onPasswordChanged,
 }: DashboardViewProps) {
     const [activeView, setActiveView] = useState<ViewId>('overview');
     const [health, setHealth] = useState<HealthPayload | null>(null);
@@ -304,6 +307,13 @@ export default function DashboardView({
                             isEngineRunning={isEngineRunning}
                             onRefresh={loadData}
                             onTriggerSyncAll={() => void handleRunSync()}
+                        />
+                    )}
+
+                    {activeView === 'account' && (
+                        <AccountView
+                            username={username}
+                            onPasswordChanged={onPasswordChanged}
                         />
                     )}
                 </main>

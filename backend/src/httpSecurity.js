@@ -7,6 +7,7 @@ const RATE_LIMIT_GENERAL_PER_MINUTE = 120;
 const RATE_LIMIT_SATELLITE_PER_MINUTE = 60;
 const RATE_LIMIT_GEOIP_PER_MINUTE = 20;
 const RATE_LIMIT_ADMIN_LOGIN_PER_MINUTE = 10;
+const RATE_LIMIT_ADMIN_PASSWORD_CHANGE_PER_MINUTE = 5;
 const NODE_ENV_DEVELOPMENT = 'development';
 const TRUST_PROXY_ENABLED_VALUE = '1';
 
@@ -73,6 +74,7 @@ const generalApiRateLimit = createRateLimiter(RATE_LIMIT_GENERAL_PER_MINUTE);
 const satelliteRateLimit = createRateLimiter(RATE_LIMIT_SATELLITE_PER_MINUTE);
 const geoipRateLimit = createRateLimiter(RATE_LIMIT_GEOIP_PER_MINUTE);
 const adminLoginRateLimit = createRateLimiter(RATE_LIMIT_ADMIN_LOGIN_PER_MINUTE);
+const adminPasswordChangeRateLimit = createRateLimiter(RATE_LIMIT_ADMIN_PASSWORD_CHANGE_PER_MINUTE);
 
 module.exports = {
     applyHttpSecurity,
@@ -80,4 +82,5 @@ module.exports = {
     satelliteRateLimit,
     geoipRateLimit,
     adminLoginRateLimit,
+    adminPasswordChangeRateLimit,
 };

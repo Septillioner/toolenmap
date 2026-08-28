@@ -54,6 +54,12 @@ export interface AdminMeResponse {
     username: string;
 }
 
+export interface PasswordChangeResponse {
+    ok: boolean;
+    sessionInvalidated: boolean;
+    message: string;
+}
+
 export interface HealthPayload {
     ok: boolean;
     database: 'ok' | 'down';
@@ -183,6 +189,16 @@ export function login(username: string, password: string): Promise<AdminMeRespon
 
 export function logout(): Promise<{ ok: boolean }> {
     return request('/admin/logout', { method: 'POST' });
+}
+
+export function changePassword(
+    currentPassword: string,
+    newPassword: string,
+): Promise<PasswordChangeResponse> {
+    return request('/admin/password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+    });
 }
 
 export function fetchStatus(): Promise<HealthPayload> {

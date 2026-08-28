@@ -63,7 +63,8 @@ Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rat
 | GET | `/api/satellite/groups` | aynı | Sidebar |
 | GET | `/api/satellite/get` | aynı | `sat_id` veya `sat_name` |
 | GET | `/api/geoip` | 120 + 20/dk | Sadece client IP |
-| POST | `/api/admin/login` | 120 + 10/dk | Env `ADMIN_*`; cookie |
+| POST | `/api/admin/login` | 120 + 10/dk | `users` tablosu (scrypt); cookie |
+| POST | `/api/admin/password` | 120 + 5/dk | Session **ve** mevcut şifre; cookie düşer |
 | POST | `/api/admin/logout` | 120/dk genel | Cookie sil |
 | GET | `/api/admin/me` | 120/dk genel | Session |
 | GET | `/api/admin/status` | 120/dk genel | Session; health gövdesi |
@@ -145,7 +146,7 @@ Tehdit modeli (bugün): kimlik avı / admin panel yok. Asıl saldırı **tarama 
 | `API_BIND` | Compose host bind for published port; varsayılan `127.0.0.1` |
 | `TRUST_PROXY` | `1` = proxy arkasında |
 | `CORS_ORIGINS` | Virgüllü allowlist |
-| `ADMIN_USER` / `ADMIN_PASSWORD` / `SESSION_SECRET` | Panel login; boşsa login 503, harita API açık |
+| `ADMIN_USER` / `ADMIN_PASSWORD` / `SESSION_SECRET` | Panel login; boşsa login 503, harita API açık. `ADMIN_PASSWORD` yalnız ilk seed; panelden şifre değişince canlı kimlik bilgisi sadece `users.password_hash` |
 | `DATABASE_URL` veya `POSTGRES_*` | Host Node / generator: `127.0.0.1`. Compose backend: `postgres:5432` (servis adı) |
 | `POSTGRES_DATA` | Compose host bind path (kök `.env`, varsayılan `./postgres_data`) |
 

@@ -1,6 +1,7 @@
 import {
     Activity,
     History,
+    KeyRound,
     Layers,
     LayoutDashboard,
     Loader2,
@@ -49,6 +50,12 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
         label: 'System Health',
         subtitle: 'Database & TLE freshness',
         icon: Activity,
+    },
+    {
+        id: 'account',
+        label: 'Account Security',
+        subtitle: 'Operator password',
+        icon: KeyRound,
     },
 ];
 

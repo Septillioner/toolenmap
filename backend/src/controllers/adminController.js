@@ -4,7 +4,9 @@ const {
     attachSessionCookie,
     clearSessionCookie,
 } = require('../adminSession');
-const { authenticateUser } = require('../users');
+const { authenticateUser, updateUserPasswordHash } = require('../users');
+const { hashPassword } = require('../passwordHash');
+const { validateNewPassword } = require('../passwordPolicy');
 const {
     isSyncRunning,
     getCurrentSyncProgress,
@@ -35,6 +37,10 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const ERROR_NOT_CONFIGURED = 'SESSION_SECRET is not set';
 const ERROR_INVALID_BODY = 'Username and password are required';
 const ERROR_INVALID_CREDENTIALS = 'Invalid credentials';
+const ERROR_INVALID_PASSWORD_BODY = 'Current password and new password are required';
+const ERROR_CURRENT_PASSWORD_REJECTED = 'Current password is incorrect';
+const ERROR_PASSWORD_UPDATE_FAILED = 'Password change failed';
+const PASSWORD_CHANGED_MESSAGE = 'Password updated. Sign in again with the new password.';
 const ERROR_SYNC_ALREADY_RUNNING = 'Sync is already running';
 const ERROR_TRANSMITTER_SYNC_ALREADY_RUNNING = 'Transmitter sync is already running';
 const RECENT_HISTORY_LIMIT = 50;
@@ -67,7 +73,7 @@ exports.login = async (req, res) => {
             return;
         }
 
-        attachSessionCookie(res, user.username);
+        attachSessionCookie(res, user.username, user.passwordHash);
         res.status(HTTP_OK).json({ ok: true, username: user.username });
     } catch (error) {
         res.status(HTTP_INTERNAL_SERVER_ERROR).json({
@@ -83,6 +89,48 @@ exports.logout = (req, res) => {
 
 exports.me = (req, res) => {
     res.status(HTTP_OK).json({ ok: true, username: req.adminUsername });
+};
+
+exports.changePassword = async (req, res) => {
+    const currentPassword = readStringField(req.body, 'currentPassword');
+    const newPassword = readStringField(req.body, 'newPassword');
+    if (currentPassword == null || newPassword == null || currentPassword === '' || newPassword === '') {
+        res.status(HTTP_BAD_REQUEST).json({ error: ERROR_INVALID_PASSWORD_BODY });
+        return;
+    }
+
+    try {
+        // A valid session is not sufficient authorisation for a credential change:
+        // a stolen cookie must not be enough to lock the operator out of the panel.
+        const user = await authenticateUser(req.adminUsername, currentPassword);
+        if (user == null) {
+            res.status(HTTP_UNAUTHORIZED).json({ error: ERROR_CURRENT_PASSWORD_REJECTED });
+            return;
+        }
+
+        const policyError = validateNewPassword(newPassword, currentPassword);
+        if (policyError != null) {
+            res.status(HTTP_BAD_REQUEST).json({ error: policyError });
+            return;
+        }
+
+        const updated = await updateUserPasswordHash(user.username, hashPassword(newPassword));
+        if (!updated) {
+            res.status(HTTP_INTERNAL_SERVER_ERROR).json({ error: ERROR_PASSWORD_UPDATE_FAILED });
+            return;
+        }
+
+        // Sessions are bound to the stored hash, so every existing cookie is now
+        // invalid; drop this one too instead of leaving a dead session in the browser.
+        clearSessionCookie(res);
+        res.status(HTTP_OK).json({
+            ok: true,
+            sessionInvalidated: true,
+            message: PASSWORD_CHANGED_MESSAGE,
+        });
+    } catch {
+        res.status(HTTP_INTERNAL_SERVER_ERROR).json({ error: ERROR_PASSWORD_UPDATE_FAILED });
+    }
 };
 
 exports.getStatus = async (req, res) => {

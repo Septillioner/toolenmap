@@ -15,10 +15,18 @@ async function authenticateUser(username, password) {
     if (user == null || !passwordOk) {
         return null;
     }
-    return { id: user.id, username: user.username };
+    return { id: user.id, username: user.username, passwordHash: user.password_hash };
+}
+
+async function updateUserPasswordHash(username, passwordHash) {
+    const affectedRows = await knex('users')
+        .where({ username })
+        .update({ password_hash: passwordHash });
+    return affectedRows > 0;
 }
 
 module.exports = {
     findUserByUsername,
     authenticateUser,
+    updateUserPasswordHash,
 };

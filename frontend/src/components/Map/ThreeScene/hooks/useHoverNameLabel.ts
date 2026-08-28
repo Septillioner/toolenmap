@@ -18,6 +18,7 @@ import {
 } from '../perfSnapshot';
 import { readSatellitePosition, readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import { HUD_FONT } from '../ui/toolbarStyles';
+import type { RadarLabelSource } from './useRadar';
 
 const FADE_MS = 180;
 const LABEL_COLOR_CSS = '#ffffff';
@@ -474,9 +475,70 @@ const collectFovNameLabels = (
     }
 };
 
+/**
+ * Radar-range labels are a source swap, not an extra layer: the two sets
+ * overlap heavily and a satellite may only ever hold one sprite, so while the
+ * radar owns the labels the screen-centre circle rule is off. Membership comes
+ * from the radar scan (already culled and nearest-first); occlusion and the
+ * behind-camera drop are the same rejections the circle path uses, because a
+ * name pinned to a point behind the globe is noise. No circle test: radar range
+ * is the region of interest here, on or off screen centre.
+ */
+const collectRadarNameLabels = (
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    positions: Float32Array,
+    data: SatelliteEntry[],
+    source: RadarLabelSource,
+    cameraLocal: THREE.Vector3,
+    satLocal: THREE.Vector3,
+    rayScratch: THREE.Vector3,
+    worldScratch: THREE.Vector3,
+    viewScratch: THREE.Vector3,
+    desired: Map<number, DesiredLabel>,
+): void => {
+    desired.clear();
+    const labelCap = CONFIG.RADAR.MAX_NAME_LABELS;
+    const slotCount = Math.min(data.length, Math.floor(positions.length / POSITION_COMPONENTS));
+
+    cameraLocalFromWorld(scene, camera, cameraLocal);
+
+    for (let row = 0; row < source.count && desired.size < labelCap; row++) {
+        const index = source.satelliteIndices[row];
+        if (index < 0 || index >= slotCount) {
+            continue;
+        }
+        const entry = data[index];
+        // The scan can be one radar cadence old, so the slot is only trusted
+        // when it still carries the NORAD it was scanned as.
+        if (entry.noradId !== source.noradIds[row] || !entry.name) {
+            continue;
+        }
+        if (!readLocalSat(positions, index, satLocal)) {
+            continue;
+        }
+        if (isOccludedByEarth(cameraLocal, satLocal, rayScratch)) {
+            continue;
+        }
+        readSatelliteWorldPosition(scene, positions, index, worldScratch);
+        if (
+            !Number.isFinite(worldScratch.x)
+            || !Number.isFinite(worldScratch.y)
+            || !Number.isFinite(worldScratch.z)
+        ) {
+            continue;
+        }
+        if (!isInFrontOfCamera(worldScratch, camera, viewScratch)) {
+            continue;
+        }
+        desired.set(entry.noradId, { index, name: entry.name });
+    }
+};
+
 export const useHoverNameLabel = (
     { sceneRef, cameraRef }: SceneContext,
     { satellitePositionsRef, satelliteDataRef }: SatelliteContext,
+    radarLabelSourceRef?: React.MutableRefObject<RadarLabelSource>,
 ) => {
     const slotsRef = useRef<LabelSlot[]>([]);
     const lastFadeAtMsRef = useRef<number | null>(null);
@@ -556,35 +618,57 @@ export const useHoverNameLabel = (
             && canvasWidthPx >= MIN_CANVAS_SIZE_PX
             && canvasHeightPx >= MIN_CANVAS_SIZE_PX;
 
-        if (isSuppressed || !hasScannableFrame) {
+        const radarSource = radarLabelSourceRef?.current ?? null;
+        const isRadarLabelSourceActive = radarSource !== null && radarSource.isActive;
+
+        // Distance suppression exists only because the circle would always be
+        // over its density cap far out. The radar set is capped by range and by
+        // MAX_NAME_LABELS instead, so it keeps its names at any camera distance.
+        if (!hasScannableFrame || (isSuppressed && !isRadarLabelSourceActive)) {
             desired.clear();
             scannedDataRef.current = null;
         } else if (
             data !== scannedDataRef.current
             || nowMs - lastScanAtMsRef.current >= SCAN_INTERVAL_MS
         ) {
-            // The in-circle set is re-decided here; sprite poses below still run
+            // The labelled set is re-decided here; sprite poses below still run
             // every frame, so throttling this does not make labels stutter.
             const scanAt = TIME_FOV_NAME_SUBSTAGES ? performance.now() : 0;
             lastScanAtMsRef.current = nowMs;
             scannedDataRef.current = data;
-            collectFovNameLabels(
-                scene,
-                camera,
-                positions as Float32Array,
-                data,
-                canvasWidthPx,
-                canvasHeightPx,
-                cameraLocalScratch.current,
-                satLocalScratch.current,
-                rayScratch.current,
-                positionScratch.current,
-                viewScratch.current,
-                ndcScratch.current,
-                canvasPointScratch.current,
-                desired,
-                TIME_FOV_NAME_SUBSTAGES,
-            );
+            if (isRadarLabelSourceActive) {
+                collectRadarNameLabels(
+                    scene,
+                    camera,
+                    positions as Float32Array,
+                    data,
+                    radarSource,
+                    cameraLocalScratch.current,
+                    satLocalScratch.current,
+                    rayScratch.current,
+                    positionScratch.current,
+                    viewScratch.current,
+                    desired,
+                );
+            } else {
+                collectFovNameLabels(
+                    scene,
+                    camera,
+                    positions as Float32Array,
+                    data,
+                    canvasWidthPx,
+                    canvasHeightPx,
+                    cameraLocalScratch.current,
+                    satLocalScratch.current,
+                    rayScratch.current,
+                    positionScratch.current,
+                    viewScratch.current,
+                    ndcScratch.current,
+                    canvasPointScratch.current,
+                    desired,
+                    TIME_FOV_NAME_SUBSTAGES,
+                );
+            }
             if (TIME_FOV_NAME_SUBSTAGES) {
                 recordThrottledWorkMs(ThrottledWork.FovNameScan, performance.now() - scanAt);
             }
@@ -673,7 +757,7 @@ export const useHoverNameLabel = (
         if (TIME_FOV_NAME_SUBSTAGES) {
             addFovNameSubstageMs(FovNameSubstage.LabelWrite, performance.now() - labelWriteAt);
         }
-    }, [cameraRef, sceneRef, satelliteDataRef, satellitePositionsRef]);
+    }, [cameraRef, sceneRef, satelliteDataRef, satellitePositionsRef, radarLabelSourceRef]);
 
     return { updateHoverNameLabel };
 };

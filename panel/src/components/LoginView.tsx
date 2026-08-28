@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, Loader2, Lock, Satellite, User } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Lock, Satellite, User } from 'lucide-react';
 import { login } from '../services/adminApi';
 
 const ICON_SIZE_HEADER_PX = 24;
@@ -9,9 +9,10 @@ const ICON_SIZE_ALERT_PX = 16;
 
 interface LoginViewProps {
     onLoggedIn: (username: string) => void;
+    notice?: string | null;
 }
 
-export default function LoginView({ onLoggedIn }: LoginViewProps) {
+export default function LoginView({ onLoggedIn, notice = null }: LoginViewProps) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState<string | null>(null);
@@ -43,6 +44,13 @@ export default function LoginView({ onLoggedIn }: LoginViewProps) {
                         Sign in to manage satellite catalog and Celestrak sync.
                     </p>
                 </div>
+
+                {notice != null && (
+                    <div className="success-banner" style={{ marginBottom: '16px' }}>
+                        <CheckCircle2 size={ICON_SIZE_ALERT_PX} />
+                        <span>{notice}</span>
+                    </div>
+                )}
 
                 <form onSubmit={handleSubmit}>
                     <div className="form-group">

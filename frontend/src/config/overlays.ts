@@ -23,6 +23,10 @@ const RADAR_MAX_RESULTS = 512;
 // while cutting the scan to about half of a 60 Hz frame rate.
 const RADAR_SCAN_REFRESH_MS = 33;
 const RADAR_LIST_REFRESH_MS = 250;
+// Scene name labels for in-range satellites, nearest-first. Deliberately below
+// the FOV_NAME_MAX_IN_CIRCLE sprite pool (40): outgoing labels keep their slot
+// until their fade ends, so the pool needs headroom above the steady-state cap.
+const RADAR_MAX_NAME_LABELS = 24;
 
 // Selected-sat nadir overlay (not a real light). Warm spotlight, distinct from
 // orbit blue, ground-track pink, footprint amber, and radar green.
@@ -63,6 +67,7 @@ export const RADAR_CONFIG = {
     RANGE_KM: RADAR_RING_RADII_KM[RADAR_RING_RADII_KM.length - 1],
     MAX_RESULTS: RADAR_MAX_RESULTS,
     MAX_GUIDE_LINES: RADAR_MAX_GUIDE_LINES,
+    MAX_NAME_LABELS: RADAR_MAX_NAME_LABELS,
     RING_COLOR: RADAR_RING_COLOR,
     GUIDE_COLOR: RADAR_GUIDE_COLOR,
     GUIDE_COLOR_MID: RADAR_GUIDE_COLOR_MID,

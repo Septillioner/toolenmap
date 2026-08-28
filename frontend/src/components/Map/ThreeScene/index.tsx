@@ -495,7 +495,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         inboundGeneration,
     );
 
-    const { nearby: radarNearby, satLocation: radarSatLocation, updateRadar } = useRadar(
+    const {
+        nearby: radarNearby,
+        satLocation: radarSatLocation,
+        updateRadar,
+        labelSourceRef: radarLabelSourceRef,
+    } = useRadar(
         sceneContext,
         satelliteContext,
         filteredSatellites,
@@ -624,6 +629,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const { updateHoverNameLabel } = useHoverNameLabel(
         sceneContext,
         satelliteContext,
+        radarLabelSourceRef,
     );
     const updateHoverNameLabelRef = useRef(updateHoverNameLabel);
     useEffect(() => {
