@@ -3,16 +3,8 @@ import * as THREE from 'three';
 import { CONFIG } from '../../../../config';
 import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
 import type { Satellite } from '../../../../types/satellite';
-import {
-    MINUTES_PER_DAY,
-    RADIANS_TO_DEGREES,
-    WGS84_EARTH_RADIUS_KM,
-    sceneCoordsToGeodetic,
-    sceneUnitsToKm,
-    type GeodeticPosition,
-} from '../../../../utils/orbit';
+import { RADIANS_TO_DEGREES } from '../../../../utils/orbit';
 import { lookAnglesFromEarthPickLocal } from '../../../../utils/lookAngles';
-import { sceneSunDirection } from '../../../../utils/solarDirection';
 import {
     createPovIndicatorFrame,
     resolvePovIndicatorFrame,
@@ -52,18 +44,6 @@ export interface PovObserverHudSnapshot {
     lookAzimuthDeg: number;
     lookElevationDeg: number;
     pass: PovPassReadout | null;
-}
-
-export interface PovSatelliteHudSnapshot {
-    name: string | null;
-    altitudeKm: number | null;
-    groundSpeedKmS: number | null;
-    latitudeDeg: number | null;
-    longitudeDeg: number | null;
-    periodMinutes: number | null;
-    pitchDeg: number;
-    yawDeg: number;
-    isSunlit: boolean | null;
 }
 
 export interface PovIndicatorLabel {
@@ -108,18 +88,6 @@ const emptyObserverSnapshot = (): PovObserverHudSnapshot => ({
     pass: null,
 });
 
-const emptySatelliteSnapshot = (): PovSatelliteHudSnapshot => ({
-    name: null,
-    altitudeKm: null,
-    groundSpeedKmS: null,
-    latitudeDeg: null,
-    longitudeDeg: null,
-    periodMinutes: null,
-    pitchDeg: 0,
-    yawDeg: 0,
-    isSunlit: null,
-});
-
 /** Current pass when one is underway, otherwise the next one in the lookahead. */
 const resolvePassReadout = (
     passes: SatellitePass[],
@@ -146,22 +114,6 @@ const resolvePassReadout = (
 };
 
 /**
- * Satellite is sunlit unless it sits inside the cylindrical Earth shadow on the
- * anti-solar side. Uses the same mean-sun direction as the Earth shells.
- */
-const isPositionSunlit = (
-    position: THREE.Vector3,
-    sunDirection: THREE.Vector3,
-): boolean => {
-    const alongSun = position.dot(sunDirection);
-    if (alongSun >= 0) {
-        return true;
-    }
-    const perpendicularSq = position.lengthSq() - alongSun * alongSun;
-    return Math.sqrt(Math.max(perpendicularSq, 0)) > CONFIG.EARTH.RADIUS;
-};
-
-/**
  * POV HUD telemetry. The rAF path only reads scene state and writes the
  * off-screen indicator transform through a registered DOM writer; numeric
  * readouts publish on `POV_HUD.REFRESH_MS` so there is no per-frame setState.
@@ -183,9 +135,6 @@ export const usePovHud = (
     const [observerSnapshot, setObserverSnapshot] = useState<PovObserverHudSnapshot>(
         emptyObserverSnapshot,
     );
-    const [satelliteSnapshot, setSatelliteSnapshot] = useState<PovSatelliteHudSnapshot>(
-        emptySatelliteSnapshot,
-    );
     const [indicatorLabel, setIndicatorLabel] = useState<PovIndicatorLabel | null>(null);
     const indicatorWriterRef = useRef<PovIndicatorWriter | null>(null);
 
@@ -200,8 +149,6 @@ export const usePovHud = (
     const satLocalScratch = useRef(new THREE.Vector3());
     const satWorldScratch = useRef(new THREE.Vector3());
     const toTargetScratch = useRef(new THREE.Vector3());
-    const sunDirectionScratch = useRef(new THREE.Vector3());
-    const geodeticScratch = useRef<GeodeticPosition>({ latitude: 0, longitude: 0, height: 0 });
     const cameraDirectionScratch = useRef<CameraBasisDirection>({ right: 0, up: 0, forward: 0 });
     const indicatorFrameRef = useRef<PovIndicatorFrame>(createPovIndicatorFrame());
 
@@ -209,14 +156,10 @@ export const usePovHud = (
     const lastLookRef = useRef({ azimuthDeg: 0, elevationDeg: 0, rangeKm: 0 });
     const rangeSampleRef = useRef({ rangeKm: Number.NaN, atMs: Number.NaN });
     const rangeRateRef = useRef<number | null>(null);
-    const positionSampleRef = useRef({ x: 0, y: 0, z: 0, atMs: Number.NaN, valid: false });
-    const groundSpeedRef = useRef<number | null>(null);
 
     const resetSamples = useCallback(() => {
         rangeSampleRef.current.atMs = Number.NaN;
         rangeRateRef.current = null;
-        positionSampleRef.current.valid = false;
-        groundSpeedRef.current = null;
         satIndexRef.current = -1;
     }, []);
 
@@ -229,7 +172,6 @@ export const usePovHud = (
             return;
         }
         setObserverSnapshot(emptyObserverSnapshot);
-        setSatelliteSnapshot(emptySatelliteSnapshot);
         setIndicatorLabel(null);
         indicatorWriterRef.current?.(null);
     }, [cameraOrbitMode]);
@@ -318,34 +260,6 @@ export const usePovHud = (
         sample.atMs = nowMs;
     }, []);
 
-    const sampleGroundSpeed = useCallback((local: THREE.Vector3, nowMs: number): void => {
-        const sample = positionSampleRef.current;
-        if (!sample.valid) {
-            sample.x = local.x;
-            sample.y = local.y;
-            sample.z = local.z;
-            sample.atMs = nowMs;
-            sample.valid = true;
-            return;
-        }
-        const elapsedMs = nowMs - sample.atMs;
-        if (Math.abs(elapsedMs) < CONFIG.POV_HUD.GROUND_SPEED_SAMPLE_MS) {
-            return;
-        }
-        const travelledKm = sceneUnitsToKm(Math.hypot(
-            local.x - sample.x,
-            local.y - sample.y,
-            local.z - sample.z,
-        ));
-        const altitudeKm = geodeticScratch.current.height;
-        const surfaceFactor = WGS84_EARTH_RADIUS_KM / (WGS84_EARTH_RADIUS_KM + Math.max(altitudeKm, 0));
-        groundSpeedRef.current = (travelledKm / Math.abs(elapsedMs / MS_PER_SECOND)) * surfaceFactor;
-        sample.x = local.x;
-        sample.y = local.y;
-        sample.z = local.z;
-        sample.atMs = nowMs;
-    }, []);
-
     const publishObserverSnapshot = useCallback((
         look: { azimuthRad: number; elevationRad: number },
         target: Satellite | null,
@@ -412,37 +326,6 @@ export const usePovHud = (
         writeIndicatorFrame,
     ]);
 
-    const updateSatelliteHost = useCallback((nowMs: number, shouldPublish: boolean): void => {
-        const host = targetRef.current;
-        if (!host || !readTargetPositions(host.noradId)) {
-            if (shouldPublish) {
-                setSatelliteSnapshot(emptySatelliteSnapshot);
-            }
-            return;
-        }
-
-        const geodetic = sceneCoordsToGeodetic(satLocalScratch.current, geodeticScratch.current);
-        sampleGroundSpeed(satLocalScratch.current, nowMs);
-
-        if (!shouldPublish) {
-            return;
-        }
-
-        const look = readPovLookAzimuthElevation(povLookRef.current);
-        const sunDirection = sceneSunDirection(new Date(nowMs), sunDirectionScratch.current);
-        setSatelliteSnapshot({
-            name: host.name,
-            altitudeKm: geodetic.height,
-            groundSpeedKmS: groundSpeedRef.current,
-            latitudeDeg: geodetic.latitude * RADIANS_TO_DEGREES,
-            longitudeDeg: geodetic.longitude * RADIANS_TO_DEGREES,
-            periodMinutes: host.meanMotion > 0 ? MINUTES_PER_DAY / host.meanMotion : null,
-            pitchDeg: look.elevationRad * RADIANS_TO_DEGREES,
-            yawDeg: look.azimuthRad * RADIANS_TO_DEGREES,
-            isSunlit: isPositionSunlit(satWorldScratch.current, sunDirection),
-        });
-    }, [povLookRef, readTargetPositions, sampleGroundSpeed]);
-
     const updatePovHud = useCallback((): void => {
         if (!isPovRef.current) {
             return;
@@ -458,24 +341,21 @@ export const usePovHud = (
             lastPublishMsRef.current = wallNowMs;
         }
 
-        if (skyInteriorViewRef.current) {
-            updateObserverHost(camera, nowMs, shouldPublish);
+        if (!skyInteriorViewRef.current) {
+            indicatorWriterRef.current?.(null);
             return;
         }
-        indicatorWriterRef.current?.(null);
-        updateSatelliteHost(nowMs, shouldPublish);
+        updateObserverHost(camera, nowMs, shouldPublish);
     }, [
         cameraRef,
         sceneTimeMsRef,
         skyInteriorViewRef,
         updateObserverHost,
-        updateSatelliteHost,
     ]);
 
     return {
         updatePovHud,
         observerSnapshot,
-        satelliteSnapshot,
         indicatorLabel,
         indicatorWriterRef,
     };

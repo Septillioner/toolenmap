@@ -38,6 +38,7 @@ export interface MapMenuLabels {
 interface MapMenuDropupProps {
     labels: MapMenuLabels;
     cameraOrbitMode: CameraOrbitModeId;
+    canEnterPov: boolean;
     isEarthFocusActive: boolean;
     isHomePending: boolean;
     isFollowing: boolean;
@@ -56,6 +57,7 @@ interface MapMenuDropupProps {
 const MapMenuDropup: React.FC<MapMenuDropupProps> = ({
     labels,
     cameraOrbitMode,
+    canEnterPov,
     isEarthFocusActive,
     isHomePending,
     isFollowing,
@@ -66,10 +68,15 @@ const MapMenuDropup: React.FC<MapMenuDropupProps> = ({
     onFollowToggle,
     onShortcutsToggle,
 }) => {
-    const orbitModes: readonly { mode: CameraOrbitModeId; label: string; Icon: typeof Crosshair }[] = [
-        { mode: CameraOrbitMode.Target, label: labels.orbitTarget, Icon: Crosshair },
-        { mode: CameraOrbitMode.Globe, label: labels.orbitGlobe, Icon: Globe },
-        { mode: CameraOrbitMode.Pov, label: labels.orbitPov, Icon: Eye },
+    const orbitModes: readonly {
+        mode: CameraOrbitModeId;
+        label: string;
+        Icon: typeof Crosshair;
+        isEnabled: boolean;
+    }[] = [
+        { mode: CameraOrbitMode.Target, label: labels.orbitTarget, Icon: Crosshair, isEnabled: true },
+        { mode: CameraOrbitMode.Globe, label: labels.orbitGlobe, Icon: Globe, isEnabled: true },
+        { mode: CameraOrbitMode.Pov, label: labels.orbitPov, Icon: Eye, isEnabled: canEnterPov },
     ];
 
     return (
@@ -120,13 +127,14 @@ const MapMenuDropup: React.FC<MapMenuDropupProps> = ({
             <div role="group" aria-label={VIEW_SECTION_LABEL}>
                 <HudSectionHeader label={VIEW_SECTION_LABEL} />
                 <div style={optionRowStyle}>
-                    {orbitModes.map(({ mode, label, Icon }) => (
+                    {orbitModes.map(({ mode, label, Icon, isEnabled }) => (
                         <button
                             key={mode}
                             type="button"
                             className={HUD_FOCUSABLE_CLASS}
                             title={label}
                             aria-pressed={cameraOrbitMode === mode}
+                            disabled={!isEnabled}
                             onClick={() => onCameraOrbitModeChange(mode)}
                             style={dropupButtonStyle(cameraOrbitMode === mode)}
                         >

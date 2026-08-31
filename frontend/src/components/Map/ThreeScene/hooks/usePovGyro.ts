@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CONFIG } from '../../../../config';
 import {
-    PovHostKind,
     setPovLookFromAzimuthElevation,
     type PovLookAngles,
 } from '../Controls';
@@ -144,10 +143,6 @@ export const usePovGyro = (
             return;
         }
         if (!isSkyInteriorViewRef.current) {
-            clearSmoothedLook(smoothedLookRef, lastSmoothMsRef);
-            return;
-        }
-        if (lookRef.current.kind !== PovHostKind.Observer) {
             clearSmoothedLook(smoothedLookRef, lastSmoothMsRef);
             return;
         }

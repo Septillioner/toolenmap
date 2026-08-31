@@ -1,9 +1,5 @@
 const DEGREE_DECIMALS = 0;
 const RANGE_DECIMALS = 0;
-const ALTITUDE_DECIMALS = 0;
-const SPEED_DECIMALS = 2;
-const PERIOD_DECIMALS = 1;
-const COORDINATE_DECIMALS = 2;
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
 const MINUTES_PER_HOUR = 60;
@@ -49,30 +45,6 @@ export const formatRangeKm = (rangeKm: number | null): string =>
     rangeKm == null || !Number.isFinite(rangeKm)
         ? PLACEHOLDER
         : `${Math.round(rangeKm).toFixed(RANGE_DECIMALS)} km`;
-
-export const formatAltitudeKm = (altitudeKm: number | null): string =>
-    altitudeKm == null || !Number.isFinite(altitudeKm)
-        ? PLACEHOLDER
-        : `${altitudeKm.toFixed(ALTITUDE_DECIMALS)} km`;
-
-export const formatSpeedKmS = (speedKmS: number | null): string =>
-    speedKmS == null || !Number.isFinite(speedKmS)
-        ? PLACEHOLDER
-        : `${speedKmS.toFixed(SPEED_DECIMALS)} km/s`;
-
-export const formatPeriodMinutes = (periodMinutes: number | null): string =>
-    periodMinutes == null || !Number.isFinite(periodMinutes)
-        ? PLACEHOLDER
-        : `${periodMinutes.toFixed(PERIOD_DECIMALS)} min`;
-
-export const formatGeodetic = (latDeg: number | null, lngDeg: number | null): string => {
-    if (latDeg == null || lngDeg == null || !Number.isFinite(latDeg) || !Number.isFinite(lngDeg)) {
-        return PLACEHOLDER;
-    }
-    const latHemisphere = latDeg >= 0 ? 'N' : 'S';
-    const lngHemisphere = lngDeg >= 0 ? 'E' : 'W';
-    return `${Math.abs(latDeg).toFixed(COORDINATE_DECIMALS)}\u00b0${latHemisphere} ${Math.abs(lngDeg).toFixed(COORDINATE_DECIMALS)}\u00b0${lngHemisphere}`;
-};
 
 const padTime = (value: number): string =>
     String(value).padStart(TIME_PAD_WIDTH, TIME_PAD_CHAR);

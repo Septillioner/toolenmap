@@ -39,7 +39,11 @@ import {
     toolbarDividerStyle,
 } from './toolbarStyles';
 import type { BorderMode, EarthLayerMode } from '../../../../types/earth';
-import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../../types/camera';
+import {
+    CameraOrbitMode,
+    isHomeOrbitMode,
+    type CameraOrbitMode as CameraOrbitModeId,
+} from '../../../../types/camera';
 import type { SatelliteColorMode } from '../../../../types/satellite';
 import type { ActiveToolId, ToolId } from '../tools/types';
 
@@ -53,7 +57,8 @@ const GYRO_LABEL = 'Gyro';
 const CAMERA_LABEL = 'Camera';
 const ORBIT_TARGET_TITLE = 'Target-oriented (orbit around selection)';
 const ORBIT_GLOBE_TITLE = 'Globe-oriented (orbit around Earth)';
-const ORBIT_POV_TITLE = 'POV (sky from Home, nadir from satellite)';
+const ORBIT_POV_TITLE = 'POV (sky from Home)';
+const ORBIT_POV_UNAVAILABLE_TITLE = 'POV needs a Home location';
 const ORBIT_TARGET_LABEL = 'Target';
 const ORBIT_GLOBE_LABEL = 'Globe';
 const ORBIT_POV_LABEL = 'POV';
@@ -101,6 +106,7 @@ interface MapToolbarProps {
     onFocusHome: () => void;
     isHomePending: boolean;
     cameraOrbitMode: CameraOrbitModeId;
+    canEnterPov: boolean;
     onCameraOrbitModeChange: (mode: CameraOrbitModeId) => void;
     onSearchClick: () => void;
     isSearchOpen: boolean;
@@ -223,6 +229,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     onFocusHome,
     isHomePending,
     cameraOrbitMode,
+    canEnterPov,
     onCameraOrbitModeChange,
     onSearchClick,
     isSearchOpen,
@@ -283,7 +290,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         };
     }, [onDisplaySheetOpenChange]);
 
-    const showFollow = (canFollow || isFollowing) && cameraOrbitMode !== CameraOrbitMode.Pov;
+    const showFollow = (canFollow || isFollowing) && isHomeOrbitMode(cameraOrbitMode);
     const showPovContextual = isSkyInteriorView;
     const showLockPov = showPovContextual && (canLockPov || isPovLookLocked);
     const isToolActive = activeToolId !== 'none';
@@ -341,10 +348,11 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 <Globe size={TOOLBAR.ICON_SIZE} />
             </ToolbarButton>
             <ToolbarButton
-                title={ORBIT_POV_TITLE}
+                title={canEnterPov ? ORBIT_POV_TITLE : ORBIT_POV_UNAVAILABLE_TITLE}
                 ariaLabel={ORBIT_POV_TITLE}
                 ariaPressed={cameraOrbitMode === CameraOrbitMode.Pov}
                 active={cameraOrbitMode === CameraOrbitMode.Pov}
+                disabled={!canEnterPov}
                 buttonSizePx={buttonSizePx}
                 onClick={() => onCameraOrbitModeChange(CameraOrbitMode.Pov)}
             >
@@ -462,6 +470,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                                 <MapMenuDropup
                                     labels={MAP_MENU_LABELS}
                                     cameraOrbitMode={cameraOrbitMode}
+                                    canEnterPov={canEnterPov}
                                     isEarthFocusActive={isEarthFocusActive}
                                     isHomePending={isHomePending}
                                     isFollowing={isFollowing}

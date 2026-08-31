@@ -8,7 +8,6 @@ import {
     applySceneCameraFov,
     bindPovLookPointer,
     createPovLookAngles,
-    PovHostKind,
     povLookAnglesToWorldTarget,
     resetPovLookAngles,
     setPovLookFromAzimuthElevation,
@@ -44,10 +43,6 @@ const ORBIT_AIM = {
 } as const;
 
 type OrbitAimKind = (typeof ORBIT_AIM)[keyof typeof ORBIT_AIM];
-
-const POV_HOST_KEY_OBSERVER = 'observer';
-
-const satellitePovHostKey = (noradId: number): string => `sat:${noradId}`;
 
 interface OrbitControlsLimits {
     enablePan: boolean;
@@ -94,7 +89,7 @@ export const useCameraOrbitMode = (
     const aimWorldScratch = useRef(new THREE.Vector3());
     const povHostScratch = useRef(new THREE.Vector3());
     const povLookRef = useRef(createPovLookAngles());
-    const povHostKeyRef = useRef<string | null>(null);
+    const isPovHostActiveRef = useRef(false);
     const unbindPovLookRef = useRef<(() => void) | null>(null);
     const skipThisFrameRef = useRef(false);
     const preferObserverAimRef = useRef(false);
@@ -163,8 +158,8 @@ export const useCameraOrbitMode = (
             unbindPovLookRef.current();
             unbindPovLookRef.current = null;
         }
-        resetPovLookAngles(povLookRef.current, PovHostKind.Satellite);
-        povHostKeyRef.current = null;
+        resetPovLookAngles(povLookRef.current);
+        isPovHostActiveRef.current = false;
         isLookDraggingRef.current = false;
         syncSkyInteriorView(false);
         const camera = cameraRef.current;
@@ -233,60 +228,24 @@ export const useCameraOrbitMode = (
         return ORBIT_AIM.Earth;
     }, [sceneRef, satellitePositionsRef, satelliteDataRef]);
 
-    // After Home, stand on the observer even if a sat is selected. Otherwise
-    // selected sat, then observer. Sky look vs nadir follows the host kind.
-    const resolvePovHost = useCallback((): string | null => {
+    // POV always stands on the ground observer (Home). Without a fix there is
+    // no host, and the caller falls back to orbit controls.
+    const placePovObserverHost = useCallback((): boolean => {
         const scene = sceneRef.current;
-        const host = povHostScratch.current;
-
-        const placeObserver = (): boolean => {
-            const observerHost = observerRef.current;
-            if (!scene || !observerHost) {
-                return false;
-            }
-            return earthPickGroupLatLngToWorld(
-                scene,
-                observerHost.lat,
-                observerHost.lng,
-                host,
-            );
-        };
-
-        if (preferObserverAimRef.current && placeObserver()) {
-            return POV_HOST_KEY_OBSERVER;
+        const observerHost = observerRef.current;
+        if (!scene || !observerHost) {
+            return false;
         }
-
-        const positions = satellitePositionsRef.current;
-        const data = satelliteDataRef.current;
-        const noradId = selectedNoradIdRef.current;
-
-        if (scene && positions && data.length > 0 && noradId !== null) {
-            let index = povSatIndexRef.current;
-            if (index < 0 || data[index]?.noradId !== noradId) {
-                index = data.findIndex((entry) => entry.noradId === noradId);
-                povSatIndexRef.current = index;
-            }
-            if (index >= 0) {
-                readSatelliteWorldPosition(scene, positions, index, host);
-                if (Number.isFinite(host.x) && Number.isFinite(host.y) && Number.isFinite(host.z)) {
-                    return satellitePovHostKey(noradId);
-                }
-            }
-        }
-
-        if (placeObserver()) {
-            return POV_HOST_KEY_OBSERVER;
-        }
-
-        return null;
-    }, [sceneRef, satellitePositionsRef, satelliteDataRef]);
+        return earthPickGroupLatLngToWorld(
+            scene,
+            observerHost.lat,
+            observerHost.lng,
+            povHostScratch.current,
+        );
+    }, [sceneRef]);
 
     const applyLockedObserverPovLook = useCallback(() => {
         if (!povLookLockedRef.current) {
-            return;
-        }
-        if (povLookRef.current.kind !== PovHostKind.Observer) {
-            clearPovLookLock();
             return;
         }
         const scene = sceneRef.current;
@@ -322,7 +281,6 @@ export const useCameraOrbitMode = (
         // ground-observer values.
         const aim = povLookAnglesToWorldTarget(
             povHostScratch.current,
-            PovHostKind.Observer,
             satWorld,
             povLockAimScratch.current,
         );
@@ -342,30 +300,23 @@ export const useCameraOrbitMode = (
         if (isPov) {
             skipThisFrameRef.current = Boolean(flying || !controls);
             if (skipThisFrameRef.current) {
-                const hostKey = resolvePovHost();
-                if (hostKey) {
-                    syncSkyInteriorView(hostKey === POV_HOST_KEY_OBSERVER);
+                if (placePovObserverHost()) {
+                    syncSkyInteriorView(true);
                 }
                 return;
             }
-            const hostKey = resolvePovHost();
-            if (!hostKey) {
+            if (!placePovObserverHost()) {
                 skipThisFrameRef.current = true;
                 releasePovLook();
                 controls.enabled = true;
                 return;
             }
-            if (povHostKeyRef.current !== hostKey) {
-                povHostKeyRef.current = hostKey;
-                resetPovLookAngles(
-                    povLookRef.current,
-                    hostKey === POV_HOST_KEY_OBSERVER
-                        ? PovHostKind.Observer
-                        : PovHostKind.Satellite,
-                );
+            if (!isPovHostActiveRef.current) {
+                isPovHostActiveRef.current = true;
+                resetPovLookAngles(povLookRef.current);
                 clearPovLookLock();
             }
-            syncSkyInteriorView(hostKey === POV_HOST_KEY_OBSERVER);
+            syncSkyInteriorView(true);
             if (!unbindPovLookRef.current) {
                 unbindPovLookRef.current = bindPovLookPointer(
                     controls.domElement,
@@ -385,7 +336,7 @@ export const useCameraOrbitMode = (
             return;
         }
 
-        if (unbindPovLookRef.current || povHostKeyRef.current !== null) {
+        if (unbindPovLookRef.current || isPovHostActiveRef.current) {
             releasePovLook();
         }
         if (controls) {
@@ -408,7 +359,7 @@ export const useCameraOrbitMode = (
         focusFlightUntilMsRef,
         releasePovLook,
         resolveOrbitAim,
-        resolvePovHost,
+        placePovObserverHost,
         syncSkyInteriorView,
         clearPovLookLock,
         unlockPovLookOnDrag,

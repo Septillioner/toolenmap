@@ -240,12 +240,72 @@ export const createEarth = (scene: THREE.Scene) => {
     earthGroup.add(wireframe.mesh);
 
     let skyInteriorView = false;
-    let limbAtmosphereWantedByLayer = false;
+    let earthSettings: EarthSettings | null = null;
 
-    const applyLimbAtmosphereVisibility = (): void => {
-        const showLimb = !skyInteriorView;
-        realistic.setAtmosphereVisible(showLimb);
-        blackAtmosphere.setVisible(showLimb && limbAtmosphereWantedByLayer);
+    const hideAllEarthParts = (): void => {
+        realistic.setVisible(false);
+        realistic.setAtmosphereVisible(false);
+        oceanShell.setVisible(false);
+        flatMapShell.setVisible(false);
+        cityLightsShell.setVisible(false);
+        blackAtmosphere.setVisible(false);
+        borderShell.setVisible(false);
+        countryOutlines.setVisible(false);
+        neonOutlines.setVisible(false);
+        wireframe.setEnabled(false);
+    };
+
+    /**
+     * POV stands on the ground, so every lifted globe shell would be a wall in
+     * front of the eye. The visible Earth is hidden there and only the sky
+     * environment's depth occluder keeps below-horizon satellites out.
+     */
+    const applyEarthVisibility = (): void => {
+        if (!earthSettings || skyInteriorView) {
+            hideAllEarthParts();
+            return;
+        }
+        const { layer, border, wireframe: wireframeOn } = earthSettings;
+        const isBlack = layer === 'black';
+        const isNeon = layer === 'neon';
+        const isFlatShellLayer = isBlack || isNeon;
+        const showCountryOutlines = border === 'countrylines';
+        const showRasterOutline = border === 'outline';
+
+        realistic.setVisible(!isFlatShellLayer);
+        realistic.setAtmosphereVisible(true);
+        oceanShell.setVisible(isFlatShellLayer);
+        flatMapShell.setVisible(isFlatShellLayer);
+        cityLightsShell.setVisible(isBlack);
+        blackAtmosphere.setVisible(isFlatShellLayer);
+        borderShell.setVisible(isFlatShellLayer && showRasterOutline);
+        countryOutlines.setVisible(showCountryOutlines && !isNeon);
+        neonOutlines.setVisible(isNeon && showCountryOutlines);
+        wireframe.setEnabled(wireframeOn);
+    };
+
+    const applyEarthAppearance = ({ layer, border }: EarthSettings): void => {
+        const isNeon = layer === 'neon';
+        const isFlatShellLayer = layer === 'black' || isNeon;
+        const showRasterOutline = border === 'outline';
+        const rasterBorderMode = showRasterOutline ? 'outline' : 'none';
+
+        oceanShell.setColor(isNeon ? CONFIG.EARTH.NEON_BASE_COLOR : CONFIG.EARTH.BLACK_OCEAN_COLOR);
+        flatMapShell.setLandColor(isNeon ? CONFIG.EARTH.NEON_LAND_COLOR : CONFIG.EARTH.FLAT_LAND_COLOR);
+
+        if (isFlatShellLayer) {
+            if (showRasterOutline) {
+                borderShell.setMode('outline');
+            }
+            realistic.setBorder(borderModeToUniform('none'), 0);
+            return;
+        }
+        realistic.setTextureSet(layer);
+        realistic.ensureLoaded();
+        realistic.setBorder(
+            borderModeToUniform(rasterBorderMode),
+            getBorderStrength(rasterBorderMode),
+        );
     };
 
     const updateEarth = (date: Date, sunDirection: THREE.Vector3) => {
@@ -258,42 +318,12 @@ export const createEarth = (scene: THREE.Scene) => {
         earthGroup.updateMatrixWorld();
     };
 
-    const setEarthSettings = ({ layer, border, wireframe: wireframeOn }: EarthSettings) => {
-        const isBlack = layer === 'black';
-        const isNeon = layer === 'neon';
-        const isFlatShellLayer = isBlack || isNeon;
-        const showCountryOutlines = border === 'countrylines';
-        const showRasterOutline = border === 'outline';
-
-        realistic.setVisible(!isFlatShellLayer);
-        oceanShell.setVisible(isFlatShellLayer);
-        oceanShell.setColor(isNeon ? CONFIG.EARTH.NEON_BASE_COLOR : CONFIG.EARTH.BLACK_OCEAN_COLOR);
-        flatMapShell.setVisible(isFlatShellLayer);
-        flatMapShell.setLandColor(isNeon ? CONFIG.EARTH.NEON_LAND_COLOR : CONFIG.EARTH.FLAT_LAND_COLOR);
-        cityLightsShell.setVisible(isBlack);
-        limbAtmosphereWantedByLayer = isFlatShellLayer;
-        // Neon swaps the plain gray outlines for the additive glow passes.
-        countryOutlines.setVisible(showCountryOutlines && !isNeon);
-        neonOutlines.setVisible(isNeon && showCountryOutlines);
-
-        if (layer === 'black' || layer === 'neon') {
-            borderShell.setVisible(showRasterOutline);
-            if (showRasterOutline) {
-                borderShell.setMode('outline');
-            }
-            realistic.setBorder(borderModeToUniform('none'), 0);
-        } else {
-            borderShell.setVisible(false);
-            realistic.setTextureSet(layer);
-            realistic.ensureLoaded();
-            realistic.setBorder(
-                borderModeToUniform(showRasterOutline ? 'outline' : 'none'),
-                getBorderStrength(showRasterOutline ? 'outline' : 'none'),
-            );
-        }
-
-        wireframe.setEnabled(wireframeOn);
-        applyLimbAtmosphereVisibility();
+    // Appearance is kept up to date even while POV hides the globe, so leaving
+    // POV restores the user's layer / border / wireframe choice without a reload.
+    const setEarthSettings = (settings: EarthSettings) => {
+        earthSettings = settings;
+        applyEarthAppearance(settings);
+        applyEarthVisibility();
     };
 
     const setSkyInteriorView = (enabled: boolean): void => {
@@ -301,7 +331,7 @@ export const createEarth = (scene: THREE.Scene) => {
             return;
         }
         skyInteriorView = enabled;
-        applyLimbAtmosphereVisibility();
+        applyEarthVisibility();
     };
 
     let isDisposed = false;

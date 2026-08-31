@@ -1,6 +1,6 @@
 import { DEG_TO_RAD } from './base';
 
-// First-person HUD overlay (observer-sky and satellite-nadir hosts).
+// First-person HUD overlay for the ground observer.
 // Readouts publish on an interval; the rAF path only writes DOM transforms.
 const POV_HUD_REFRESH_MS = 250;
 const POV_HUD_PASS_REFRESH_MS = 15_000;
@@ -8,7 +8,6 @@ const POV_HUD_PASS_SPAN_MS = 6 * 60 * 60 * 1000;
 const POV_HUD_PASS_MAX_RESULTS = 2;
 const POV_HUD_RANGE_RATE_SAMPLE_MS = 1000;
 const POV_HUD_RANGE_RATE_DEADBAND_KM_S = 0.02;
-const POV_HUD_GROUND_SPEED_SAMPLE_MS = 500;
 // Compass band: how much azimuth fits across the strip, and tick spacing.
 const POV_HUD_COMPASS_SPAN_DEG = 120;
 const POV_HUD_COMPASS_TICK_STEP_DEG = 15;
@@ -48,23 +47,38 @@ const GYRO_SMOOTHING_TIME_CONSTANT_MS = 120;
 const GYRO_COMPASS_CALIBRATION_SAMPLES = 10;
 
 // Observer-sky POV: CSS-composite the rear camera under the canvas (not true AR).
-const POV_CAMERA_SCENE_OPACITY = 0.5;
-const POV_CAMERA_SCENE_OPAQUE = 1;
 const POV_CAMERA_VIDEO_OPACITY = 1;
 
-// Observer-sky POV az/el graticule (topocentric, nothing below the horizon).
-const SKY_GRID_AZIMUTH_STEP_DEG = 30;
-const SKY_GRID_ELEVATION_STEP_DEG = 15;
-const SKY_GRID_RADIUS_KM = 1500;
-const SKY_GRID_MERIDIAN_SEGMENTS = 16;
-const SKY_GRID_PARALLEL_SEGMENTS = 64;
-const SKY_GRID_COLOR = 0x8aa4b8;
-const SKY_GRID_OPACITY = 0.32;
-const SKY_GRID_HORIZON_COLOR = 0xc5d4e0;
-const SKY_GRID_HORIZON_OPACITY = 0.72;
-const SKY_GRID_LABEL_COLOR = 0xc5d4e0;
-const SKY_GRID_RENDER_ORDER = 6;
-const SKY_GRID_ELEVATION_LABEL_DEGS = [30, 60] as const;
+// Observer POV ground environment, centered on the eye and oriented to the
+// local ENU frame. The dome radius must stay under the slant range of the
+// lowest satellite we still want hidden (~1130 km at 100 km altitude, 0 deg
+// elevation), otherwise below-horizon traffic would render in front of it.
+const POV_ENVIRONMENT_DOME_RADIUS_KM = 1000;
+const POV_ENVIRONMENT_DOME_SEGMENTS = 64;
+const POV_ENVIRONMENT_HORIZON_SEGMENTS = 128;
+const POV_ENVIRONMENT_GROUND_COLOR = 0x05080c;
+const POV_ENVIRONMENT_GROUND_OPACITY = 0.92;
+const POV_ENVIRONMENT_HORIZON_COLOR = 0xc5d4e0;
+const POV_ENVIRONMENT_HORIZON_OPACITY = 0.72;
+
+// Az/el graticule over the upper hemisphere, on the same dome radius so the
+// horizon ring lands exactly on the occluder rim. Azimuth from north toward
+// east; elevation from the horizon; nothing below el 0.
+const POV_ENVIRONMENT_AZIMUTH_STEP_DEG = 30;
+const POV_ENVIRONMENT_ELEVATION_STEP_DEG = 15;
+const POV_ENVIRONMENT_MERIDIAN_SEGMENTS = 16;
+const POV_ENVIRONMENT_PARALLEL_SEGMENTS = 64;
+const POV_ENVIRONMENT_GRID_COLOR = 0x8aa4b8;
+const POV_ENVIRONMENT_GRID_OPACITY = 0.32;
+const POV_ENVIRONMENT_LABEL_COLOR = 0xc5d4e0;
+const POV_ENVIRONMENT_ELEVATION_LABEL_DEGS = [30, 60] as const;
+
+// Depth-only dome first, then the ground fill, then grid, horizon and labels.
+const POV_ENVIRONMENT_OCCLUDER_RENDER_ORDER = -1;
+const POV_ENVIRONMENT_GROUND_RENDER_ORDER = 5;
+const POV_ENVIRONMENT_GRID_RENDER_ORDER = 6;
+const POV_ENVIRONMENT_HORIZON_RENDER_ORDER = 7;
+const POV_ENVIRONMENT_LABEL_RENDER_ORDER = 8;
 
 // DeviceOrientation → observer az/el while skyInteriorView is on.
 // Permission is requested only from the toolbar button (iOS user-gesture).
@@ -78,12 +92,12 @@ export const GYRO_CONFIG = {
     COMPASS_CALIBRATION_SAMPLES: GYRO_COMPASS_CALIBRATION_SAMPLES,
 };
 
-// Rear-camera feed under the canvas while skyInteriorView is on.
+// Rear-camera feed under the canvas while skyInteriorView is on. The canvas
+// keeps full opacity and drops its background instead, so satellites composite
+// over the feed at full brightness.
 // Permission is requested only from the toolbar button (iOS user-gesture).
-// Not optical AR: FOV is not matched; SCENE.ALPHA stays false.
+// Not optical AR: the phone lens FOV is never matched to POV_OBSERVER_FOV.
 export const POV_CAMERA_CONFIG = {
-    SCENE_OPACITY: POV_CAMERA_SCENE_OPACITY,
-    SCENE_OPAQUE: POV_CAMERA_SCENE_OPAQUE,
     VIDEO_OPACITY: POV_CAMERA_VIDEO_OPACITY,
 };
 
@@ -97,7 +111,6 @@ export const POV_HUD_CONFIG = {
     PASS_MAX_RESULTS: POV_HUD_PASS_MAX_RESULTS,
     RANGE_RATE_SAMPLE_MS: POV_HUD_RANGE_RATE_SAMPLE_MS,
     RANGE_RATE_DEADBAND_KM_S: POV_HUD_RANGE_RATE_DEADBAND_KM_S,
-    GROUND_SPEED_SAMPLE_MS: POV_HUD_GROUND_SPEED_SAMPLE_MS,
     COMPASS_SPAN_DEG: POV_HUD_COMPASS_SPAN_DEG,
     COMPASS_TICK_STEP_DEG: POV_HUD_COMPASS_TICK_STEP_DEG,
     COMPASS_HEIGHT_PX: POV_HUD_COMPASS_HEIGHT_PX,
@@ -120,19 +133,29 @@ export const POV_HUD_CONFIG = {
     INDICATOR_DIRECTION_EPS: POV_HUD_INDICATOR_DIRECTION_EPS,
 };
 
-// Local az/el dome at the geographic observer while skyInteriorView is on.
-// Azimuth from north toward east; elevation from the horizon; el < 0 omitted.
-export const SKY_GRID_CONFIG = {
-    AZIMUTH_STEP_DEG: SKY_GRID_AZIMUTH_STEP_DEG,
-    ELEVATION_STEP_DEG: SKY_GRID_ELEVATION_STEP_DEG,
-    RADIUS_KM: SKY_GRID_RADIUS_KM,
-    MERIDIAN_SEGMENTS: SKY_GRID_MERIDIAN_SEGMENTS,
-    PARALLEL_SEGMENTS: SKY_GRID_PARALLEL_SEGMENTS,
-    COLOR: SKY_GRID_COLOR,
-    OPACITY: SKY_GRID_OPACITY,
-    HORIZON_COLOR: SKY_GRID_HORIZON_COLOR,
-    HORIZON_OPACITY: SKY_GRID_HORIZON_OPACITY,
-    LABEL_COLOR: SKY_GRID_LABEL_COLOR,
-    RENDER_ORDER: SKY_GRID_RENDER_ORDER,
-    ELEVATION_LABEL_DEGS: SKY_GRID_ELEVATION_LABEL_DEGS,
+// Observer environment while POV is on: az/el graticule, horizon ring and
+// cardinal / elevation labels over a depth-only ground half-space. The occluder
+// dome always writes depth and the grid always draws; only the dark ground fill
+// steps aside while the rear camera feed is showing the real ground.
+export const POV_ENVIRONMENT_CONFIG = {
+    DOME_RADIUS_KM: POV_ENVIRONMENT_DOME_RADIUS_KM,
+    DOME_SEGMENTS: POV_ENVIRONMENT_DOME_SEGMENTS,
+    HORIZON_SEGMENTS: POV_ENVIRONMENT_HORIZON_SEGMENTS,
+    GROUND_COLOR: POV_ENVIRONMENT_GROUND_COLOR,
+    GROUND_OPACITY: POV_ENVIRONMENT_GROUND_OPACITY,
+    HORIZON_COLOR: POV_ENVIRONMENT_HORIZON_COLOR,
+    HORIZON_OPACITY: POV_ENVIRONMENT_HORIZON_OPACITY,
+    AZIMUTH_STEP_DEG: POV_ENVIRONMENT_AZIMUTH_STEP_DEG,
+    ELEVATION_STEP_DEG: POV_ENVIRONMENT_ELEVATION_STEP_DEG,
+    MERIDIAN_SEGMENTS: POV_ENVIRONMENT_MERIDIAN_SEGMENTS,
+    PARALLEL_SEGMENTS: POV_ENVIRONMENT_PARALLEL_SEGMENTS,
+    GRID_COLOR: POV_ENVIRONMENT_GRID_COLOR,
+    GRID_OPACITY: POV_ENVIRONMENT_GRID_OPACITY,
+    LABEL_COLOR: POV_ENVIRONMENT_LABEL_COLOR,
+    ELEVATION_LABEL_DEGS: POV_ENVIRONMENT_ELEVATION_LABEL_DEGS,
+    OCCLUDER_RENDER_ORDER: POV_ENVIRONMENT_OCCLUDER_RENDER_ORDER,
+    GROUND_RENDER_ORDER: POV_ENVIRONMENT_GROUND_RENDER_ORDER,
+    GRID_RENDER_ORDER: POV_ENVIRONMENT_GRID_RENDER_ORDER,
+    HORIZON_RENDER_ORDER: POV_ENVIRONMENT_HORIZON_RENDER_ORDER,
+    LABEL_RENDER_ORDER: POV_ENVIRONMENT_LABEL_RENDER_ORDER,
 };

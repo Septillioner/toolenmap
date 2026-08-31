@@ -22,15 +22,7 @@ const POINTER_PRIMARY_BUTTON = 0;
 const MIN_VIEWPORT_HEIGHT_PX = 1;
 const POV_LOOK_FULL_TURN_RAD = Math.PI * 2;
 
-export const PovHostKind = {
-    Satellite: 'satellite',
-    Observer: 'observer',
-} as const;
-
-export type PovHostKind = (typeof PovHostKind)[keyof typeof PovHostKind];
-
 export type PovLookAngles = {
-    kind: PovHostKind;
     yaw: number;
     pitch: number;
 };
@@ -43,40 +35,22 @@ export type PovAzimuthElevation = {
 const wrapAzimuthRad = (yaw: number): number =>
     ((yaw % POV_LOOK_FULL_TURN_RAD) + POV_LOOK_FULL_TURN_RAD) % POV_LOOK_FULL_TURN_RAD;
 
-const pitchLimitsForKind = (kind: PovHostKind): { min: number; max: number; defaultPitch: number } => {
-    if (kind === PovHostKind.Observer) {
-        return {
-            min: CONFIG.ANIMATION.POV_OBSERVER_PITCH_MIN,
-            max: CONFIG.ANIMATION.POV_PITCH_MAX,
-            defaultPitch: CONFIG.ANIMATION.POV_OBSERVER_DEFAULT_PITCH,
-        };
-    }
-    return {
-        min: CONFIG.ANIMATION.POV_PITCH_MIN,
-        max: CONFIG.ANIMATION.POV_PITCH_MAX,
-        defaultPitch: CONFIG.ANIMATION.POV_PITCH_MIN,
-    };
+// POV hosts the ground observer only, so the look envelope is the sky dome.
+const POV_LOOK_LIMITS = {
+    min: CONFIG.ANIMATION.POV_OBSERVER_PITCH_MIN,
+    max: CONFIG.ANIMATION.POV_PITCH_MAX,
+    defaultPitch: CONFIG.ANIMATION.POV_OBSERVER_DEFAULT_PITCH,
 };
 
-export const createPovLookAngles = (
-    kind: PovHostKind = PovHostKind.Satellite,
-): PovLookAngles => {
-    const look: PovLookAngles = {
-        kind,
-        yaw: 0,
-        pitch: 0,
-    };
-    resetPovLookAngles(look, kind);
+export const createPovLookAngles = (): PovLookAngles => {
+    const look: PovLookAngles = { yaw: 0, pitch: 0 };
+    resetPovLookAngles(look);
     return look;
 };
 
-export const resetPovLookAngles = (
-    look: PovLookAngles,
-    kind: PovHostKind = PovHostKind.Satellite,
-): void => {
-    look.kind = kind;
+export const resetPovLookAngles = (look: PovLookAngles): void => {
     look.yaw = 0;
-    look.pitch = pitchLimitsForKind(kind).defaultPitch;
+    look.pitch = POV_LOOK_LIMITS.defaultPitch;
 };
 
 export const setPovLookFromAzimuthElevation = (
@@ -84,7 +58,7 @@ export const setPovLookFromAzimuthElevation = (
     azimuthRad: number,
     elevationRad: number,
 ): void => {
-    const { min, max } = pitchLimitsForKind(look.kind);
+    const { min, max } = POV_LOOK_LIMITS;
     look.yaw = azimuthRad;
     look.pitch = THREE.MathUtils.clamp(elevationRad, min, max);
 };
@@ -101,7 +75,7 @@ export const applyPovLookPointerDelta = (
     viewportHeightPx: number,
 ): void => {
     const { POV_LOOK_SPEED } = CONFIG.ANIMATION;
-    const { min, max } = pitchLimitsForKind(look.kind);
+    const { min, max } = POV_LOOK_LIMITS;
     const height = Math.max(viewportHeightPx, MIN_VIEWPORT_HEIGHT_PX);
     const radiansPerPixel = (POV_LOOK_FULL_TURN_RAD * POV_LOOK_SPEED) / height;
     look.yaw += radiansPerPixel * movementX;
@@ -120,13 +94,9 @@ export const applySceneCameraFov = (camera: THREE.PerspectiveCamera): void => {
     camera.updateProjectionMatrix();
 };
 
-const applyPovCameraLens = (camera: THREE.PerspectiveCamera, kind: PovHostKind): void => {
-    const wantedFov = kind === PovHostKind.Observer
-        ? CONFIG.ANIMATION.POV_OBSERVER_FOV
-        : CONFIG.SCENE.FOV;
-    const wantedNear = kind === PovHostKind.Observer
-        ? CONFIG.ANIMATION.POV_OBSERVER_NEAR
-        : CONFIG.SCENE.NEAR;
+const applyPovCameraLens = (camera: THREE.PerspectiveCamera): void => {
+    const wantedFov = CONFIG.ANIMATION.POV_OBSERVER_FOV;
+    const wantedNear = CONFIG.ANIMATION.POV_OBSERVER_NEAR;
     if (camera.fov === wantedFov && camera.near === wantedNear) {
         return;
     }
@@ -296,29 +266,21 @@ export const applyDefaultCameraUp = (camera: THREE.PerspectiveCamera): void => {
 };
 
 /**
- * First-person at hostWorld. Sat host default (pitch = POV_PITCH_MIN, yaw = 0)
- * is nadir. Observer host default is north at POV_OBSERVER_DEFAULT_PITCH
- * (sky). Left-drag offsets yaw around zenith (azimuth from north toward east)
- * and pitch as elevation. Up is world +Y projected onto the zenith plane so
- * the globe is not sideways; poles use +Z. Call after controls.update() so
- * OrbitControls cannot overwrite the lock.
+ * First-person at the observer stand point. Default look is north at
+ * POV_OBSERVER_DEFAULT_PITCH (sky). Left-drag offsets yaw around zenith
+ * (azimuth from north toward east) and pitch as elevation. Up is world +Y
+ * projected onto the zenith plane so the globe is not sideways; poles use +Z.
+ * Call after controls.update() so OrbitControls cannot overwrite the lock.
  */
-const resolvePovEyeAndFrame = (
-    hostWorld: THREE.Vector3,
-    kind: PovHostKind,
-): boolean => {
+const resolvePovEyeAndFrame = (hostWorld: THREE.Vector3): boolean => {
     const {
-        POV_MIN_EARTH_CLEARANCE,
         POV_OBSERVER_EYE_CLEARANCE,
         POV_WORLD_UP,
         POV_UP_FALLBACK,
         POV_UP_DEGENERATE_DOT,
     } = CONFIG.ANIMATION;
     const earthOrigin = copyEarthOrbitOrigin(earthOrbitOrigin);
-    const eyeClearance = kind === PovHostKind.Observer
-        ? POV_OBSERVER_EYE_CLEARANCE
-        : POV_MIN_EARTH_CLEARANCE;
-    const minRadius = CONFIG.EARTH.RADIUS + eyeClearance;
+    const minRadius = CONFIG.EARTH.RADIUS + POV_OBSERVER_EYE_CLEARANCE;
 
     povEye.copy(hostWorld);
     if (povEye.lengthSq() === 0) {
@@ -360,17 +322,16 @@ const resolvePovEyeAndFrame = (
 /**
  * Exact inverse of the aiming math below, in the same eye-centred scene ENU
  * frame. Topocentric Az/El at the ground observer is the wrong aim for the POV
- * camera: the eye sits POV_OBSERVER_EYE_CLEARANCE above the surface (globe
- * tessellation clearance) and the frame is spherical, not WGS84 — both leave a
- * parallax/tilt residual. Reported Az/El stays the true ground-observer value.
+ * camera: the eye sits POV_OBSERVER_EYE_CLEARANCE above the surface and the
+ * frame is spherical, not WGS84 — both leave a small parallax/tilt residual.
+ * Reported Az/El stays the true ground-observer value.
  */
 export const povLookAnglesToWorldTarget = (
     hostWorld: THREE.Vector3,
-    kind: PovHostKind,
     targetWorld: THREE.Vector3,
     into: PovAzimuthElevation,
 ): PovAzimuthElevation | null => {
-    if (!resolvePovEyeAndFrame(hostWorld, kind)) {
+    if (!resolvePovEyeAndFrame(hostWorld)) {
         return null;
     }
     povTargetDir.copy(targetWorld).sub(povEye);
@@ -393,9 +354,9 @@ export const applyPovCamera = (
     hostWorld: THREE.Vector3,
     look: PovLookAngles,
 ): void => {
-    applyPovCameraLens(camera, look.kind);
+    applyPovCameraLens(camera);
 
-    if (!resolvePovEyeAndFrame(hostWorld, look.kind)) {
+    if (!resolvePovEyeAndFrame(hostWorld)) {
         return;
     }
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
+import * as THREE from 'three';
 import type { Satellite, RawSatelliteData, SatelliteLiveTrack, SatelliteColorMode } from '../../../types/satellite';
 import {
     CELESTRAK_GROUP_ALL,
@@ -10,7 +11,11 @@ import {
 } from '../../../types/earth';
 import { getSatelliteGroups, getSatelliteList, type SatelliteGroupInfo } from '../../../services/api';
 import { DEFAULT_SATELLITE_COLOR_MODE, mapSatelliteData } from '../../../types/satellite';
-import { CameraOrbitMode, type CameraOrbitMode as CameraOrbitModeId } from '../../../types/camera';
+import {
+    CameraOrbitMode,
+    DEFAULT_HOME_CAMERA_ORBIT_MODE,
+    type CameraOrbitMode as CameraOrbitModeId,
+} from '../../../types/camera';
 import type { ShareableCameraPose } from '../../../utils/viewUrl';
 import { useShareableCameraView } from '../../../hooks/useShareableCameraView';
 
@@ -31,7 +36,7 @@ import { useAllOrbits } from './hooks/useAllOrbits';
 import { useRadar } from './hooks/useRadar';
 import { useHomeMarker } from './hooks/useHomeMarker';
 import { usePasses } from './hooks/usePasses';
-import { useSkyGrid } from './hooks/useSkyGrid';
+import { usePovEnvironment } from './hooks/usePovEnvironment';
 import { usePovHud } from './hooks/usePovHud';
 import { usePovPasses } from './hooks/usePovPasses';
 import { useSelectionRing } from './hooks/useSelectionRing';
@@ -48,7 +53,6 @@ import type { ObserverLocation, ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
 import PovCrosshair from './ui/PovCrosshair';
 import ObserverPovHud from './ui/pov/ObserverPovHud';
-import SatellitePovHud from './ui/pov/SatellitePovHud';
 import OffscreenTargetIndicator from './ui/pov/OffscreenTargetIndicator';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
@@ -98,6 +102,7 @@ const MAX_SPEED_SAMPLE_MS = CONFIG.SATELLITE.UPDATE_INTERVAL_MS * 3;
 const MS_PER_SECOND = 1000;
 const SCENE_SPEED_EPSILON = 1e-12;
 const TIME_ANIMATION_STAGES = CONFIG.DEBUG.DEVELOPER_TOOLS;
+const OPAQUE_SCENE_BACKGROUND = new THREE.Color(CONFIG.SCENE.BACKGROUND_COLOR);
 
 interface ThreeSceneProps {
     selectedSatellite?: Satellite | null;
@@ -526,15 +531,16 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const updateHomeMarkerRef = useRef(updateHomeMarkerFrame);
     updateHomeMarkerRef.current = updateHomeMarkerFrame;
 
-    const { updateSkyGrid } = useSkyGrid(
+    const { updatePovEnvironment } = usePovEnvironment(
         sceneContext,
         observer,
         skyInteriorViewRef,
+        isCameraFeedActive,
         overlayHostRef,
         isSceneReady,
     );
-    const updateSkyGridRef = useRef(updateSkyGrid);
-    updateSkyGridRef.current = updateSkyGrid;
+    const updatePovEnvironmentRef = useRef(updatePovEnvironment);
+    updatePovEnvironmentRef.current = updatePovEnvironment;
 
     const povTargetSatellite = isSelectedInVisibleSet ? (selectedSatellite ?? null) : null;
     const povPassesRef = usePovPasses(
@@ -546,7 +552,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const {
         updatePovHud,
         observerSnapshot: povObserverSnapshot,
-        satelliteSnapshot: povSatelliteSnapshot,
         indicatorLabel: povIndicatorLabel,
         indicatorWriterRef: povIndicatorWriterRef,
     } = usePovHud(sceneContext, satelliteContext, {
@@ -653,15 +658,26 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         displayTime,
     );
 
+    // POV stands on the ground observer, so a location fix is the only entry
+    // requirement — a selected satellite is optional instrumentation.
     const handleCameraOrbitModeChange = useCallback((mode: CameraOrbitModeId) => {
-        if (mode === CameraOrbitMode.Pov) {
-            const hasVisibleSat = Boolean(selectedSatellite && isSelectedInVisibleSet);
-            if (!hasVisibleSat && !observer) {
-                return;
-            }
+        if (mode === CameraOrbitMode.Pov && !observer) {
+            return;
         }
         onCameraOrbitModeChange(mode);
-    }, [selectedSatellite, isSelectedInVisibleSet, observer, onCameraOrbitModeChange]);
+    }, [observer, onCameraOrbitModeChange]);
+
+    // Shared links (including legacy satellite-POV ones) can boot into POV
+    // without a fix. Drop back to Home once the location attempt has settled.
+    useEffect(() => {
+        if (cameraOrbitMode !== CameraOrbitMode.Pov) {
+            return;
+        }
+        if (observer || locationStatus === 'pending') {
+            return;
+        }
+        onCameraOrbitModeChange(DEFAULT_HOME_CAMERA_ORBIT_MODE);
+    }, [cameraOrbitMode, observer, locationStatus, onCameraOrbitModeChange]);
 
     const handleResetCamera = useCallback(() => {
         cancelCameraFly();
@@ -906,7 +922,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
             updateRadarRef.current();
             updateHomeMarkerRef.current();
-            updateSkyGridRef.current();
+            updatePovEnvironmentRef.current();
             if (TIME_ANIMATION_STAGES) {
                 stageStart = markFrameStage(FrameStage.Radar, stageStart);
             }
@@ -984,6 +1000,17 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             wireframe: wireframeEnabled,
         });
     }, [isSceneReady, earthLayer, borderMode, wireframeEnabled, sceneContext.setEarthSettingsRef]);
+
+    // Composite over the live feed instead of dimming the canvas: dropping the
+    // background lets the transparent-alpha renderer keep satellites at full
+    // brightness. Any camera stop or POV exit restores the opaque backdrop.
+    useEffect(() => {
+        const scene = sceneRef.current;
+        if (!isSceneReady || !scene) {
+            return;
+        }
+        scene.background = isCameraFeedActive ? null : OPAQUE_SCENE_BACKGROUND;
+    }, [isSceneReady, isCameraFeedActive, sceneRef]);
 
     const toggleGroup = (groupId: string) => {
         if (groupId === GROUP_ID_ALL) {
@@ -1121,9 +1148,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     width: '100%',
                     height: '100%',
                     touchAction: 'none',
-                    opacity: isCameraFeedActive
-                        ? CONFIG.POV_CAMERA.SCENE_OPACITY
-                        : CONFIG.POV_CAMERA.SCENE_OPAQUE,
                 }}
             />
 
@@ -1171,14 +1195,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 </>
             )}
 
-            {cameraOrbitMode === CameraOrbitMode.Pov && !isSkyInteriorView && (
-                <SatellitePovHud
-                    snapshot={povSatelliteSnapshot}
-                    isCompact={isCompact}
-                    isLive={isSceneClockLiveNow}
-                />
-            )}
-
             <MapToolbar
                 hudRootRef={hudRootRef}
                 isCompact={isCompact}
@@ -1194,6 +1210,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 onFocusHome={handleFocusHome}
                 isHomePending={locationStatus === 'pending' && !observer}
                 cameraOrbitMode={cameraOrbitMode}
+                canEnterPov={Boolean(observer)}
                 onCameraOrbitModeChange={handleCameraOrbitModeChange}
                 onSearchClick={onSearchClick}
                 isSearchOpen={isSearchOpen}

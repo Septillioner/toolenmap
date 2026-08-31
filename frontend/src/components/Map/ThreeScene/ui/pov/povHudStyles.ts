@@ -95,15 +95,6 @@ export const povHudElevationScaleStyle = (): CSSProperties => ({
     height: `${CONFIG.POV_HUD.ELEVATION_HEIGHT_PX}px`,
 });
 
-/** Telemetry column pinned to the right edge, vertically centered. */
-export const povHudSidePanelStyle = (): CSSProperties => ({
-    position: 'absolute',
-    top: '50%',
-    right: hudOffsetRightCss(CONFIG.POV_HUD.ELEVATION_EDGE_INSET_PX),
-    transform: 'translateY(-50%)',
-    minWidth: `${CONFIG.POV_HUD.ELEVATION_WIDTH_PX}px`,
-});
-
 export const povHudCenterBlockStyle = (offsetPx: number): CSSProperties => ({
     position: 'absolute',
     left: '50%',

@@ -1,8 +1,7 @@
 // Camera drag orbit: types/camera.ts — CameraOrbitMode (target | globe | pov), DEFAULT_CAMERA_ORBIT_MODE.
 
 import { readDebugPixelRatio } from '../debugQuery';
-import { DEG_TO_RAD, EARTH_RADIUS, EARTH_TESSELLATION_SAGITTA } from './base';
-import { EARTH_MAX_SURFACE_SHELL_SCALE } from './earth';
+import { DEG_TO_RAD, EARTH_RADIUS, sceneUnitsFromMeters } from './base';
 
 const SCENE_MAX_PIXEL_RATIO = 1.5;
 
@@ -52,10 +51,10 @@ const ANIMATION_HOME_FOCUS_DURATION_MS = 1500;
 const ANIMATION_POV_WORLD_UP = { x: 0, y: 1, z: 0 };
 const ANIMATION_POV_UP_FALLBACK = { x: 0, y: 0, z: 1 };
 const ANIMATION_POV_UP_DEGENERATE_DOT = 0.98;
-const ANIMATION_POV_PITCH_MIN = -Math.PI / 2;
 const ANIMATION_POV_PITCH_MAX_DEG = 89;
 const ANIMATION_POV_PITCH_MAX = ANIMATION_POV_PITCH_MAX_DEG * DEG_TO_RAD;
-const ANIMATION_POV_OBSERVER_PITCH_MIN = ANIMATION_POV_PITCH_MIN;
+// Nadir is reachable from the sky dome so the observer can look straight down.
+const ANIMATION_POV_OBSERVER_PITCH_MIN = -Math.PI / 2;
 const ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG = 55;
 const ANIMATION_POV_OBSERVER_DEFAULT_PITCH =
     ANIMATION_POV_OBSERVER_DEFAULT_PITCH_DEG * DEG_TO_RAD;
@@ -65,17 +64,20 @@ const ANIMATION_POV_LOOK_SPEED = CONTROLS_ROTATE_SPEED_FAR;
 // Near plane must sit inside the min-zoom surface gap so close dolly does not clip the crust.
 const MIN_ZOOM_SURFACE_GAP = CONTROLS_MIN_DISTANCE - EARTH_RADIUS;
 const SCENE_CAMERA_NEAR = MIN_ZOOM_SURFACE_GAP * 0.5;
-// Sat-hosted POV: stay outside the crust. Observer-sky uses POV_OBSERVER_EYE_CLEARANCE.
-const ANIMATION_POV_MIN_EARTH_CLEARANCE = MIN_ZOOM_SURFACE_GAP;
 
-// Observer-sky POV: outside lifted shells + tessellation so the globe is not a
-// faceted wall and we are not inside land/outline/neon meshes. ~29 km — not 2 m.
-const ANIMATION_POV_OBSERVER_EYE_CLEARANCE =
-    EARTH_RADIUS * (EARTH_MAX_SURFACE_SHELL_SCALE - 1) + EARTH_TESSELLATION_SAGITTA;
-// Near plane must sit inside the eye-to-shell gap (tessellation sagitta).
-const ANIMATION_POV_OBSERVER_NEAR_GAP_FRACTION = 0.5;
-const ANIMATION_POV_OBSERVER_NEAR =
-    EARTH_TESSELLATION_SAGITTA * ANIMATION_POV_OBSERVER_NEAR_GAP_FRACTION;
+// Observer POV eye: a person standing on the ground, not an aerial view. 2 m is
+// too close to float32 resolution at EARTH_RADIUS 1; at 100 m the curvature is
+// still imperceptible. Nothing is drawn between the eye and the horizon dome,
+// so the globe shells no longer set this height — POV hides them instead.
+const ANIMATION_POV_OBSERVER_EYE_HEIGHT_M = 100;
+const ANIMATION_POV_OBSERVER_EYE_CLEARANCE = sceneUnitsFromMeters(
+    ANIMATION_POV_OBSERVER_EYE_HEIGHT_M,
+);
+// Near plane stays below the eye so ground-level geometry can never clip.
+const ANIMATION_POV_OBSERVER_NEAR_HEIGHT_FRACTION = 0.5;
+const ANIMATION_POV_OBSERVER_NEAR = sceneUnitsFromMeters(
+    ANIMATION_POV_OBSERVER_EYE_HEIGHT_M * ANIMATION_POV_OBSERVER_NEAR_HEIGHT_FRACTION,
+);
 
 export const SCENE_CONFIG = {
     BACKGROUND_COLOR: '#000000',
@@ -85,7 +87,8 @@ export const SCENE_CONFIG = {
     MAX_PIXEL_RATIO: readDebugPixelRatio() ?? SCENE_MAX_PIXEL_RATIO,
     ANTIALIAS: true,
     MSAA_SAMPLES: 4,
-    ALPHA: false,
+    // POV drops scene.background so the rear camera feed shows through.
+    ALPHA: true,
     POWER_PREFERENCE: 'high-performance' as const,
     INITIAL_CAMERA_DISTANCE,
     INITIAL_CAMERA_POSITION,
@@ -119,10 +122,8 @@ export const ANIMATION_CONFIG = {
     POV_WORLD_UP: ANIMATION_POV_WORLD_UP,
     POV_UP_FALLBACK: ANIMATION_POV_UP_FALLBACK,
     POV_UP_DEGENERATE_DOT: ANIMATION_POV_UP_DEGENERATE_DOT,
-    POV_MIN_EARTH_CLEARANCE: ANIMATION_POV_MIN_EARTH_CLEARANCE,
     POV_OBSERVER_EYE_CLEARANCE: ANIMATION_POV_OBSERVER_EYE_CLEARANCE,
     POV_OBSERVER_NEAR: ANIMATION_POV_OBSERVER_NEAR,
-    POV_PITCH_MIN: ANIMATION_POV_PITCH_MIN,
     POV_PITCH_MAX: ANIMATION_POV_PITCH_MAX,
     POV_OBSERVER_PITCH_MIN: ANIMATION_POV_OBSERVER_PITCH_MIN,
     POV_OBSERVER_DEFAULT_PITCH: ANIMATION_POV_OBSERVER_DEFAULT_PITCH,

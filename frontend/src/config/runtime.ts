@@ -7,9 +7,22 @@ export const DEBUG_CONFIG = {
     DEVELOPER_TOOLS: import.meta.env.DEV || isDeveloperToolsQueryEnabled(),
 };
 
+// The Sun cannot sit at its true distance: 1 AU is ~23500 scene units, far
+// past SCENE.FAR. It is drawn closer and the mesh is shrunk to keep the real
+// apparent diameter (see Sun.ts). The Moon does fit, so it is drawn at its
+// true geocentric distance and physical radius.
 export const SUN_CONFIG = {
     LIGHT_INTENSITY: 2.6,
     LIGHT_COLOR: 0xfff4e5,
+    RENDER_DISTANCE: 500,
+    MESH_SEGMENTS: 32,
+    MESH_COLOR: 0xffdd44,
+};
+
+export const MOON_CONFIG = {
+    MESH_SEGMENTS: 48,
+    // Lunar regolith is much darker than it looks; brightened for readability.
+    COLOR: 0xd8d5cc,
 };
 
 export const SCENE_CLOCK_CONFIG = {

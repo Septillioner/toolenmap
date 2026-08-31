@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { attachToEarthPickGroup } from '../earth/createEarth';
-import { createSkyGrid, disposeSkyGrid, placeSkyGrid } from '../sky/createSkyGrid';
+import {
+    createPovEnvironment,
+    placePovEnvironment,
+    type PovEnvironment,
+} from '../sky/createPovEnvironment';
 
 const POSE_DEGREES_EPSILON = 1e-7;
 
@@ -9,19 +13,20 @@ interface SceneContext {
     sceneRef: React.MutableRefObject<THREE.Scene | null>;
 }
 
-interface SkyGridObserver {
+interface PovEnvironmentObserver {
     lat: number;
     lng: number;
 }
 
-export const useSkyGrid = (
+export const usePovEnvironment = (
     { sceneRef }: SceneContext,
-    observer: SkyGridObserver | null,
+    observer: PovEnvironmentObserver | null,
     skyInteriorViewRef: React.MutableRefObject<boolean>,
+    isCameraFeedActive: boolean,
     overlayHostRef: React.MutableRefObject<THREE.Group | null>,
     isSceneReady: boolean,
 ) => {
-    const meshRef = useRef<THREE.Group | null>(null);
+    const environmentRef = useRef<PovEnvironment | null>(null);
     const observerRef = useRef(observer);
     observerRef.current = observer;
     const lastLatRef = useRef(Number.NaN);
@@ -32,42 +37,49 @@ export const useSkyGrid = (
             return;
         }
         const scene = sceneRef.current;
-        const mesh = createSkyGrid();
-        attachToEarthPickGroup(mesh, scene, overlayHostRef.current ?? scene);
-        meshRef.current = mesh;
+        const environment = createPovEnvironment();
+        attachToEarthPickGroup(environment.group, scene, overlayHostRef.current ?? scene);
+        environmentRef.current = environment;
 
         return () => {
-            disposeSkyGrid(mesh);
-            meshRef.current = null;
+            environment.dispose();
+            environmentRef.current = null;
             lastLatRef.current = Number.NaN;
             lastLngRef.current = Number.NaN;
         };
     }, [isSceneReady, sceneRef, overlayHostRef]);
 
-    const updateSkyGrid = useCallback(() => {
-        const mesh = meshRef.current;
-        if (!mesh) {
+    // The live feed already shows the real ground, so the dark fill steps aside.
+    // The depth occluder and the az/el grid are never touched here — occlusion
+    // must keep working and the grid is the bearing reference over the feed.
+    useEffect(() => {
+        environmentRef.current?.setGroundFillVisible(!isCameraFeedActive);
+    }, [isSceneReady, isCameraFeedActive]);
+
+    const updatePovEnvironment = useCallback(() => {
+        const environment = environmentRef.current;
+        if (!environment) {
             return;
         }
 
         const station = observerRef.current;
         const shouldShow = skyInteriorViewRef.current && station !== null;
         if (!shouldShow) {
-            if (mesh.visible) {
-                mesh.visible = false;
+            if (environment.group.visible) {
+                environment.group.visible = false;
             }
             return;
         }
 
         const latMoved = Math.abs(lastLatRef.current - station.lat) > POSE_DEGREES_EPSILON;
         const lngMoved = Math.abs(lastLngRef.current - station.lng) > POSE_DEGREES_EPSILON;
-        if (!mesh.visible || latMoved || lngMoved) {
-            placeSkyGrid(mesh, station.lat, station.lng);
+        if (!environment.group.visible || latMoved || lngMoved) {
+            placePovEnvironment(environment.group, station.lat, station.lng);
             lastLatRef.current = station.lat;
             lastLngRef.current = station.lng;
         }
-        mesh.visible = true;
+        environment.group.visible = true;
     }, [skyInteriorViewRef]);
 
-    return { updateSkyGrid };
+    return { updatePovEnvironment };
 };

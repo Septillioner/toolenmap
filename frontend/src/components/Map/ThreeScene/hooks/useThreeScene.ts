@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { createEarth } from '../Earth';
 import { createSun } from '../Sun';
+import { createMoon } from '../Moon';
 import { applyOpeningCameraFraming, setupControls } from '../Controls';
 import { applyShareableCameraView } from '../shareableCamera';
 import { CONFIG } from '../../../../config';
@@ -71,6 +72,7 @@ export const useThreeScene = (
         let controls: ReturnType<typeof setupControls> | null = null;
         let earth: ReturnType<typeof createEarth> | null = null;
         let sun: ReturnType<typeof createSun> | null = null;
+        let moon: ReturnType<typeof createMoon> | null = null;
         let updateUniverse: ((date: Date) => void) | null = null;
         let setEarthSettings: ((settings: EarthSettings) => void) | null = null;
         let setSkyInteriorView: ((enabled: boolean) => void) | null = null;
@@ -134,6 +136,8 @@ export const useThreeScene = (
             earth = null;
             sun?.dispose();
             sun = null;
+            moon?.dispose();
+            moon = null;
             controls?.dispose();
             controls = null;
         };
@@ -206,6 +210,7 @@ export const useThreeScene = (
             }
 
             sun = createSun(scene);
+            moon = createMoon(scene);
             earth = createEarth(scene);
             setEarthSettings = earth.setEarthSettings;
             setEarthSettingsRef.current = setEarthSettings;
@@ -218,9 +223,13 @@ export const useThreeScene = (
             });
 
             const createdSun = sun;
+            const createdMoon = moon;
             const createdEarth = earth;
+            // One scene Date drives every body: Sun first because the Earth
+            // shells and the Moon's phase both read its direction.
             updateUniverse = (date: Date) => {
                 const sunDirection = createdSun.updateSun(date);
+                createdMoon.updateMoon(date);
                 createdEarth.updateEarth(date, sunDirection);
             };
             earthUpdateRef.current = updateUniverse;
