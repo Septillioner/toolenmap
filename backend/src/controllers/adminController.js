@@ -22,6 +22,14 @@ const {
     readTransmitterStats,
     syncTransmitters,
 } = require('../ingestion/transmitterSyncService');
+const {
+    isStarSyncRunning,
+    getCurrentStarProgress,
+    getLastStarSummary,
+    getLastStarError,
+    readStarCatalogStats,
+    syncStars,
+} = require('../ingestion/starSyncService');
 const { knex } = require('../db');
 const { ALL_GROUPS } = require('../ingestion/groups');
 const { getCelestrakGroupUrl } = require('../ingestion/celestrakClient');
@@ -43,6 +51,7 @@ const ERROR_PASSWORD_UPDATE_FAILED = 'Password change failed';
 const PASSWORD_CHANGED_MESSAGE = 'Password updated. Sign in again with the new password.';
 const ERROR_SYNC_ALREADY_RUNNING = 'Sync is already running';
 const ERROR_TRANSMITTER_SYNC_ALREADY_RUNNING = 'Transmitter sync is already running';
+const ERROR_STAR_SYNC_ALREADY_RUNNING = 'Star catalog sync is already running';
 const RECENT_HISTORY_LIMIT = 50;
 
 function readStringField(body, key) {
@@ -204,6 +213,26 @@ exports.triggerTransmitterSync = async (req, res) => {
     });
 };
 
+exports.triggerStarSync = async (req, res) => {
+    if (isStarSyncRunning()) {
+        res.status(HTTP_CONFLICT).json({
+            error: ERROR_STAR_SYNC_ALREADY_RUNNING,
+            progress: getCurrentStarProgress(),
+        });
+        return;
+    }
+
+    syncStars().catch((error) => {
+        console.error('Background star catalog sync failed:', error.message);
+    });
+
+    res.status(HTTP_ACCEPTED).json({
+        ok: true,
+        message: 'Star catalog sync started in background',
+        progress: getCurrentStarProgress(),
+    });
+};
+
 exports.getSyncStatus = async (req, res) => {
     try {
         const historyRows = await knex('sync_history')
@@ -211,7 +240,10 @@ exports.getSyncStatus = async (req, res) => {
             .orderBy('synced_at', 'desc')
             .limit(RECENT_HISTORY_LIMIT);
 
-        const transmitterStats = await readTransmitterStats();
+        const [transmitterStats, starStats] = await Promise.all([
+            readTransmitterStats(),
+            readStarCatalogStats(),
+        ]);
 
         res.status(HTTP_OK).json({
             running: isSyncRunning(),
@@ -225,6 +257,13 @@ exports.getSyncStatus = async (req, res) => {
                 lastSummary: getLastTransmitterSummary(),
                 lastError: getLastTransmitterError(),
                 ...transmitterStats,
+            },
+            stars: {
+                running: isStarSyncRunning(),
+                progress: getCurrentStarProgress(),
+                lastSummary: getLastStarSummary(),
+                lastError: getLastStarError(),
+                ...starStats,
             },
         });
     } catch (error) {

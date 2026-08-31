@@ -5,6 +5,9 @@ const rateLimit = require('express-rate-limit');
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_GENERAL_PER_MINUTE = 120;
 const RATE_LIMIT_SATELLITE_PER_MINUTE = 60;
+// The star snapshot is one immutable download per catalog generation; search is
+// debounced per keystroke, so the shared budget leans towards the search path.
+const RATE_LIMIT_STAR_PER_MINUTE = 60;
 const RATE_LIMIT_GEOIP_PER_MINUTE = 20;
 const RATE_LIMIT_ADMIN_LOGIN_PER_MINUTE = 10;
 const RATE_LIMIT_ADMIN_PASSWORD_CHANGE_PER_MINUTE = 5;
@@ -72,6 +75,7 @@ function applyHttpSecurity(app) {
 
 const generalApiRateLimit = createRateLimiter(RATE_LIMIT_GENERAL_PER_MINUTE);
 const satelliteRateLimit = createRateLimiter(RATE_LIMIT_SATELLITE_PER_MINUTE);
+const starRateLimit = createRateLimiter(RATE_LIMIT_STAR_PER_MINUTE);
 const geoipRateLimit = createRateLimiter(RATE_LIMIT_GEOIP_PER_MINUTE);
 const adminLoginRateLimit = createRateLimiter(RATE_LIMIT_ADMIN_LOGIN_PER_MINUTE);
 const adminPasswordChangeRateLimit = createRateLimiter(RATE_LIMIT_ADMIN_PASSWORD_CHANGE_PER_MINUTE);
@@ -80,6 +84,7 @@ module.exports = {
     applyHttpSecurity,
     generalApiRateLimit,
     satelliteRateLimit,
+    starRateLimit,
     geoipRateLimit,
     adminLoginRateLimit,
     adminPasswordChangeRateLimit,

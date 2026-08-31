@@ -256,7 +256,9 @@ const ObserverPovHud = ({
                 </div>
             )}
 
-            {snapshot.targetName && (
+            {/* Range and pass windows are satellite-only; sky objects report
+                nothing here and the block collapses instead of showing blanks. */}
+            {snapshot.targetName && snapshot.rangeKm != null && (
                 <div style={povHudCenterBlockStyle(CONFIG.POV_HUD.TARGET_BLOCK_OFFSET_PX)}>
                     <div style={{ ...povHudPanelStyle(), ...povHudStackStyle('center') }}>
                         <span style={povHudNumericStyle(HUD_FONT.BODY_SIZE_PX)}>

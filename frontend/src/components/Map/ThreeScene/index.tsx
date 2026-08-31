@@ -37,6 +37,7 @@ import { useRadar } from './hooks/useRadar';
 import { useHomeMarker } from './hooks/useHomeMarker';
 import { usePasses } from './hooks/usePasses';
 import { usePovEnvironment } from './hooks/usePovEnvironment';
+import { useCelestialSky } from './hooks/useCelestialSky';
 import { usePovHud } from './hooks/usePovHud';
 import { usePovPasses } from './hooks/usePovPasses';
 import { useSelectionRing } from './hooks/useSelectionRing';
@@ -53,6 +54,7 @@ import type { ObserverLocation, ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
 import PovCrosshair from './ui/PovCrosshair';
 import ObserverPovHud from './ui/pov/ObserverPovHud';
+import CelestialSearchPanel from './ui/pov/CelestialSearchPanel';
 import OffscreenTargetIndicator from './ui/pov/OffscreenTargetIndicator';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
@@ -103,6 +105,9 @@ const MS_PER_SECOND = 1000;
 const SCENE_SPEED_EPSILON = 1e-12;
 const TIME_ANIMATION_STAGES = CONFIG.DEBUG.DEVELOPER_TOOLS;
 const OPAQUE_SCENE_BACKGROUND = new THREE.Color(CONFIG.SCENE.BACKGROUND_COLOR);
+// Below the compass band, clear of the elevation ladder on the right edge.
+const CELESTIAL_SEARCH_TOP_PX = 72;
+const CELESTIAL_SEARCH_RIGHT_PX = 16;
 
 interface ThreeSceneProps {
     selectedSatellite?: Satellite | null;
@@ -200,6 +205,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     );
     const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
     const [compactSheet, setCompactSheet] = useState<CompactSheetId>('none');
+    const [starsEnabled, setStarsEnabled] = useState(true);
+    const [starLimitingMagnitude, setStarLimitingMagnitude] = useState(
+        CONFIG.STARS.DEFAULT_LIMITING_MAGNITUDE,
+    );
 
     useEffect(() => {
         if (inboundGeneration === 0) {
@@ -542,6 +551,49 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const updatePovEnvironmentRef = useRef(updatePovEnvironment);
     updatePovEnvironmentRef.current = updatePovEnvironment;
 
+    const {
+        celestialTarget,
+        setCelestialTarget,
+        selectCelestialTarget,
+        pickCelestialTarget,
+        readCelestialFixRef,
+        updateCelestialSky,
+    } = useCelestialSky(
+        sceneContext,
+        isSceneReady,
+        isSkyInteriorView,
+        skyInteriorViewRef,
+        observer,
+        starsEnabled,
+        starLimitingMagnitude,
+    );
+    const updateCelestialSkyRef = useRef(updateCelestialSky);
+    updateCelestialSkyRef.current = updateCelestialSky;
+
+    // Selecting a sky object and selecting a satellite are the same act of
+    // choosing "the target": a celestial target takes over the POV target HUD,
+    // and picking a satellite drops it again.
+    const handleCelestialClick = useCallback((ndcX: number, ndcY: number): boolean => {
+        const picked = pickCelestialTarget(ndcX, ndcY);
+        if (!picked) {
+            return false;
+        }
+        selectCelestialTarget(picked);
+        return true;
+    }, [pickCelestialTarget, selectCelestialTarget]);
+
+    useEffect(() => {
+        if (selectedSatellite) {
+            setCelestialTarget(null);
+        }
+    }, [selectedSatellite, setCelestialTarget]);
+
+    useEffect(() => {
+        if (!isSkyInteriorView) {
+            setCelestialTarget(null);
+        }
+    }, [isSkyInteriorView, setCelestialTarget]);
+
     const povTargetSatellite = isSelectedInVisibleSet ? (selectedSatellite ?? null) : null;
     const povPassesRef = usePovPasses(
         povTargetSatellite,
@@ -563,6 +615,8 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         isSelectedInVisibleSet,
         passesRef: povPassesRef,
         sceneTimeMsRef,
+        readCelestialFixRef,
+        hasCelestialTarget: celestialTarget !== null,
     });
     const updatePovHudRef = useRef(updatePovHud);
     updatePovHudRef.current = updatePovHud;
@@ -797,6 +851,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         undefined,
         handleEarthClick,
         selectedSatellite?.noradId ?? null,
+        handleCelestialClick,
     );
 
     useEffect(() => {
@@ -923,6 +978,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
             updateRadarRef.current();
             updateHomeMarkerRef.current();
             updatePovEnvironmentRef.current();
+            updateCelestialSkyRef.current(now);
             if (TIME_ANIMATION_STAGES) {
                 stageStart = markFrameStage(FrameStage.Radar, stageStart);
             }
@@ -1192,6 +1248,19 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                         label={povIndicatorLabel}
                         writerRef={povIndicatorWriterRef}
                     />
+                    <div
+                        style={{
+                            position: 'absolute',
+                            top: hudOffsetTopCss(CELESTIAL_SEARCH_TOP_PX),
+                            right: hudOffsetLeftCss(CELESTIAL_SEARCH_RIGHT_PX),
+                            zIndex: HUD_STACK.WATERMARK_Z_INDEX,
+                        }}
+                    >
+                        <CelestialSearchPanel
+                            selectedTarget={celestialTarget}
+                            onSelect={selectCelestialTarget}
+                        />
+                    </div>
                 </>
             )}
 
@@ -1252,6 +1321,11 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 }}
                 allOrbitsEnabled={allOrbitsEnabled}
                 onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}
+                starsEnabled={starsEnabled}
+                starLimitingMagnitude={starLimitingMagnitude}
+                canShowStars={isSkyInteriorView}
+                onStarsToggle={() => setStarsEnabled((enabled) => !enabled)}
+                onStarLimitingMagnitudeChange={setStarLimitingMagnitude}
                 isDisplaySheetOpen={compactSheet === 'display'}
                 onDisplaySheetOpenChange={setDisplaySheetOpen}
                 activeToolId={activeToolId}

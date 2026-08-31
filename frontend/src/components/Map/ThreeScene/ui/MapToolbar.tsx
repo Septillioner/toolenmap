@@ -127,6 +127,11 @@ interface MapToolbarProps {
     onCameraToggle: () => void;
     allOrbitsEnabled: boolean;
     onAllOrbitsToggle: () => void;
+    starsEnabled: boolean;
+    starLimitingMagnitude: number;
+    canShowStars: boolean;
+    onStarsToggle: () => void;
+    onStarLimitingMagnitudeChange: (magnitude: number) => void;
     /** Compact only: the shared single-bottom-sheet slot owns this. */
     isDisplaySheetOpen: boolean;
     onDisplaySheetOpenChange: (isOpen: boolean) => void;
@@ -250,6 +255,11 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     onCameraToggle,
     allOrbitsEnabled,
     onAllOrbitsToggle,
+    starsEnabled,
+    starLimitingMagnitude,
+    canShowStars,
+    onStarsToggle,
+    onStarLimitingMagnitudeChange,
     isDisplaySheetOpen,
     onDisplaySheetOpenChange,
     activeToolId,
@@ -294,7 +304,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     const showPovContextual = isSkyInteriorView;
     const showLockPov = showPovContextual && (canLockPov || isPovLookLocked);
     const isToolActive = activeToolId !== 'none';
-    const isDisplayNonDefault = allOrbitsEnabled || wireframeEnabled;
+    const isDisplayNonDefault = allOrbitsEnabled || wireframeEnabled || starsEnabled;
     // Compact presents Display as a bottom sheet so the five sections cannot
     // overflow the space above the strip; desktop keeps the dropup.
     const isDisplayOpen = isCompact ? isDisplaySheetOpen : openMenu === 'display';
@@ -312,6 +322,11 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         wireframeEnabled,
         colorMode,
         allOrbitsEnabled,
+        starsEnabled,
+        starLimitingMagnitude,
+        canShowStars,
+        onStarsToggle,
+        onStarLimitingMagnitudeChange,
         onEarthLayerChange,
         onBorderModeChange,
         onWireframeChange,

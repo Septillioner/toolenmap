@@ -153,6 +153,53 @@ export interface TransmitterSyncState {
     lastSourceUpdatedAt: string | null;
 }
 
+export interface StarSyncProgress {
+    startedAt: string;
+    parsedRecords: number;
+    upsertedRecords: number;
+    skippedRecords: number;
+    deletedRecords: number;
+}
+
+export interface StarSyncSummary {
+    startedAt: string;
+    finishedAt: string;
+    durationMs: number;
+    catalogVersion: string;
+    checksum: string;
+    archiveBytes: number;
+    upsertedRecords: number;
+    skippedRecords: number;
+    deletedRecords: number;
+    dataLicense: string;
+    attribution: string;
+    url: string;
+}
+
+export interface StarSyncError {
+    message: string;
+    url: string | null;
+    status: number | null;
+    timestamp: string;
+}
+
+/**
+ * HYG is a pinned release, so unlike the satellite feeds it also reports which
+ * version and checksum is currently in the table.
+ */
+export interface StarSyncState {
+    running: boolean;
+    progress: StarSyncProgress | null;
+    lastSummary: StarSyncSummary | null;
+    lastError: StarSyncError | null;
+    count: number;
+    lastSyncedAt: string | null;
+    catalogVersion: string | null;
+    sourceChecksum: string | null;
+    dataLicense: string | null;
+    completedAt: string | null;
+}
+
 export interface SyncStatusResponse {
     running: boolean;
     currentProgress: SyncProgress | null;
@@ -160,6 +207,7 @@ export interface SyncStatusResponse {
     recentHistory: SyncHistoryRow[];
     availableGroups: string[];
     transmitters?: TransmitterSyncState;
+    stars?: StarSyncState;
 }
 
 export interface TriggerSyncPayload {
@@ -222,4 +270,8 @@ export function triggerSync(body: TriggerSyncPayload = {}): Promise<{ ok: boolea
 
 export function triggerTransmitterSync(): Promise<{ ok: boolean }> {
     return request('/admin/sync/transmitters', { method: 'POST' });
+}
+
+export function triggerStarSync(): Promise<{ ok: boolean }> {
+    return request('/admin/sync/stars', { method: 'POST' });
 }

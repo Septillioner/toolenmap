@@ -1,6 +1,7 @@
 import axios from 'axios';
 import type { RawSatelliteData } from '../types/satellite';
 import type { Transmitter } from '../types/transmitter';
+import type { StarSearchRow } from '../types/celestial';
 
 // Relative /api uses the Vite proxy, so a phone on LAN only needs port 5173.
 const DEFAULT_API_BASE_URL = '/api';
@@ -52,6 +53,23 @@ export const getSatelliteByNorad = (satId: number | string) =>
 export const getSatelliteTransmitters = (noradId: number, signal?: AbortSignal) =>
     api.get<{ transmitters: Transmitter[] }>('/satellite/transmitters', {
         params: { sat_id: noradId },
+        signal,
+    });
+
+/**
+ * Versioned binary render snapshot of the star catalog. It is fetched once and
+ * decoded into typed arrays; the catalog is deliberately not bundled, so the
+ * app ships without ~3 MB of astrometry it may never need.
+ */
+export const getStarCatalog = (signal?: AbortSignal) =>
+    api.get<ArrayBuffer>('/stars/catalog', {
+        responseType: 'arraybuffer',
+        signal,
+    });
+
+export const searchStars = (query: string, signal?: AbortSignal) =>
+    api.get<{ stars: StarSearchRow[] }>('/stars/search', {
+        params: { q: query.trim() },
         signal,
     });
 

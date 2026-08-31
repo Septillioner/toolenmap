@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Ban, CircleDashed, Crosshair, Globe, Grid3x3, Map, Moon, Orbit, Sparkles } from 'lucide-react';
+import { Ban, CircleDashed, Crosshair, Globe, Grid3x3, Map, Moon, Orbit, Sparkles, Star } from 'lucide-react';
+import { CONFIG } from '../../../../config';
 import {
     BORDER_OPTIONS,
     EARTH_LAYER_OPTIONS,
@@ -22,6 +23,7 @@ import {
     DROPUP,
     HUD_COLORS,
     HUD_DISPLAY_PANEL,
+    HUD_FONT,
     HUD_LEGEND,
     dropupAboveTriggerStyle,
     dropupButtonStyle,
@@ -47,6 +49,13 @@ const GRID_TITLE = 'Toggle latitude/longitude grid';
 const SHOW_ALL_ORBITS_LABEL = 'Show orbits';
 const HIDE_ALL_ORBITS_LABEL = 'Hide orbits';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
+const STARS_SECTION_LABEL = 'Stars';
+const SHOW_STARS_LABEL = 'Show stars';
+const HIDE_STARS_LABEL = 'Hide stars';
+const STARS_POV_ONLY_TITLE = 'Stars are drawn in the observer POV sky';
+const LIMITING_MAGNITUDE_LABEL = 'Limiting magnitude';
+const LIMITING_MAGNITUDE_STEP = 0.5;
+const MAGNITUDE_DECIMALS = 1;
 
 const COLOR_MODE_LABEL: Record<SatelliteColorMode, string> = {
     default: 'Default',
@@ -108,6 +117,12 @@ interface DisplayPanelProps {
     wireframeEnabled: boolean;
     colorMode: SatelliteColorMode;
     allOrbitsEnabled: boolean;
+    starsEnabled: boolean;
+    starLimitingMagnitude: number;
+    /** Stars only render in the observer POV sky; the controls read disabled elsewhere. */
+    canShowStars: boolean;
+    onStarsToggle: () => void;
+    onStarLimitingMagnitudeChange: (magnitude: number) => void;
     onEarthLayerChange: (mode: EarthLayerMode) => void;
     onBorderModeChange: (mode: BorderMode) => void;
     onWireframeChange: (enabled: boolean) => void;
@@ -137,6 +152,11 @@ const DisplayPanel: React.FC<DisplayPanelProps> = ({
     wireframeEnabled,
     colorMode,
     allOrbitsEnabled,
+    starsEnabled,
+    starLimitingMagnitude,
+    canShowStars,
+    onStarsToggle,
+    onStarLimitingMagnitudeChange,
     onEarthLayerChange,
     onBorderModeChange,
     onWireframeChange,
@@ -273,6 +293,45 @@ const DisplayPanel: React.FC<DisplayPanelProps> = ({
                     <Orbit size={DROPUP.ICON_SIZE_PX} />
                     {SHOW_ALL_ORBITS_LABEL}
                 </button>
+            </DisplaySection>
+
+            <DisplaySection label={STARS_SECTION_LABEL}>
+                <button
+                    type="button"
+                    className={HUD_FOCUSABLE_CLASS}
+                    aria-pressed={starsEnabled}
+                    aria-label={SHOW_STARS_LABEL}
+                    disabled={!canShowStars}
+                    onClick={onStarsToggle}
+                    title={canShowStars
+                        ? (starsEnabled ? HIDE_STARS_LABEL : SHOW_STARS_LABEL)
+                        : STARS_POV_ONLY_TITLE}
+                    style={dropupButtonStyle(starsEnabled, !canShowStars)}
+                >
+                    <Star size={DROPUP.ICON_SIZE_PX} />
+                    {SHOW_STARS_LABEL}
+                </button>
+                <label
+                    style={{
+                        ...optionRowStyle,
+                        color: HUD_COLORS.TEXT_DIM,
+                        fontSize: `${HUD_FONT.SMALL_SIZE_PX}px`,
+                    }}
+                >
+                    {`${LIMITING_MAGNITUDE_LABEL} ${starLimitingMagnitude.toFixed(MAGNITUDE_DECIMALS)}`}
+                    <input
+                        className={HUD_FOCUSABLE_CLASS}
+                        type="range"
+                        min={CONFIG.STARS.MIN_LIMITING_MAGNITUDE}
+                        max={CONFIG.STARS.MAX_LIMITING_MAGNITUDE}
+                        step={LIMITING_MAGNITUDE_STEP}
+                        value={starLimitingMagnitude}
+                        disabled={!canShowStars || !starsEnabled}
+                        onChange={(event) => {
+                            onStarLimitingMagnitudeChange(Number(event.target.value));
+                        }}
+                    />
+                </label>
             </DisplaySection>
         </>
     );

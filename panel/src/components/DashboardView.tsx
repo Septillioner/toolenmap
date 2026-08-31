@@ -16,6 +16,7 @@ import {
     isConflict,
     isUnauthorized,
     triggerSync,
+    triggerStarSync,
     triggerTransmitterSync,
     type HealthPayload,
     type SatelliteGroupInfo,
@@ -95,7 +96,9 @@ export default function DashboardView({
     }, [loadData]);
 
     // Adaptive polling interval based on sync state
-    const isAnySyncRunning = sync?.running === true || sync?.transmitters?.running === true;
+    const isAnySyncRunning = sync?.running === true
+        || sync?.transmitters?.running === true
+        || sync?.stars?.running === true;
     useEffect(() => {
         const intervalMs = isAnySyncRunning ? POLL_RUNNING_INTERVAL_MS : POLL_IDLE_INTERVAL_MS;
         const timer = window.setInterval(() => {
@@ -199,6 +202,34 @@ export default function DashboardView({
 
     const isTransmitterSyncRunning = sync?.transmitters?.running === true || transmitterBusy;
 
+    // HYG is a pinned release rather than a live feed, so this is a rare
+    // one-shot job with its own upstream, table and busy flag.
+    const [starBusy, setStarBusy] = useState(false);
+
+    async function handleRunStarSync() {
+        setStarBusy(true);
+        setError(null);
+        try {
+            await triggerStarSync();
+            await loadData();
+        } catch (caught) {
+            if (isUnauthorized(caught)) {
+                onUnauthorized();
+                return;
+            }
+            if (isConflict(caught)) {
+                setError('A star catalog ingestion cycle is currently in progress.');
+                await loadData();
+                return;
+            }
+            setError(caught instanceof Error ? caught.message : 'Star catalog sync execution failed');
+        } finally {
+            setStarBusy(false);
+        }
+    }
+
+    const isStarSyncRunning = sync?.stars?.running === true || starBusy;
+
     const utcClockString = formatUtcClock(currentTime);
 
     return (
@@ -273,6 +304,9 @@ export default function DashboardView({
                             transmitters={sync?.transmitters ?? null}
                             isTransmitterSyncRunning={isTransmitterSyncRunning}
                             onTriggerTransmitterSync={handleRunTransmitterSync}
+                            stars={sync?.stars ?? null}
+                            isStarSyncRunning={isStarSyncRunning}
+                            onTriggerStarSync={handleRunStarSync}
                         />
                     )}
 

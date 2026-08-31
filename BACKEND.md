@@ -68,6 +68,9 @@ Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rat
 | POST | `/api/admin/logout` | 120/dk genel | Cookie sil |
 | GET | `/api/admin/me` | 120/dk genel | Session |
 | GET | `/api/admin/status` | 120/dk genel | Session; health gövdesi |
+| GET | `/api/stars/catalog` | 120/dk genel + star limiti | Binary snapshot; `ETag` + conditional request |
+| GET | `/api/stars/search` | aynı | `q` (ad / HIP / HD / Bayer) |
+| POST | `/api/admin/sync/stars` | 120/dk genel | Session; HYG v4.4 ingest tetikler |
 
 `NODE_ENV=development` iken rate limit **skip**. Production’da `NODE_ENV=production` (veya development dışı) şart; aksi halde limitler kapalı kalır.
 
@@ -78,6 +81,19 @@ Runtime: Node (CommonJS), Express 5, Knex + `pg`, `cors`, `helmet`, `express-rat
 - Caps: `MAX_VISIBLE_SATELLITES=8000`, `SEARCH_RESULT_LIMIT=100`, `SEARCH_QUERY_MIN_LENGTH=2`, `DEFAULT_GROUP_NAME=stations`, `GROUP_QUERY_ALL=all` (`shared/constants.json`).
 - Grup filtresi: en fazla 32 isim; `group=all` → tüm katalogdan distinct, sonra LIMIT 8000.
 - TLE: `line1` / `line2` her satırda (varsa).
+
+### Yıldız kataloğu (HYG v4.4)
+
+Uydu hattından tamamen ayrı, **tek seferlik / nadir** bir ingest. Panelden Sync Hub → "HYG Star Catalog" kartıyla, ya da CLI ile çalıştırılır:
+
+```bash
+npm run migrate           # 20260831140000_stars: stars + star_catalog_meta
+npm run sync:stars        # indir + checksum doğrula + transaction içinde upsert
+```
+
+Kaynak URL ve SHA256 `src/ingestion/hygCatalogClient.js` içinde sabittir; Codeberg'de dosya git-LFS altında olduğu için **`/media/` endpoint'i** kullanılır (`/raw/` 133 baytlık pointer döndürür). Checksum veya gzip doğrulaması düşerse ingest hiç yazmadan durur — mevcut `stars` tablosu bozulmaz. `star_catalog_meta` sürüm / checksum / satır sayısı / lisans / tamamlanma zamanını tutar ve `GET /api/admin/status` bunları raporlar.
+
+`GET /api/stars/catalog` magnitude sıralı, şema sürümlü binary snapshot döndürür; katalog değişmediği sürece yeniden serialize edilmez (metin yanıtları için olan `catalogResponseCache.js` **değil**, binary-safe ayrı bir cache). Format sabitleri `shared/constants.json` `STAR_CATALOG` altındadır ve frontend decoder ile paylaşılır. Veri **CC BY-SA 4.0** (Astronexus HYG) — kod lisansından bağımsız; türetilmiş snapshot aynı lisansla dağıtılır.
 
 ## Veri modeli
 

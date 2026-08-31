@@ -133,6 +133,18 @@ Dokümante edilmiş radar semantiği değişmedi: local-space Euclidean eleme, h
 
 **Dosya:** `hooks/useRadar.ts`, `satelliteLod.ts` (quickselect export), `config/overlays.ts`.
 
+### Rank 6 — POV yıldız alanı kare bütçesi — uygulandı (2026-08-31)
+
+119.614 yıldızlı HYG kataloğu POV'ye eklendi. Naif yol (yıldız başına nesne, veya her karede yıldız başına precession + proper motion) ana thread'i tek başına doyururdu. Uygulanan bütçe:
+
+1. **Tek draw call.** Bir `Sprite` + `PointsNodeMaterial`, `Satellites.ts` ile aynı TSL instanced-attribute deseni. Pozisyon / renk / boyut üç `InstancedBufferAttribute`; sprite ya da mesh üretilmiyor.
+2. **Magnitude LOD `points.count` ile.** Snapshot magnitude sıralı geldiği için görünür sayı ikili aramayla (`starCountBrighterThan`) bulunur ve yalnızca çizim aralığı değişir — geometri yeniden kurulmaz. Tavan `MAX_RENDERED_STARS` 45.000; `MAX_LIMITING_MAGNITUDE` bu bütçe yüzünden 9 değil **8**, varsayılan 6.5 (~9.100 yıldız).
+3. **Kare başına iki yazma.** Her karede yalnız grup `position` (göze taşıma, parallax'ı sıfırlar) ve grup `quaternion` (equator-of-date) güncellenir; rotasyon rigid olduğu için yıldız başına iş değildir. Pozisyon tamponu **yalnız epoch `PROPER_MOTION_REBUILD_DAYS` kadar kaydığında** yeniden yazılır — hızlandırılmış sahne saatinde bile per-frame 119k trigonometri yok. Kare yolunda tahsis yok (modül düzeyi scratch).
+4. **Picking hover'a girmez.** Açısal göksel picker yalnız click'te ve yalnız çizili slotlar üzerinde çalışır; 100 ms hover taraması yıldızlara hiç dokunmaz. Kazanan slot dışında kimse horizon/Az-Alt hesabı ödemez.
+5. **Geç indirme.** ~3 MB snapshot yalnız POV'ye girildiğinde ve Stars açıkken indirilir; Home modunda hiç istenmez ve GPU'ya hiç yüklenmez.
+
+**Dosya:** `sky/createStarField.ts`, `hooks/useCelestialSky.ts`, `config/stars.ts`, `utils/starCatalogSnapshot.ts`.
+
 ---
 
 ## 5. Radar notu — doğruluk vs performans

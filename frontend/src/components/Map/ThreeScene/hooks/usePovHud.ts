@@ -14,6 +14,7 @@ import {
 import type { SatellitePass } from '../../../../utils/satellitePasses';
 import { readSatellitePosition, readSatelliteWorldPosition, type SatelliteEntry } from '../Satellites';
 import { readPovLookAzimuthElevation, type PovLookAngles } from '../Controls';
+import type { CelestialFix } from './useCelestialSky';
 import type { ObserverLocation } from '../tools/types';
 
 const MS_PER_SECOND = 1000;
@@ -75,6 +76,12 @@ interface PovHudInputs {
     isSelectedInVisibleSet: boolean;
     passesRef: React.MutableRefObject<SatellitePass[]>;
     sceneTimeMsRef: React.MutableRefObject<number>;
+    /**
+     * Celestial selection is mutually exclusive with the satellite target: when
+     * this reads a fix, the HUD shows the sky object instead.
+     */
+    readCelestialFixRef: React.MutableRefObject<((nowMs: number) => CelestialFix | null) | null>;
+    hasCelestialTarget: boolean;
 }
 
 const emptyObserverSnapshot = (): PovObserverHudSnapshot => ({
@@ -130,6 +137,8 @@ export const usePovHud = (
         isSelectedInVisibleSet,
         passesRef,
         sceneTimeMsRef,
+        readCelestialFixRef,
+        hasCelestialTarget,
     }: PovHudInputs,
 ) => {
     const [observerSnapshot, setObserverSnapshot] = useState<PovObserverHudSnapshot>(
@@ -144,6 +153,8 @@ export const usePovHud = (
     observerRef.current = observer;
     const targetRef = useRef<Satellite | null>(null);
     targetRef.current = isSelectedInVisibleSet ? selectedSatellite : null;
+    const hasCelestialTargetRef = useRef(hasCelestialTarget);
+    hasCelestialTargetRef.current = hasCelestialTarget;
 
     const satIndexRef = useRef(-1);
     const satLocalScratch = useRef(new THREE.Vector3());
@@ -282,11 +293,59 @@ export const usePovHud = (
         });
     }, [passesRef]);
 
+    /**
+     * Sky objects have no range, range rate or pass window, so those readouts
+     * publish as null rather than carrying stale satellite values.
+     */
+    const publishCelestialSnapshot = useCallback((
+        look: { azimuthRad: number; elevationRad: number },
+        fix: CelestialFix,
+    ): void => {
+        setObserverSnapshot({
+            targetName: fix.label,
+            azimuthDeg: fix.azimuthDeg,
+            elevationDeg: fix.elevationDeg,
+            rangeKm: null,
+            rangeRateKmS: null,
+            lookAzimuthDeg: look.azimuthRad * RADIANS_TO_DEGREES,
+            lookElevationDeg: look.elevationRad * RADIANS_TO_DEGREES,
+            pass: null,
+        });
+    }, []);
+
+    const updateCelestialHost = useCallback((
+        camera: THREE.PerspectiveCamera,
+        nowMs: number,
+        shouldPublish: boolean,
+    ): boolean => {
+        const fix = readCelestialFixRef.current?.(nowMs) ?? null;
+        if (!fix) {
+            return false;
+        }
+
+        satWorldScratch.current.copy(fix.worldPosition);
+        writeIndicatorFrame(camera);
+
+        if (shouldPublish) {
+            publishCelestialSnapshot(readPovLookAzimuthElevation(povLookRef.current), fix);
+            setIndicatorLabel({
+                targetName: fix.label,
+                separationDeg: indicatorFrameRef.current.separationDeg,
+                elevationDeg: fix.elevationDeg,
+                isBelowHorizon: fix.elevationDeg < 0,
+            });
+        }
+        return true;
+    }, [povLookRef, publishCelestialSnapshot, readCelestialFixRef, writeIndicatorFrame]);
+
     const updateObserverHost = useCallback((
         camera: THREE.PerspectiveCamera,
         nowMs: number,
         shouldPublish: boolean,
     ): void => {
+        if (hasCelestialTargetRef.current && updateCelestialHost(camera, nowMs, shouldPublish)) {
+            return;
+        }
         const station = observerRef.current;
         const target = targetRef.current;
         const look = readPovLookAzimuthElevation(povLookRef.current);
@@ -323,6 +382,7 @@ export const usePovHud = (
         publishObserverSnapshot,
         readTargetPositions,
         sampleRangeRate,
+        updateCelestialHost,
         writeIndicatorFrame,
     ]);
 

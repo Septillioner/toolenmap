@@ -17,6 +17,7 @@ import {
     RefreshCw,
     RotateCcw,
     Search,
+    Star,
     X,
     Zap,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import {
 } from '../constants/telemetry';
 import type {
     FailedGroupInfo,
+    StarSyncState,
     SyncStatusResponse,
     TransmitterSyncState,
 } from '../services/adminApi';
@@ -43,6 +45,9 @@ import {
     formatNumber,
     formatRelativeTime,
 } from '../utils/formatters';
+
+/** Enough of the pinned release hash to identify it at a glance. */
+const CHECKSUM_PREVIEW_CHARS = 12;
 
 interface SyncHubViewProps {
     sync: SyncStatusResponse | null;
@@ -55,6 +60,9 @@ interface SyncHubViewProps {
     transmitters: TransmitterSyncState | null;
     isTransmitterSyncRunning: boolean;
     onTriggerTransmitterSync: () => Promise<void>;
+    stars: StarSyncState | null;
+    isStarSyncRunning: boolean;
+    onTriggerStarSync: () => Promise<void>;
 }
 
 export default function SyncHubView({
@@ -68,6 +76,9 @@ export default function SyncHubView({
     transmitters,
     isTransmitterSyncRunning,
     onTriggerTransmitterSync,
+    stars,
+    isStarSyncRunning,
+    onTriggerStarSync,
 }: SyncHubViewProps) {
     const availableGroups = sync?.availableGroups ?? [];
     const [selectedSingleGroup, setSelectedSingleGroup] = useState<string>(
@@ -245,6 +256,90 @@ export default function SyncHubView({
                 {transmitters?.lastError != null && (
                     <p className="view-subtitle error-text">
                         <AlertTriangle size={ICON_SIZE_SMALL_PX} /> {transmitters.lastError.message}
+                    </p>
+                )}
+            </section>
+
+            {/* HYG star catalog: pinned release, rare one-shot ingest */}
+            <section className="card sync-hub-card">
+                <div className="card-header">
+                    <span className="card-title">
+                        <Star size={ICON_SIZE_CARD_PX} className="card-title-icon" />
+                        HYG Star Catalog
+                    </span>
+                    <span className={`badge ${isStarSyncRunning ? 'cyan' : 'ok'}`}>
+                        {isStarSyncRunning ? (
+                            <>
+                                <Loader2 size={ICON_SIZE_SMALL_PX} className="spinning" />
+                                <span>Ingesting</span>
+                            </>
+                        ) : (
+                            <>
+                                <span className="pulse-dot" />
+                                <span>Idle</span>
+                            </>
+                        )}
+                    </span>
+                </div>
+
+                <div className="sync-hub-actions-bar">
+                    <button
+                        type="button"
+                        className="btn primary large"
+                        disabled={isStarSyncRunning}
+                        onClick={() => void onTriggerStarSync()}
+                    >
+                        {isStarSyncRunning ? (
+                            <>
+                                <Loader2 size={ICON_SIZE_BUTTON_PX} className="spinning" />
+                                <span>Syncing Stars...</span>
+                            </>
+                        ) : (
+                            <>
+                                <Play size={ICON_SIZE_BUTTON_PX} />
+                                <span>Sync Star Catalog</span>
+                            </>
+                        )}
+                    </button>
+
+                    <div className="single-sync-control">
+                        <span className="view-subtitle">
+                            {formatNumber(stars?.count ?? ZERO_VALUE)} stars ·
+                            {' '}last sync {formatRelativeTime(stars?.lastSyncedAt ?? null)}
+                        </span>
+                    </div>
+                </div>
+
+                {isStarSyncRunning && stars?.progress != null && (
+                    <p className="view-subtitle">
+                        Parsed {formatNumber(stars.progress.parsedRecords)} rows,
+                        {' '}upserted {formatNumber(stars.progress.upsertedRecords)}.
+                    </p>
+                )}
+
+                {!isStarSyncRunning && stars?.lastSummary != null && (
+                    <p className="view-subtitle">
+                        Last pass: {formatNumber(stars.lastSummary.upsertedRecords)} upserted,
+                        {' '}{formatNumber(stars.lastSummary.skippedRecords)} skipped,
+                        {' '}{formatNumber(stars.lastSummary.deletedRecords)} stale removed in
+                        {' '}{formatDuration(stars.lastSummary.durationMs)}
+                        {' '}({formatIsoTimestamp(stars.lastSummary.finishedAt)}).
+                    </p>
+                )}
+
+                {/* The release is pinned by checksum, so which version is live is
+                    operator-relevant in a way the rolling feeds are not. */}
+                {stars?.catalogVersion != null && (
+                    <p className="view-subtitle">
+                        Version {stars.catalogVersion}
+                        {stars.dataLicense != null && ` · ${stars.dataLicense}`}
+                        {stars.sourceChecksum != null && ` · sha256 ${stars.sourceChecksum.slice(ZERO_VALUE, CHECKSUM_PREVIEW_CHARS)}`}
+                    </p>
+                )}
+
+                {stars?.lastError != null && (
+                    <p className="view-subtitle error-text">
+                        <AlertTriangle size={ICON_SIZE_SMALL_PX} /> {stars.lastError.message}
                     </p>
                 )}
             </section>

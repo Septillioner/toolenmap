@@ -167,6 +167,11 @@ export const useInteraction = (
     onSatelliteHover?: (satellite: Satellite | null) => void,
     onEarthClick?: (coords: { lat: number, lng: number }) => void,
     selectedNoradId?: number | null,
+    /**
+     * Angular sky pick, evaluated only when no satellite was hit. Returning
+     * true means the click was consumed and must not fall through to the Earth.
+     */
+    onCelestialClick?: (ndcX: number, ndcY: number) => boolean,
 ) => {
     const mouseRef = useRef(new THREE.Vector2(-1, -1));
     const clickNdcRef = useRef(new THREE.Vector2());
@@ -183,6 +188,7 @@ export const useInteraction = (
     const onSatelliteClickRef = useRef(onSatelliteClick);
     const onSatelliteHoverRef = useRef(onSatelliteHover);
     const onEarthClickRef = useRef(onEarthClick);
+    const onCelestialClickRef = useRef(onCelestialClick);
     const selectedNoradIdRef = useRef(selectedNoradId);
 
     useEffect(() => {
@@ -197,6 +203,7 @@ export const useInteraction = (
         onSatelliteClickRef.current = onSatelliteClick;
         onSatelliteHoverRef.current = onSatelliteHover;
         onEarthClickRef.current = onEarthClick;
+        onCelestialClickRef.current = onCelestialClick;
         selectedNoradIdRef.current = selectedNoradId;
     });
 
@@ -282,6 +289,12 @@ export const useInteraction = (
                 && onSatelliteClickRef.current
             ) {
                 onSatelliteClickRef.current(picked.satellite);
+                return;
+            }
+
+            // Satellites are the nearer, more specific target, so the sky only
+            // gets the click once they have passed on it.
+            if (onCelestialClickRef.current?.(mouseVec.x, mouseVec.y)) {
                 return;
             }
 

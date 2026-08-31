@@ -20,6 +20,7 @@ import {
     SATELLITE_CONFIG,
     SEARCH_CONFIG,
 } from './satellite';
+import { STAR_CONFIG } from './stars';
 import { PASSES_CONFIG, TOOLS_CONFIG } from './tools';
 
 export const CONFIG = {
@@ -27,6 +28,7 @@ export const CONFIG = {
     SCENE: SCENE_CONFIG,
     SUN: SUN_CONFIG,
     MOON: MOON_CONFIG,
+    STARS: STAR_CONFIG,
     EARTH: EARTH_CONFIG,
     SATELLITE: SATELLITE_CONFIG,
     ORBIT: ORBIT_CONFIG,
