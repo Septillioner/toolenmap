@@ -1,6 +1,11 @@
 const CATALOG_CACHE_MAX_AGE_SECONDS = 60;
 const CATALOG_STALE_WHILE_REVALIDATE_SECONDS = 300;
 const CACHE_CONTROL_CATALOG = `public, max-age=${CATALOG_CACHE_MAX_AGE_SECONDS}, stale-while-revalidate=${CATALOG_STALE_WHILE_REVALIDATE_SECONDS}`;
+// Full group listings are the expensive payload (~20k TLE rows) and only change
+// on ingestion, so they revalidate far less often than search or transmitters.
+const SATELLITE_LIST_CACHE_MAX_AGE_SECONDS = 7200;
+const SATELLITE_LIST_STALE_WHILE_REVALIDATE_SECONDS = 300;
+const CACHE_CONTROL_SATELLITE_LIST = `public, max-age=${SATELLITE_LIST_CACHE_MAX_AGE_SECONDS}, stale-while-revalidate=${SATELLITE_LIST_STALE_WHILE_REVALIDATE_SECONDS}`;
 const CACHE_CONTROL_PRIVATE_NO_STORE = 'private, no-store';
 const HTTP_NOT_MODIFIED = 304;
 const IF_NONE_MATCH_ANY = '*';
@@ -14,6 +19,11 @@ function applyPrivateNoStore(_req, res, next) {
 
 function applyCatalogCacheHeaders(res, quotedEtag) {
     res.set('Cache-Control', CACHE_CONTROL_CATALOG);
+    res.set('ETag', quotedEtag);
+}
+
+function applySatelliteListCacheHeaders(res, quotedEtag) {
+    res.set('Cache-Control', CACHE_CONTROL_SATELLITE_LIST);
     res.set('ETag', quotedEtag);
 }
 
@@ -36,8 +46,10 @@ function clientHasMatchingEtag(req, quotedEtag) {
     });
 }
 
-function sendNotModified(res, quotedEtag) {
-    applyCatalogCacheHeaders(res, quotedEtag);
+// A 304 must repeat the same freshness policy as the 200 it replaces, otherwise
+// the client keeps revalidating on the shorter default window.
+function sendNotModified(res, quotedEtag, applyHeaders = applyCatalogCacheHeaders) {
+    applyHeaders(res, quotedEtag);
     res.status(HTTP_NOT_MODIFIED).end();
 }
 
@@ -54,6 +66,7 @@ function toEtagPart(value) {
 module.exports = {
     applyPrivateNoStore,
     applyCatalogCacheHeaders,
+    applySatelliteListCacheHeaders,
     quoteEtag,
     clientHasMatchingEtag,
     sendNotModified,

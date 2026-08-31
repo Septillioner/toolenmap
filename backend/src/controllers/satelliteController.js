@@ -2,11 +2,17 @@ const { knex } = require('../db');
 const sharedConstants = require('../../../shared/constants.json');
 const {
     applyCatalogCacheHeaders,
+    applySatelliteListCacheHeaders,
     quoteEtag,
     clientHasMatchingEtag,
     sendNotModified,
     toEtagPart,
 } = require('../httpCache');
+const {
+    satelliteListCacheKey,
+    groupIndexCacheKey,
+    readOrBuildJsonBody,
+} = require('../catalogResponseCache');
 
 const DEFAULT_GROUP_NAME = sharedConstants.DEFAULT_GROUP_NAME;
 const GROUP_QUERY_ALL = sharedConstants.GROUP_QUERY_ALL;
@@ -16,6 +22,7 @@ const SEARCH_RESULT_LIMIT = sharedConstants.SEARCH_RESULT_LIMIT;
 const SEARCH_QUERY_MIN_LENGTH = sharedConstants.SEARCH_QUERY_MIN_LENGTH;
 const LIKE_ESCAPE_CHAR = '!';
 const CATALOG_ETAG_PREFIX = 'cat';
+const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 const TRANSMITTER_ETAG_PREFIX = 'tx';
 const TRANSMITTER_STATUS_ACTIVE = 'active';
 // node-postgres returns BIGINT as a string to avoid silent precision loss. Every
@@ -186,13 +193,14 @@ async function fetchCatalogEtag() {
     return quoteEtag(token);
 }
 
+function sendCachedJson(res, etag, body) {
+    applySatelliteListCacheHeaders(res, etag);
+    res.type(JSON_CONTENT_TYPE).send(body);
+}
+
 exports.getList = async (req, res) => {
     try {
         const etag = await fetchCatalogEtag();
-        if (clientHasMatchingEtag(req, etag)) {
-            sendNotModified(res, etag);
-            return;
-        }
 
         const searchTerm = parseSearchQuery(req.query.q);
         const requestedGroups = parseRequestedGroups(req.query.group);
@@ -201,6 +209,11 @@ exports.getList = async (req, res) => {
         );
 
         if (searchTerm.length > 0) {
+            if (clientHasMatchingEtag(req, etag)) {
+                sendNotModified(res, etag);
+                return;
+            }
+
             if (searchTerm.length < SEARCH_QUERY_MIN_LENGTH) {
                 applyCatalogCacheHeaders(res, etag);
                 res.json({ satellites: [], total: 0 });
@@ -220,15 +233,24 @@ exports.getList = async (req, res) => {
             return;
         }
 
-        const satellites = wantsAll
-            ? await fetchUniqueSatellites(null, MAX_LOADED_SATELLITES)
-            : await fetchUniqueSatellites(
-                requestedGroups.length > 0 ? requestedGroups : [DEFAULT_GROUP_NAME],
-                MAX_LOADED_SATELLITES
-            );
+        if (clientHasMatchingEtag(req, etag)) {
+            sendNotModified(res, etag, applySatelliteListCacheHeaders);
+            return;
+        }
 
-        applyCatalogCacheHeaders(res, etag);
-        res.json({ satellites });
+        const groupFilter = wantsAll
+            ? null
+            : (requestedGroups.length > 0 ? requestedGroups : [DEFAULT_GROUP_NAME]);
+
+        const body = await readOrBuildJsonBody(
+            satelliteListCacheKey(groupFilter),
+            etag,
+            async () => ({
+                satellites: await fetchUniqueSatellites(groupFilter, MAX_LOADED_SATELLITES),
+            }),
+        );
+
+        sendCachedJson(res, etag, body);
     } catch (error) {
         console.error('Error fetching satellite list:', error);
         res.status(500).json({ error: 'Internal server error' });
@@ -239,17 +261,18 @@ exports.getGroups = async (req, res) => {
     try {
         const etag = await fetchCatalogEtag();
         if (clientHasMatchingEtag(req, etag)) {
-            sendNotModified(res, etag);
+            sendNotModified(res, etag, applySatelliteListCacheHeaders);
             return;
         }
 
-        const groups = await knex('groups')
-            .select('name')
-            .select(knex.raw('COALESCE(satellite_count, 0) AS satellite_count'))
-            .orderBy('name');
+        const body = await readOrBuildJsonBody(groupIndexCacheKey(), etag, async () => ({
+            groups: await knex('groups')
+                .select('name')
+                .select(knex.raw('COALESCE(satellite_count, 0) AS satellite_count'))
+                .orderBy('name'),
+        }));
 
-        applyCatalogCacheHeaders(res, etag);
-        res.json({ groups });
+        sendCachedJson(res, etag, body);
     } catch (error) {
         console.error('Error fetching satellite groups:', error);
         res.status(500).json({ error: 'Internal server error' });
