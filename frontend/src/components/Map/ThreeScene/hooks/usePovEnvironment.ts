@@ -25,6 +25,7 @@ export const usePovEnvironment = (
     isCameraFeedActive: boolean,
     overlayHostRef: React.MutableRefObject<THREE.Group | null>,
     isSceneReady: boolean,
+    isGridVisible: boolean,
 ) => {
     const environmentRef = useRef<PovEnvironment | null>(null);
     const observerRef = useRef(observer);
@@ -55,6 +56,10 @@ export const usePovEnvironment = (
     useEffect(() => {
         environmentRef.current?.setGroundFillVisible(!isCameraFeedActive);
     }, [isSceneReady, isCameraFeedActive]);
+
+    useEffect(() => {
+        environmentRef.current?.setGridVisible(isGridVisible);
+    }, [isSceneReady, isGridVisible]);
 
     const updatePovEnvironment = useCallback(() => {
         const environment = environmentRef.current;

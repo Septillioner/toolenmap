@@ -48,8 +48,8 @@ export const DEFAULT_SELECTED_CELESTRAK_GROUPS: readonly string[] = [
     DEFAULT_CELESTRAK_GROUP,
 ];
 
-// Satellite Groups dock: true = panel open on load, false = tab only.
-export const DEFAULT_GROUP_SIDEBAR_OPEN = false;
+// Layers dock: true = panel open on load, false = tab only.
+export const DEFAULT_LAYERS_DOCK_OPEN = false;
 
 // Sort order at the top of the groups list. Does not select groups at boot.
 export const PINNED_CELESTRAK_GROUPS: readonly string[] = [

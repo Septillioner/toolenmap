@@ -13,10 +13,8 @@ import {
     Map as MapIcon,
     Scan,
     Search,
-    SlidersHorizontal,
     Wrench,
 } from 'lucide-react';
-import DisplayPanel from './DisplayPanel';
 import MapMenuDropup, { type MapMenuLabels } from './MapMenuDropup';
 import DeveloperToolsHud from './DeveloperToolsHud';
 import ShortcutsPopover, { SHORTCUTS_TITLE } from './ShortcutsPopover';
@@ -38,13 +36,11 @@ import {
     stripLabelButtonStyle,
     toolbarDividerStyle,
 } from './toolbarStyles';
-import type { BorderMode, EarthLayerMode } from '../../../../types/earth';
 import {
     CameraOrbitMode,
     isHomeOrbitMode,
     type CameraOrbitMode as CameraOrbitModeId,
 } from '../../../../types/camera';
-import type { SatelliteColorMode } from '../../../../types/satellite';
 import type { ActiveToolId, ToolId } from '../tools/types';
 
 const FOLLOW_BUTTON_TITLE = 'Follow satellite (camera chases)';
@@ -67,8 +63,6 @@ const FOCUS_EARTH_TITLE = 'Focus Earth';
 const FOLLOW_LABEL = 'Follow';
 const SEARCH_TITLE = 'Search satellites';
 const SEARCH_LABEL = 'Search';
-const DISPLAY_TITLE = 'Display (earth, borders, grid, colors, orbits)';
-const DISPLAY_LABEL = 'Display';
 const TOOLS_TITLE = 'Tools';
 const MAP_MENU_TITLE = 'Map (home, view, follow, help)';
 const MAP_MENU_LABEL = 'Map';
@@ -89,18 +83,12 @@ const MAP_MENU_LABELS: MapMenuLabels = {
     shortcuts: SHORTCUTS_TITLE,
 };
 
-type ToolbarMenuId = 'none' | 'map' | 'tools' | 'display' | 'shortcuts' | 'developerTools';
+type ToolbarMenuId = 'none' | 'map' | 'tools' | 'shortcuts' | 'developerTools';
 
 interface MapToolbarProps {
     hudRootRef: React.RefObject<HTMLElement | null>;
     isCompact: boolean;
     buttonSizePx: number;
-    earthLayer: EarthLayerMode;
-    borderMode: BorderMode;
-    wireframeEnabled: boolean;
-    onEarthLayerChange: (mode: EarthLayerMode) => void;
-    onBorderModeChange: (mode: BorderMode) => void;
-    onWireframeChange: (enabled: boolean) => void;
     onResetCamera: () => void;
     isEarthFocusActive: boolean;
     onFocusHome: () => void;
@@ -125,20 +113,10 @@ interface MapToolbarProps {
     canEnableCamera: boolean;
     cameraButtonTitle: string;
     onCameraToggle: () => void;
-    allOrbitsEnabled: boolean;
-    onAllOrbitsToggle: () => void;
-    starsEnabled: boolean;
-    starLimitingMagnitude: number;
-    canShowStars: boolean;
-    onStarsToggle: () => void;
-    onStarLimitingMagnitudeChange: (magnitude: number) => void;
-    /** Compact only: the shared single-bottom-sheet slot owns this. */
-    isDisplaySheetOpen: boolean;
-    onDisplaySheetOpenChange: (isOpen: boolean) => void;
+    /** Escape closes whatever compact sheet the scene currently has open. */
+    onCloseCompactSheet: () => void;
     activeToolId: ToolId;
     onToolSelect: (toolId: ActiveToolId) => void;
-    colorMode: SatelliteColorMode;
-    onColorModeChange: (mode: SatelliteColorMode) => void;
 }
 
 interface ToolbarButtonProps {
@@ -223,12 +201,6 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     hudRootRef,
     isCompact,
     buttonSizePx,
-    earthLayer,
-    borderMode,
-    wireframeEnabled,
-    onEarthLayerChange,
-    onBorderModeChange,
-    onWireframeChange,
     onResetCamera,
     isEarthFocusActive,
     onFocusHome,
@@ -253,19 +225,9 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     canEnableCamera,
     cameraButtonTitle,
     onCameraToggle,
-    allOrbitsEnabled,
-    onAllOrbitsToggle,
-    starsEnabled,
-    starLimitingMagnitude,
-    canShowStars,
-    onStarsToggle,
-    onStarLimitingMagnitudeChange,
-    isDisplaySheetOpen,
-    onDisplaySheetOpenChange,
+    onCloseCompactSheet,
     activeToolId,
     onToolSelect,
-    colorMode,
-    onColorModeChange,
 }) => {
     const [openMenu, setOpenMenu] = useState<ToolbarMenuId>(
         () => (isDeveloperToolsQueryEnabled() ? 'developerTools' : 'none'),
@@ -283,7 +245,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
             }
             if (event.key === ESCAPE_KEY) {
                 setOpenMenu('none');
-                onDisplaySheetOpenChange(false);
+                onCloseCompactSheet();
                 return;
             }
             const isShortcutsKey = event.key === SHORTCUTS_TOGGLE_KEY
@@ -298,41 +260,12 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         return () => {
             window.removeEventListener('keydown', onKeyDown);
         };
-    }, [onDisplaySheetOpenChange]);
+    }, [onCloseCompactSheet]);
 
     const showFollow = (canFollow || isFollowing) && isHomeOrbitMode(cameraOrbitMode);
     const showPovContextual = isSkyInteriorView;
     const showLockPov = showPovContextual && (canLockPov || isPovLookLocked);
     const isToolActive = activeToolId !== 'none';
-    const isDisplayNonDefault = allOrbitsEnabled || wireframeEnabled || starsEnabled;
-    // Compact presents Display as a bottom sheet so the five sections cannot
-    // overflow the space above the strip; desktop keeps the dropup.
-    const isDisplayOpen = isCompact ? isDisplaySheetOpen : openMenu === 'display';
-    const toggleDisplay = () => {
-        if (isCompact) {
-            setOpenMenu('none');
-            onDisplaySheetOpenChange(!isDisplaySheetOpen);
-            return;
-        }
-        toggleMenu('display');
-    };
-    const displayPanelProps = {
-        earthLayer,
-        borderMode,
-        wireframeEnabled,
-        colorMode,
-        allOrbitsEnabled,
-        starsEnabled,
-        starLimitingMagnitude,
-        canShowStars,
-        onStarsToggle,
-        onStarLimitingMagnitudeChange,
-        onEarthLayerChange,
-        onBorderModeChange,
-        onWireframeChange,
-        onColorModeChange,
-        onAllOrbitsToggle,
-    };
     const stripRef = useRef<HTMLDivElement>(null);
 
     useHudSizeVars(stripRef, hudRootRef, {
@@ -435,15 +368,6 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                 <TopContextualStrip ariaLabel={POV_CONTEXTUAL_STRIP_LABEL}>
                     {povContextualButtons}
                 </TopContextualStrip>
-            )}
-
-            {/* Anchored to the scene root, not the trigger, so it spans the strip. */}
-            {isCompact && isDisplaySheetOpen && (
-                <DisplayPanel
-                    variant="sheet"
-                    onClose={() => onDisplaySheetOpenChange(false)}
-                    {...displayPanelProps}
-                />
             )}
 
             <div
@@ -577,26 +501,6 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
                                     setOpenMenu('none');
                                 }}
                             />
-                        )}
-                    </div>
-
-                    <div style={{ position: 'relative' }}>
-                        <ToolbarButton
-                            title={DISPLAY_TITLE}
-                            label={DISPLAY_LABEL}
-                            showLabel={!isCompact}
-                            ariaLabel={DISPLAY_LABEL}
-                            ariaExpanded={isDisplayOpen}
-                            ariaHasPopup="menu"
-                            ariaPressed={isDisplayNonDefault}
-                            active={isDisplayOpen || isDisplayNonDefault}
-                            buttonSizePx={buttonSizePx}
-                            onClick={toggleDisplay}
-                        >
-                            <SlidersHorizontal size={TOOLBAR.ICON_SIZE} />
-                        </ToolbarButton>
-                        {!isCompact && openMenu === 'display' && (
-                            <DisplayPanel variant="dropup" {...displayPanelProps} />
                         )}
                     </div>
 

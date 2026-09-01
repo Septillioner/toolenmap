@@ -85,6 +85,12 @@ export const useSatellites = (
     isSceneReady: boolean = false,
     sceneClock?: SceneClockDrive,
     lodDrive?: SatelliteLodDrive,
+    /**
+     * Satellites layer master switch. Hides the drawn points without touching
+     * the propagation pipeline, so re-enabling shows the current positions
+     * rather than replaying a stale sample.
+     */
+    isVisible: boolean = true,
 ) => {
     const satelliteMeshRef = useRef<THREE.Points | null>(null);
     const satelliteSceneRef = useRef<SatellitePoints | null>(null);
@@ -309,6 +315,15 @@ export const useSatellites = (
         }
         applyPointColors(created, colorMode, displayed);
     }, [colorMode]);
+
+    // Shares the creation effect's triggers so a rebuilt group is never left
+    // visible after the layer was switched off.
+    useEffect(() => {
+        const created = satelliteSceneRef.current;
+        if (created) {
+            created.group.visible = isVisible;
+        }
+    }, [isVisible, satellites, isSceneReady]);
 
     const updateSatellites = useCallback(() => {
         const points = satelliteMeshRef.current;

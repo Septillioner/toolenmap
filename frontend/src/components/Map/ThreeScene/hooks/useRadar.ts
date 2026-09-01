@@ -273,6 +273,11 @@ export const useRadar = (
     overlayHostRef: React.MutableRefObject<THREE.Group | null>,
     isSceneReady: boolean,
     skyInteriorViewRef: React.MutableRefObject<boolean>,
+    /**
+     * Guide lines point at satellites, so they belong to that layer. The range
+     * rings are the radar tool's own overlay and stay.
+     */
+    areGuideLinesVisible: boolean = true,
 ) => {
     const meshRef = useRef<THREE.Group | null>(null);
     const lastListAtMsRef = useRef(0);
@@ -558,7 +563,7 @@ export const useRadar = (
         }
 
         const nearestCount = nearestCountRef.current;
-        if (hideSceneOverlays) {
+        if (hideSceneOverlays || !areGuideLinesVisible) {
             writeRadarGuideLines(mesh, guideLinePool, 0);
         } else {
             writeFrameGuideLines(
@@ -597,6 +602,7 @@ export const useRadar = (
         enabled,
         origin,
         homePosition,
+        areGuideLinesVisible,
         namesByNorad,
         sceneRef,
         cameraRef,

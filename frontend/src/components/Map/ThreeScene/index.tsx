@@ -16,6 +16,7 @@ import {
     DEFAULT_HOME_CAMERA_ORBIT_MODE,
     type CameraOrbitMode as CameraOrbitModeId,
 } from '../../../types/camera';
+import type { CelestialTarget } from '../../../types/celestial';
 import type { ShareableCameraPose } from '../../../utils/viewUrl';
 import { useShareableCameraView } from '../../../hooks/useShareableCameraView';
 
@@ -54,13 +55,13 @@ import type { ObserverLocation, ToolId } from './tools/types';
 import AttributionStrip from './ui/AttributionStrip';
 import PovCrosshair from './ui/PovCrosshair';
 import ObserverPovHud from './ui/pov/ObserverPovHud';
-import CelestialSearchPanel from './ui/pov/CelestialSearchPanel';
 import OffscreenTargetIndicator from './ui/pov/OffscreenTargetIndicator';
 import MapToolbar from './ui/MapToolbar';
 import RadarHud from './ui/RadarHud';
 import PassesPanel from './ui/PassesPanel';
 import type { LocationStatus } from './ui/RadarHud';
-import SatelliteGroupSidebar, { type SatelliteListStatus } from './ui/SatelliteGroupSidebar';
+import LayersDock from './ui/layers/LayersDock';
+import type { SatelliteListStatus } from './ui/layers/SatelliteGroupPicker';
 import Clock from '../../UI/Clock';
 import { CONFIG } from '../../../config';
 import { readDebugColorMode, readDebugEarthLayer, readDebugObserver } from '../../../debugQuery';
@@ -105,9 +106,6 @@ const MS_PER_SECOND = 1000;
 const SCENE_SPEED_EPSILON = 1e-12;
 const TIME_ANIMATION_STAGES = CONFIG.DEBUG.DEVELOPER_TOOLS;
 const OPAQUE_SCENE_BACKGROUND = new THREE.Color(CONFIG.SCENE.BACKGROUND_COLOR);
-// Below the compass band, clear of the elevation ladder on the right edge.
-const CELESTIAL_SEARCH_TOP_PX = 72;
-const CELESTIAL_SEARCH_RIGHT_PX = 16;
 
 interface ThreeSceneProps {
     selectedSatellite?: Satellite | null;
@@ -135,7 +133,12 @@ interface ThreeSceneProps {
     onSatelliteFocusReady?: (focusSatellite: () => void) => void;
     onSetRadarTargetReady?: (setRadarTarget: (noradId: number) => void) => void;
     onFindPassesReady?: (findPasses: (satellite: Satellite) => void) => void;
+    /** Lets the unified search offer a Home fix without owning the geolocation flow. */
+    onRequestHomeLocationReady?: (requestHomeLocation: () => void) => void;
     onHomePositionChange?: (homePosition: ObserverLocation | null) => void;
+    /** Sun, Moon or star target, arbitrated against the satellite selection in App. */
+    celestialTarget: CelestialTarget | null;
+    onCelestialTargetChange: (target: CelestialTarget | null) => void;
     onSceneTimeRefReady?: (sceneTimeMsRef: React.MutableRefObject<number>) => void;
     onSceneDisplayTimeChange?: (displayTimeMs: number) => void;
     /** Lets the satellite card yield the compact sheet slot to Display / groups. */
@@ -144,7 +147,7 @@ interface ThreeSceneProps {
 }
 
 /** Only one bottom sheet may be visible at a time in the compact HUD. */
-type CompactSheetId = 'none' | 'display' | 'groups';
+type CompactSheetId = 'none' | 'layers';
 
 const ThreeScene: React.FC<ThreeSceneProps> = ({
     selectedSatellite,
@@ -172,7 +175,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     onSatelliteFocusReady,
     onSetRadarTargetReady,
     onFindPassesReady,
+    onRequestHomeLocationReady,
     onHomePositionChange,
+    celestialTarget,
+    onCelestialTargetChange,
     onSceneTimeRefReady,
     onSceneDisplayTimeChange,
     onCompactSheetOpenChange,
@@ -209,6 +215,14 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const [starLimitingMagnitude, setStarLimitingMagnitude] = useState(
         CONFIG.STARS.DEFAULT_LIMITING_MAGNITUDE,
     );
+    // Layer master switches. They gate rendering only: selection, active
+    // groups, search results and every child setting survive a hide/show.
+    const [satelliteLayerVisible, setSatelliteLayerVisible] = useState(true);
+    const [skyLayerVisible, setSkyLayerVisible] = useState(true);
+    const [povGridVisible, setPovGridVisible] = useState(true);
+
+    const areStarsVisible = skyLayerVisible && starsEnabled;
+    const isPovGridVisible = skyLayerVisible && povGridVisible;
 
     useEffect(() => {
         if (inboundGeneration === 0) {
@@ -403,6 +417,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         isSceneReady,
         sceneClockDrive,
         satelliteLodDrive,
+        satelliteLayerVisible,
     );
     // The all-visible-orbits batch has nothing left to draw once a single
     // satellite is displayed, so the filter suppresses it without discarding
@@ -410,7 +425,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     useAllOrbits(
         sceneRef,
         filteredSatellites,
-        allOrbitsEnabled && !isSelectedSatelliteOnly,
+        allOrbitsEnabled && !isSelectedSatelliteOnly && satelliteLayerVisible,
         isSceneReady,
         sceneTimeMsRef,
         clockEpoch,
@@ -524,6 +539,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         overlayHostRef,
         isSceneReady,
         skyInteriorViewRef,
+        satelliteLayerVisible,
     );
     const updateRadarRef = useRef(updateRadar);
     useEffect(() => {
@@ -547,13 +563,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         isCameraFeedActive,
         overlayHostRef,
         isSceneReady,
+        isPovGridVisible,
     );
     const updatePovEnvironmentRef = useRef(updatePovEnvironment);
     updatePovEnvironmentRef.current = updatePovEnvironment;
 
     const {
-        celestialTarget,
-        setCelestialTarget,
         selectCelestialTarget,
         pickCelestialTarget,
         readCelestialFixRef,
@@ -564,8 +579,10 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         isSkyInteriorView,
         skyInteriorViewRef,
         observer,
-        starsEnabled,
+        areStarsVisible,
         starLimitingMagnitude,
+        celestialTarget,
+        onCelestialTargetChange,
     );
     const updateCelestialSkyRef = useRef(updateCelestialSky);
     updateCelestialSkyRef.current = updateCelestialSky;
@@ -582,17 +599,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         return true;
     }, [pickCelestialTarget, selectCelestialTarget]);
 
+    // A sky target is only meaningful from under the sky, so leaving POV drops it.
     useEffect(() => {
-        if (selectedSatellite) {
-            setCelestialTarget(null);
+        if (!isSkyInteriorView && celestialTarget) {
+            onCelestialTargetChange(null);
         }
-    }, [selectedSatellite, setCelestialTarget]);
-
-    useEffect(() => {
-        if (!isSkyInteriorView) {
-            setCelestialTarget(null);
-        }
-    }, [isSkyInteriorView, setCelestialTarget]);
+    }, [isSkyInteriorView, celestialTarget, onCelestialTargetChange]);
 
     const povTargetSatellite = isSelectedInVisibleSet ? (selectedSatellite ?? null) : null;
     const povPassesRef = usePovPasses(
@@ -625,10 +637,14 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const overlayVisibilityRef = useRef(overlayVisibility);
     overlayVisibilityRef.current = overlayVisibility;
 
+    // Hiding the layer must not clear the selection, so the overlays take the
+    // satellite as null while the card, passes and radar rows keep it.
+    const overlaySatellite = satelliteLayerVisible ? (selectedSatellite ?? null) : null;
+
     const { updateSelectionRing } = useSelectionRing(
         sceneContext,
         satelliteContext,
-        selectedSatellite || null,
+        overlaySatellite,
     );
     const updateSelectionRingRef = useRef(updateSelectionRing);
     useEffect(() => {
@@ -638,7 +654,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const { updateSelectedFootprint } = useSelectedFootprint(
         sceneContext,
         satelliteContext,
-        selectedSatellite || null,
+        overlaySatellite,
         overlayHostRef,
         isSceneReady,
         overlayVisibility.footprint,
@@ -651,7 +667,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const { updateSelectedNadir } = useSelectedNadir(
         sceneContext,
         satelliteContext,
-        selectedSatellite || null,
+        overlaySatellite,
         overlayHostRef,
         isSceneReady,
         overlayVisibility.nadir,
@@ -663,7 +679,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
 
     useGroundTrack(
         sceneRef,
-        selectedSatellite || null,
+        overlaySatellite,
         sceneTimeMsRef,
         clockEpoch,
         displayTime,
@@ -674,7 +690,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     const { updateSelectedTrail } = useSelectedTrail(
         sceneContext,
         satelliteContext,
-        selectedSatellite || null,
+        overlaySatellite,
         clockEpoch,
         overlayHostRef,
         isSceneReady,
@@ -689,6 +705,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         sceneContext,
         satelliteContext,
         radarLabelSourceRef,
+        satelliteLayerVisible,
     );
     const updateHoverNameLabelRef = useRef(updateHoverNameLabel);
     useEffect(() => {
@@ -699,7 +716,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         sceneContext,
         satelliteContext,
         selectedSatellite || null,
-        overlayVisibility.orbit,
+        overlayVisibility.orbit && satelliteLayerVisible,
         focusRequestId,
         cameraOrbitMode,
         focusFlightUntilMsRef,
@@ -852,6 +869,7 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         handleEarthClick,
         selectedSatellite?.noradId ?? null,
         handleCelestialClick,
+        satelliteLayerVisible,
     );
 
     useEffect(() => {
@@ -865,6 +883,14 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
     useEffect(() => {
         onFindPassesReady?.(openPassesForSatellite);
     }, [openPassesForSatellite, onFindPassesReady]);
+
+    const requestHomeLocation = useCallback(() => {
+        void handleFocusHome();
+    }, [handleFocusHome]);
+
+    useEffect(() => {
+        onRequestHomeLocationReady?.(requestHomeLocation);
+    }, [requestHomeLocation, onRequestHomeLocationReady]);
 
     useEffect(() => {
         onHomePositionChange?.(homePosition);
@@ -1126,15 +1152,12 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
         onMapReady?.();
     }, [isSceneReady, listStatus, onMapReady]);
 
-    const openCompactSheet = useCallback((sheetId: CompactSheetId, isOpen: boolean) => {
-        setCompactSheet(isOpen ? sheetId : 'none');
+    const setLayersSheetOpen = useCallback((isOpen: boolean) => {
+        setCompactSheet(isOpen ? 'layers' : 'none');
     }, []);
-    const setDisplaySheetOpen = useCallback((isOpen: boolean) => {
-        openCompactSheet('display', isOpen);
-    }, [openCompactSheet]);
-    const setGroupsSheetOpen = useCallback((isOpen: boolean) => {
-        openCompactSheet('groups', isOpen);
-    }, [openCompactSheet]);
+    const closeCompactSheet = useCallback(() => {
+        setCompactSheet('none');
+    }, []);
 
     // A new selection is the user asking for the satellite card, which owns the
     // same slot, so whichever sheet is open yields it.
@@ -1248,19 +1271,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                         label={povIndicatorLabel}
                         writerRef={povIndicatorWriterRef}
                     />
-                    <div
-                        style={{
-                            position: 'absolute',
-                            top: hudOffsetTopCss(CELESTIAL_SEARCH_TOP_PX),
-                            right: hudOffsetLeftCss(CELESTIAL_SEARCH_RIGHT_PX),
-                            zIndex: HUD_STACK.WATERMARK_Z_INDEX,
-                        }}
-                    >
-                        <CelestialSearchPanel
-                            selectedTarget={celestialTarget}
-                            onSelect={selectCelestialTarget}
-                        />
-                    </div>
                 </>
             )}
 
@@ -1268,12 +1278,6 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 hudRootRef={hudRootRef}
                 isCompact={isCompact}
                 buttonSizePx={buttonSizePx}
-                earthLayer={earthLayer}
-                borderMode={borderMode}
-                wireframeEnabled={wireframeEnabled}
-                onEarthLayerChange={setEarthLayer}
-                onBorderModeChange={setBorderMode}
-                onWireframeChange={setWireframeEnabled}
                 onResetCamera={handleResetCamera}
                 isEarthFocusActive={isEarthFocusActive}
                 onFocusHome={handleFocusHome}
@@ -1319,21 +1323,11 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                     }
                     void toggleCamera();
                 }}
-                allOrbitsEnabled={allOrbitsEnabled}
-                onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}
-                starsEnabled={starsEnabled}
-                starLimitingMagnitude={starLimitingMagnitude}
-                canShowStars={isSkyInteriorView}
-                onStarsToggle={() => setStarsEnabled((enabled) => !enabled)}
-                onStarLimitingMagnitudeChange={setStarLimitingMagnitude}
-                isDisplaySheetOpen={compactSheet === 'display'}
-                onDisplaySheetOpenChange={setDisplaySheetOpen}
+                onCloseCompactSheet={closeCompactSheet}
                 activeToolId={activeToolId}
                 onToolSelect={(toolId) => {
                     activateTool(toolId);
                 }}
-                colorMode={satelliteColorMode}
-                onColorModeChange={setSatelliteColorMode}
             />
 
             {activeToolId === 'radar' && (
@@ -1369,21 +1363,41 @@ const ThreeScene: React.FC<ThreeSceneProps> = ({
                 onClose={() => activateTool('passes')}
             />
 
-            <SatelliteGroupSidebar
+            <LayersDock
+                hudRootRef={hudRootRef}
+                isCompactSheetOpen={compactSheet === 'layers'}
+                onCompactSheetOpenChange={setLayersSheetOpen}
+                earthLayer={earthLayer}
+                borderMode={borderMode}
+                wireframeEnabled={wireframeEnabled}
+                onEarthLayerChange={setEarthLayer}
+                onBorderModeChange={setBorderMode}
+                onWireframeChange={setWireframeEnabled}
+                satelliteLayerVisible={satelliteLayerVisible}
+                onSatelliteLayerVisibleChange={setSatelliteLayerVisible}
+                colorMode={satelliteColorMode}
+                onColorModeChange={setSatelliteColorMode}
+                allOrbitsEnabled={allOrbitsEnabled}
+                onAllOrbitsToggle={() => setAllOrbitsEnabled((enabled) => !enabled)}
                 activeGroups={activeGroups}
                 onToggleGroup={toggleGroup}
-                listStatus={listStatus}
-                satelliteCount={filteredSatellites.length}
-                onRetryFetch={() => setListFetchNonce((nonce) => nonce + 1)}
+                onSetGroups={onActiveGroupsChange}
                 groups={satelliteGroups}
                 groupsStatus={groupsStatus}
                 onRetryGroups={() => setGroupsFetchNonce((nonce) => nonce + 1)}
-                onSetGroups={onActiveGroupsChange}
-                hudRootRef={hudRootRef}
-                colorMode={satelliteColorMode}
+                listStatus={listStatus}
+                satelliteCount={filteredSatellites.length}
+                onRetryFetch={() => setListFetchNonce((nonce) => nonce + 1)}
                 groupLegendRows={groupLegendRows}
-                isCompactSheetOpen={compactSheet === 'groups'}
-                onCompactSheetOpenChange={setGroupsSheetOpen}
+                skyLayerVisible={skyLayerVisible}
+                onSkyLayerVisibleChange={setSkyLayerVisible}
+                starsEnabled={starsEnabled}
+                onStarsToggle={() => setStarsEnabled((enabled) => !enabled)}
+                starLimitingMagnitude={starLimitingMagnitude}
+                onStarLimitingMagnitudeChange={setStarLimitingMagnitude}
+                povGridVisible={povGridVisible}
+                onPovGridVisibleChange={setPovGridVisible}
+                isPovActive={isSkyInteriorView}
             />
 
             <Clock

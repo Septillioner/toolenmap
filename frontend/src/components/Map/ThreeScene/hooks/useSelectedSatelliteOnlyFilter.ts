@@ -2,9 +2,9 @@ import { createContext, useContext } from 'react';
 
 /**
  * Display filter that constrains the displayed satellite set to the selected
- * satellite. Published through context because the Display panel is rendered
- * deep inside the toolbar while the state has to reach the LOD drive in
- * ThreeScene; the alternative was threading four props through MapToolbar.
+ * satellite. Published through context because the Layers panel is rendered
+ * deep inside the dock while the state has to reach the LOD drive in
+ * ThreeScene; the alternative was threading four props through the dock shell.
  */
 export interface SelectedSatelliteOnlyFilter {
     isEnabled: boolean;

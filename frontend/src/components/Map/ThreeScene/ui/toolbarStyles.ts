@@ -240,7 +240,9 @@ export const HUD_DOCK = {
     TAB_GAP_PX: 6,
     TAB_PADDING_Y_PX: 8,
     TAB_PADDING_X_PX: 4,
-    PANEL_WIDTH_OPEN_PX: 240,
+    // Wide enough for the merged Layers panel: the group taxonomy indents three
+    // levels deep and the Earth/Satellites option rows are two chips wide.
+    PANEL_WIDTH_OPEN_PX: 300,
     PANEL_WIDTH_CLOSED_PX: 0,
     TITLE_SIZE_PX: HUD_FONT.BODY_SIZE_PX,
     TITLE_WEIGHT: 500,
@@ -313,9 +315,6 @@ export const HUD_SEARCH = {
     ROW_PADDING_X_PX: 8,
     META_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
     META_GAP_PX: 6,
-    ACTION_HEIGHT_PX: 24,
-    ACTION_PADDING_X_PX: 8,
-    ACTION_FONT_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
 } as const;
 
 export const HUD_POV_CROSSHAIR = {
@@ -623,16 +622,33 @@ export const HUD_SECTION_HEADER = {
     MARGIN_BOTTOM_PX: 6,
 } as const;
 
-/** Single consolidated Display panel (earth, borders, grid, colors, orbits). */
-export const HUD_DISPLAY_PANEL = {
+/** Sectioned dropup anchored above a toolbar trigger (the Map menu). */
+export const HUD_MENU_PANEL = {
     WIDTH_PX: 300,
-    /**
-     * Five sections no longer fit the space above the toolbar strip on a short
-     * window, so the dropup clamps to the remaining height and scrolls.
-     */
-    MAX_HEIGHT_PX: 420,
     SECTION_GAP_PX: HUD_SURFACE.SECTION_GAP_PX,
     OPTION_GAP_PX: DROPUP.GAP_PX,
+} as const;
+
+/**
+ * Single Layers surface (Earth / Satellites / Sky). Replaces the former Display
+ * dropup and the standalone satellite group dock.
+ */
+export const HUD_LAYERS = {
+    SECTION_GAP_PX: HUD_SURFACE.SECTION_GAP_PX,
+    OPTION_GAP_PX: DROPUP.GAP_PX,
+    PADDING_PX: DROPUP.PADDING_PX * 2,
+    HEADER_GAP_PX: 8,
+    HEADER_PADDING_Y_PX: 6,
+    HEADER_PADDING_X_PX: 8,
+    HEADER_RADIUS_PX: DROPUP.BUTTON_RADIUS_PX,
+    ICON_SIZE_PX: 14,
+    CHEVRON_SIZE_PX: 12,
+    EYE_SIZE_PX: 14,
+    BODY_GAP_PX: HUD_SURFACE.SECTION_GAP_PX,
+    BODY_PADDING_TOP_PX: 8,
+    /** Keeps the group taxonomy from pushing the Sky section off the panel. */
+    GROUP_LIST_MAX_HEIGHT_PX: 280,
+    SUB_LABEL_SIZE_PX: HUD_FONT.SMALL_SIZE_PX,
 } as const;
 
 export const HUD_TABS = {

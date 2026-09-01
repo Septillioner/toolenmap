@@ -324,6 +324,12 @@ export interface PovEnvironment {
      * the observer's bearing reference in both states.
      */
     setGroundFillVisible: (visible: boolean) => void;
+    /**
+     * Sky layer master switch. Only the graticule, the horizon line and their
+     * labels answer to it: the depth occluder keeps hiding whatever is below
+     * the horizon whether or not the observer wants to see the grid.
+     */
+    setGridVisible: (visible: boolean) => void;
     dispose: () => void;
 }
 
@@ -368,6 +374,13 @@ export const createPovEnvironment = (): PovEnvironment => {
         group,
         setGroundFillVisible: (visible) => {
             groundFill.visible = visible;
+        },
+        setGridVisible: (visible) => {
+            grid.visible = visible;
+            horizon.visible = visible;
+            for (const label of labels) {
+                label.visible = visible;
+            }
         },
         dispose: () => {
             group.removeFromParent();

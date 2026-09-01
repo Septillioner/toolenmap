@@ -82,10 +82,12 @@ const starLabelForSlot = (catalog: StarCatalog, slot: number): string => {
 };
 
 /**
- * Owns the star catalog, the POV star field and the single celestial target.
+ * Owns the star catalog and the POV star field, and renders whichever celestial
+ * target the app has selected. The target itself is controlled from above so
+ * one place arbitrates between a satellite target and a sky target.
  *
  * The heavy data (119k stars) never enters React state: it lives in typed
- * arrays behind a ref, and only the small status/selection values re-render.
+ * arrays behind a ref, and only the small status values re-render.
  */
 export const useCelestialSky = (
     { sceneRef, cameraRef, rendererRef }: SceneContext,
@@ -95,10 +97,11 @@ export const useCelestialSky = (
     observer: ObserverLocation | null,
     starsEnabled: boolean,
     limitingMagnitude: number,
+    celestialTarget: CelestialTarget | null,
+    onCelestialTargetChange: (target: CelestialTarget | null) => void,
 ) => {
     const [catalogStatus, setCatalogStatus] = useState<StarCatalogStatus>('idle');
     const [catalogRetryNonce, setCatalogRetryNonce] = useState(0);
-    const [celestialTarget, setCelestialTarget] = useState<CelestialTarget | null>(null);
 
     const catalogRef = useRef<StarCatalog | null>(null);
     const starFieldRef = useRef<StarField | null>(null);
@@ -365,9 +368,13 @@ export const useCelestialSky = (
         starField.updateStarField(date, camera.position);
     }, [cameraRef, skyInteriorViewRef]);
 
+    // Picking the active target again deselects it, so a stray click in the sky
+    // is undone the same way it was made.
     const selectCelestialTarget = useCallback((target: CelestialTarget | null) => {
-        setCelestialTarget((current) => (isSameCelestialTarget(current, target) ? null : target));
-    }, []);
+        onCelestialTargetChange(
+            isSameCelestialTarget(targetRef.current, target) ? null : target,
+        );
+    }, [onCelestialTargetChange]);
 
     const retryCatalog = useCallback(() => {
         setCatalogRetryNonce((nonce) => nonce + 1);
@@ -376,8 +383,6 @@ export const useCelestialSky = (
     return {
         catalogStatus,
         catalogRef,
-        celestialTarget,
-        setCelestialTarget,
         selectCelestialTarget,
         pickCelestialTarget,
         readCelestialFixRef,

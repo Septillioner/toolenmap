@@ -5,7 +5,7 @@ import HudSectionHeader from './HudSectionHeader';
 import {
     DROPUP,
     HUD_COLORS,
-    HUD_DISPLAY_PANEL,
+    HUD_MENU_PANEL,
     dropupAboveTriggerStyle,
     dropupButtonStyle,
     hudPanelMaxWidthCss,
@@ -22,7 +22,7 @@ const optionRowStyle: React.CSSProperties = {
     display: 'flex',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: `${HUD_DISPLAY_PANEL.OPTION_GAP_PX}px`,
+    gap: `${HUD_MENU_PANEL.OPTION_GAP_PX}px`,
 };
 
 export interface MapMenuLabels {
@@ -89,10 +89,10 @@ const MapMenuDropup: React.FC<MapMenuDropupProps> = ({
                 flexDirection: 'column',
                 alignItems: 'stretch',
                 flexWrap: 'nowrap',
-                gap: `${HUD_DISPLAY_PANEL.SECTION_GAP_PX}px`,
+                gap: `${HUD_MENU_PANEL.SECTION_GAP_PX}px`,
                 padding: `${DROPUP.PADDING_PX * 2}px`,
-                width: hudPanelMaxWidthCss(HUD_DISPLAY_PANEL.WIDTH_PX),
-                maxWidth: hudPanelMaxWidthCss(HUD_DISPLAY_PANEL.WIDTH_PX),
+                width: hudPanelMaxWidthCss(HUD_MENU_PANEL.WIDTH_PX),
+                maxWidth: hudPanelMaxWidthCss(HUD_MENU_PANEL.WIDTH_PX),
                 color: HUD_COLORS.TEXT,
             }}
         >

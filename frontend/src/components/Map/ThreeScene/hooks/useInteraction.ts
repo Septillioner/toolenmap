@@ -172,6 +172,8 @@ export const useInteraction = (
      * true means the click was consumed and must not fall through to the Earth.
      */
     onCelestialClick?: (ndcX: number, ndcY: number) => boolean,
+    /** Hidden satellites are not click or hover targets. */
+    areSatellitesPickable: boolean = true,
 ) => {
     const mouseRef = useRef(new THREE.Vector2(-1, -1));
     const clickNdcRef = useRef(new THREE.Vector2());
@@ -190,6 +192,7 @@ export const useInteraction = (
     const onEarthClickRef = useRef(onEarthClick);
     const onCelestialClickRef = useRef(onCelestialClick);
     const selectedNoradIdRef = useRef(selectedNoradId);
+    const areSatellitesPickableRef = useRef(areSatellitesPickable);
 
     useEffect(() => {
         if (indexedSatellitesRef.current !== satellites) {
@@ -205,6 +208,7 @@ export const useInteraction = (
         onEarthClickRef.current = onEarthClick;
         onCelestialClickRef.current = onCelestialClick;
         selectedNoradIdRef.current = selectedNoradId;
+        areSatellitesPickableRef.current = areSatellitesPickable;
     });
 
     useEffect(() => {
@@ -271,7 +275,7 @@ export const useInteraction = (
 
             const mouseVec = canvasNdcFromEvent(event, domElement, clickNdcRef.current);
 
-            const picked = pickSatelliteIndex(
+            const picked = areSatellitesPickableRef.current && pickSatelliteIndex(
                 mouseVec,
                 cameraRef.current,
                 satelliteMeshRef.current,
@@ -344,7 +348,11 @@ export const useInteraction = (
                 return;
             }
 
-            if (Math.abs(mouseRef.current.x) > 1 || Math.abs(mouseRef.current.y) > 1) {
+            if (
+                !areSatellitesPickableRef.current
+                || Math.abs(mouseRef.current.x) > 1
+                || Math.abs(mouseRef.current.y) > 1
+            ) {
                 clearHover();
                 return;
             }

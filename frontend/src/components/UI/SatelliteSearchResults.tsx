@@ -22,9 +22,7 @@ const UNKNOWN_GROUP_LABEL = 'Unknown group';
 const IN_VIEW_LABEL = 'In active groups';
 const OUT_OF_VIEW_LABEL = 'Not loaded';
 const META_SEPARATOR = '\u00b7';
-const SELECT_LABEL = 'Select';
-const FOCUS_LABEL = 'Focus';
-const FIND_PASSES_LABEL = 'Find passes';
+const SELECT_TITLE_PREFIX = 'Select';
 
 /** Same LEO/MEO/GEO/HEO banding the altitude colour mode uses. */
 const REGIME_LABEL: Record<OrbitalRegime, string> = {
@@ -46,20 +44,20 @@ const altitudeClassLabel = (satellite: Satellite): string | null => {
     return `${REGIME_LABEL[regime]} ${Math.round(altitudeKm).toLocaleString()} km`;
 };
 
-const rowActionStyle: React.CSSProperties = {
-    height: `${HUD_SEARCH.ACTION_HEIGHT_PX}px`,
-    minHeight: `${HUD_SEARCH.ACTION_HEIGHT_PX}px`,
-    padding: `0 ${HUD_SEARCH.ACTION_PADDING_X_PX}px`,
-    borderRadius: `${HUD_SEARCH.ACTION_HEIGHT_PX / 2}px`,
-    border: `1px solid ${HUD_COLORS.BORDER}`,
+const rowButtonStyle: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: `${HUD_SEARCH.ROW_GAP_PX}px`,
+    width: '100%',
+    padding: `${HUD_SEARCH.ROW_PADDING_Y_PX}px ${HUD_SEARCH.ROW_PADDING_X_PX}px`,
+    minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
     background: 'transparent',
-    color: HUD_COLORS.ACCENT,
-    cursor: 'pointer',
+    border: 'none',
+    color: 'inherit',
     fontFamily: HUD_FONT.FAMILY,
-    fontSize: `${HUD_SEARCH.ACTION_FONT_SIZE_PX}px`,
-    fontWeight: 600,
+    textAlign: 'left',
+    cursor: 'pointer',
     outline: 'none',
-    whiteSpace: 'nowrap',
     touchAction: 'manipulation',
 };
 
@@ -68,17 +66,17 @@ interface SatelliteSearchResultsProps {
     selectedNoradId: number | null;
     activeGroups: readonly string[];
     onSelect: (satellite: Satellite) => void;
-    onFocus: (satellite: Satellite) => void;
-    onFindPasses?: (satellite: Satellite) => void;
 }
 
+/**
+ * Result rows are a single primary action. Focus and Find passes act on the
+ * current selection, so they live on the satellite card the row opens.
+ */
 const SatelliteSearchResults: React.FC<SatelliteSearchResultsProps> = ({
     results,
     selectedNoradId,
     activeGroups,
     onSelect,
-    onFocus,
-    onFindPasses,
 }) => {
     const activeCelestrakIds = mapUiGroupIdsToCelestrak([...activeGroups]);
     const isAllActive = activeCelestrakIds.includes(CELESTRAK_GROUP_ALL);
@@ -94,14 +92,15 @@ const SatelliteSearchResults: React.FC<SatelliteSearchResultsProps> = ({
                     <li
                         key={satellite.noradId ?? satellite.id}
                         className={`search-result-row${satellite.noradId === selectedNoradId ? ' is-selected' : ''}`}
-                        style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: `${HUD_SEARCH.ROW_GAP_PX}px`,
-                            padding: `${HUD_SEARCH.ROW_PADDING_Y_PX}px ${HUD_SEARCH.ROW_PADDING_X_PX}px`,
-                            minHeight: `${HUD_MOBILE.MIN_HIT_TARGET_PX}px`,
-                        }}
+                        style={{ padding: 0 }}
                     >
+                        <button
+                            type="button"
+                            className={HUD_FOCUSABLE_CLASS}
+                            title={`${SELECT_TITLE_PREFIX} ${satellite.name}`}
+                            onClick={() => onSelect(satellite)}
+                            style={rowButtonStyle}
+                        >
                         <div className="search-result-name">{satellite.name}</div>
 
                         <div
@@ -132,46 +131,7 @@ const SatelliteSearchResults: React.FC<SatelliteSearchResultsProps> = ({
                                 {isInActiveGroups ? IN_VIEW_LABEL : OUT_OF_VIEW_LABEL}
                             </span>
                         </div>
-
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                gap: `${HUD_SEARCH.META_GAP_PX}px`,
-                            }}
-                        >
-                            <button
-                                type="button"
-                                className={HUD_FOCUSABLE_CLASS}
-                                onClick={() => onSelect(satellite)}
-                                style={rowActionStyle}
-                            >
-                                {SELECT_LABEL}
-                            </button>
-                            <button
-                                type="button"
-                                className={HUD_FOCUSABLE_CLASS}
-                                disabled={!isInActiveGroups}
-                                onClick={() => onFocus(satellite)}
-                                style={{
-                                    ...rowActionStyle,
-                                    color: isInActiveGroups ? HUD_COLORS.ACCENT : HUD_COLORS.TEXT_DIM,
-                                    cursor: isInActiveGroups ? 'pointer' : 'not-allowed',
-                                }}
-                            >
-                                {FOCUS_LABEL}
-                            </button>
-                            {onFindPasses && (
-                                <button
-                                    type="button"
-                                    className={HUD_FOCUSABLE_CLASS}
-                                    onClick={() => onFindPasses(satellite)}
-                                    style={rowActionStyle}
-                                >
-                                    {FIND_PASSES_LABEL}
-                                </button>
-                            )}
-                        </div>
+                        </button>
                     </li>
                 );
             })}

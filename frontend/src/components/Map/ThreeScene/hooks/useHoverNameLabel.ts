@@ -539,6 +539,8 @@ export const useHoverNameLabel = (
     { sceneRef, cameraRef }: SceneContext,
     { satellitePositionsRef, satelliteDataRef }: SatelliteContext,
     radarLabelSourceRef?: React.MutableRefObject<RadarLabelSource>,
+    /** Names belong to the satellites layer and fade out with it. */
+    areLabelsVisible: boolean = true,
 ) => {
     const slotsRef = useRef<LabelSlot[]>([]);
     const lastFadeAtMsRef = useRef<number | null>(null);
@@ -554,6 +556,11 @@ export const useHoverNameLabel = (
     const lastScanAtMsRef = useRef(0);
     const scannedDataRef = useRef<SatelliteEntry[] | null>(null);
     const isSuppressedRef = useRef(false);
+    const areLabelsVisibleRef = useRef(areLabelsVisible);
+
+    useEffect(() => {
+        areLabelsVisibleRef.current = areLabelsVisible;
+    }, [areLabelsVisible]);
 
     useEffect(() => {
         if (!sceneRef.current) {
@@ -613,7 +620,8 @@ export const useHoverNameLabel = (
         );
         isSuppressedRef.current = isSuppressed;
 
-        const hasScannableFrame = positions !== null
+        const hasScannableFrame = areLabelsVisibleRef.current
+            && positions !== null
             && data.length > 0
             && canvasWidthPx >= MIN_CANVAS_SIZE_PX
             && canvasHeightPx >= MIN_CANVAS_SIZE_PX;
