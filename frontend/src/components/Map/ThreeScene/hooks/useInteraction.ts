@@ -10,10 +10,11 @@ import {
 } from '../earth/sphereGeometryCoords';
 
 const HOVER_CHECK_INTERVAL_MS = 100;
-const SINGLE_CLICK_DETAIL = 1;
 const MIN_CANVAS_HEIGHT_PX = 1;
 const PERSPECTIVE_FRUSTUM_HEIGHT_FACTOR = 2;
 const HALF_FOV = 0.5;
+const POINTER_PRIMARY_BUTTON = 0;
+const NDC_LIMIT = 1;
 // Three.js defaults Line.threshold to 1; on a unit-radius Earth that is the whole globe.
 const LINE_PICK_THRESHOLD = 0.001;
 // Pointer travel that counts as camera orbit, not a satellite/earth click.
@@ -94,7 +95,7 @@ const satelliteIsNearerThanEarth = (
 };
 
 const canvasNdcFromEvent = (
-    event: MouseEvent,
+    event: Pick<PointerEvent, 'clientX' | 'clientY'>,
     domElement: HTMLElement,
     target: THREE.Vector2,
 ): THREE.Vector2 => {
@@ -266,14 +267,20 @@ export const useInteraction = (
             onSatelliteHoverRef.current?.(null);
         };
 
-        const onCanvasClick = (event: MouseEvent) => {
-            if (didDragRef.current) {
-                didDragRef.current = false;
+        /**
+         * POV look calls preventDefault() on pointerdown so the browser never
+         * synthesizes a click. Pick on the matching pointerup instead: a tap
+         * still selects, a look-drag still does not.
+         */
+        const pickFromPointer = (event: PointerEvent) => {
+            if (!cameraRef.current || !satelliteMeshRef.current || !satelliteDataRef.current || !sceneRef.current) {
                 return;
             }
-            if (!cameraRef.current || !satelliteMeshRef.current || !satelliteDataRef.current || !sceneRef.current) return;
 
             const mouseVec = canvasNdcFromEvent(event, domElement, clickNdcRef.current);
+            if (Math.abs(mouseVec.x) > NDC_LIMIT || Math.abs(mouseVec.y) > NDC_LIMIT) {
+                return;
+            }
 
             const picked = areSatellitesPickableRef.current && pickSatelliteIndex(
                 mouseVec,
@@ -297,18 +304,20 @@ export const useInteraction = (
             }
 
             // Satellites are the nearer, more specific target, so the sky only
-            // gets the click once they have passed on it.
+            // gets the tap once they have passed on it.
             if (onCelestialClickRef.current?.(mouseVec.x, mouseVec.y)) {
                 return;
             }
 
-            // Native dblclick also fires click with detail=2; lat/lng is single-click only.
-            if (onEarthClickRef.current && event.detail === SINGLE_CLICK_DETAIL && earthHit) {
+            if (onEarthClickRef.current && earthHit) {
                 onEarthClickRef.current(geodeticFromEarthHit(earthHit));
             }
         };
 
         const onPointerDown = (event: PointerEvent) => {
+            if (event.button !== POINTER_PRIMARY_BUTTON) {
+                return;
+            }
             pointerDownRef.current = true;
             didDragRef.current = false;
             pointerDownClientXRef.current = event.clientX;
@@ -332,12 +341,23 @@ export const useInteraction = (
             }
         };
 
-        const onPointerUp = (event: PointerEvent) => {
+        const endPointer = () => {
             pointerDownRef.current = false;
-            // Click only fires if both down and up land on the canvas; otherwise drop the drag flag.
-            if (event.target !== domElement) {
-                didDragRef.current = false;
+            didDragRef.current = false;
+        };
+
+        const onPointerUp = (event: PointerEvent) => {
+            const wasPressed = pointerDownRef.current;
+            const wasDrag = didDragRef.current;
+            endPointer();
+            if (event.button !== POINTER_PRIMARY_BUTTON || !wasPressed || wasDrag) {
+                return;
             }
+            pickFromPointer(event);
+        };
+
+        const onPointerCancel = () => {
+            endPointer();
         };
 
         const checkHover = () => {
@@ -401,18 +421,16 @@ export const useInteraction = (
 
         const intervalId = setInterval(checkHover, HOVER_CHECK_INTERVAL_MS);
 
-        domElement.addEventListener('click', onCanvasClick);
         domElement.addEventListener('pointerdown', onPointerDown);
         domElement.addEventListener('pointermove', onPointerMove);
         window.addEventListener('pointerup', onPointerUp);
-        window.addEventListener('pointercancel', onPointerUp);
+        window.addEventListener('pointercancel', onPointerCancel);
 
         return () => {
-            domElement.removeEventListener('click', onCanvasClick);
             domElement.removeEventListener('pointerdown', onPointerDown);
             domElement.removeEventListener('pointermove', onPointerMove);
             window.removeEventListener('pointerup', onPointerUp);
-            window.removeEventListener('pointercancel', onPointerUp);
+            window.removeEventListener('pointercancel', onPointerCancel);
             clearInterval(intervalId);
         };
     }, [rendererRef, sceneRef, cameraRef, satelliteMeshRef, satellitePositionsRef, satelliteDataRef]);
