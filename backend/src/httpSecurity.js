@@ -58,6 +58,8 @@ function applyHttpSecurity(app) {
     const allowedOrigins = parseCorsOrigins(process.env.CORS_ORIGINS);
     if (allowedOrigins.length === 0) {
         // Same-origin proxy: do not reflect arbitrary Origin headers.
+        // Capacitor WebViews (https://localhost / capacitor://localhost) need an
+        // explicit CORS_ORIGINS allowlist when the API is on a separate host.
         app.use(cors({ origin: false }));
     } else {
         const allowedSet = new Set(allowedOrigins);

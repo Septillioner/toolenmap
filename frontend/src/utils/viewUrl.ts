@@ -10,6 +10,7 @@ import {
 import { ACTIVE_TOOL_IDS, type ToolId } from '../components/Map/ThreeScene/tools/types';
 import { CONFIG } from '../config';
 import { copyDebugQueryParams } from '../debugQuery';
+import { buildPublicHref } from './publicSiteUrl';
 
 export const VIEW_QUERY_SAT = 'sat';
 export const VIEW_QUERY_GROUPS = 'groups';
@@ -228,10 +229,12 @@ export const serializeShareableView = (state: ShareableViewState): string => {
 };
 
 export const shareableViewHref = (state: ShareableViewState): string => {
-    const url = new URL(window.location.href);
     const search = serializeShareableView(state);
-    url.search = search.startsWith('?') ? search.slice(1) : search;
-    return url.toString();
+    return buildPublicHref(
+        window.location.pathname,
+        search,
+        window.location.hash,
+    );
 };
 
 export const shareableViewPath = (state: ShareableViewState): string =>

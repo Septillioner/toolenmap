@@ -1,6 +1,7 @@
 import { CONFIG } from '../config';
 import { getGeoIp } from '../services/api';
 import type { ObserverSource } from '../components/Map/ThreeScene/tools/types';
+import { isNativePlatform } from './nativePlatform';
 
 export const OBSERVER_COORD_DECIMALS = 4;
 
@@ -17,6 +18,44 @@ export interface ObserverCoordinates {
 const isFiniteNumber = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value);
 
+const toObserverCoordinates = (
+    latitude: number,
+    longitude: number,
+    altitude: number | null | undefined,
+): ObserverCoordinates => ({
+    lat: latitude,
+    lng: longitude,
+    altM: isFiniteNumber(altitude) ? altitude : CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
+    source: 'geolocation',
+});
+
+const readNativeGeolocation = async (): Promise<ObserverCoordinates | null> => {
+    try {
+        const { Geolocation } = await import('@capacitor/geolocation');
+        const permission = await Geolocation.checkPermissions();
+        let status = permission.location;
+        if (status === 'prompt' || status === 'prompt-with-rationale') {
+            const requested = await Geolocation.requestPermissions();
+            status = requested.location;
+        }
+        if (status !== 'granted') {
+            return null;
+        }
+        const position = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: CONFIG.TOOLS.GEOLOCATION_ENABLE_HIGH_ACCURACY,
+            timeout: CONFIG.TOOLS.GEOLOCATION_TIMEOUT_MS,
+            maximumAge: CONFIG.TOOLS.GEOLOCATION_MAXIMUM_AGE_MS,
+        });
+        return toObserverCoordinates(
+            position.coords.latitude,
+            position.coords.longitude,
+            position.coords.altitude,
+        );
+    } catch {
+        return null;
+    }
+};
+
 const readBrowserGeolocation = (): Promise<ObserverCoordinates | null> => {
     if (typeof window !== 'undefined' && !window.isSecureContext) {
         // HTTP / insecure context: skip geolocation timeout and fall through to GeoIP.
@@ -29,13 +68,11 @@ const readBrowserGeolocation = (): Promise<ObserverCoordinates | null> => {
     return new Promise((resolve) => {
         navigator.geolocation.getCurrentPosition(
             (position) => {
-                const altitude = position.coords.altitude;
-                resolve({
-                    lat: position.coords.latitude,
-                    lng: position.coords.longitude,
-                    altM: isFiniteNumber(altitude) ? altitude : CONFIG.TOOLS.DEFAULT_OBSERVER_ALT_M,
-                    source: 'geolocation',
-                });
+                resolve(toObserverCoordinates(
+                    position.coords.latitude,
+                    position.coords.longitude,
+                    position.coords.altitude,
+                ));
             },
             () => {
                 resolve(null);
@@ -47,6 +84,16 @@ const readBrowserGeolocation = (): Promise<ObserverCoordinates | null> => {
             },
         );
     });
+};
+
+const readDeviceGeolocation = async (): Promise<ObserverCoordinates | null> => {
+    if (isNativePlatform()) {
+        const fromNative = await readNativeGeolocation();
+        if (fromNative) {
+            return fromNative;
+        }
+    }
+    return readBrowserGeolocation();
 };
 
 const readGeoIpLocation = async (): Promise<ObserverCoordinates | null> => {
@@ -68,9 +115,9 @@ const readGeoIpLocation = async (): Promise<ObserverCoordinates | null> => {
 };
 
 export const requestObserverCoordinates = async (): Promise<ObserverCoordinates | null> => {
-    const fromBrowser = await readBrowserGeolocation();
-    if (fromBrowser) {
-        return fromBrowser;
+    const fromDevice = await readDeviceGeolocation();
+    if (fromDevice) {
+        return fromDevice;
     }
     return readGeoIpLocation();
 };

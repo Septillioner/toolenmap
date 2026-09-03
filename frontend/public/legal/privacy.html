@@ -24,13 +24,25 @@
   </head>
   <body>
     <h1>Privacy</h1>
-    <p>ToolenMap is a browser-based satellite map. This page describes what location-related data the app may use.</p>
-
-    <h2>Browser location</h2>
     <p>
-      Home and Set as My Location may request your device location through the browser Geolocation API.
-      That request runs only after you trigger it (a user gesture). The coordinates stay in your browser session
+      ToolenMap is a satellite map available as a website and as a native app (Capacitor WebView on Android / iOS).
+      This page describes what location-related and device data the app may use.
+    </p>
+
+    <h2>Device location</h2>
+    <p>
+      Home and Set as My Location may request your device location through the browser Geolocation API
+      or, in the native app, the platform location permission
+      (Android fine location / iOS “When In Use”).
+      That request runs only after you trigger it (a user gesture). The coordinates stay in the current session
       for map tools (observer / radar). They are not written into shareable view URLs.
+    </p>
+
+    <h2>Camera and motion</h2>
+    <p>
+      Observer POV can optionally use the device camera (environment-facing) and device orientation / gyro
+      to aim the sky view. Both require an explicit toggle and the matching OS permission.
+      Camera frames are rendered locally in the app session and are not uploaded.
     </p>
 
     <h2>IP-based approximate location</h2>

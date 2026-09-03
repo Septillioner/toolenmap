@@ -46,6 +46,22 @@ panel/dist/
 panel/.env
 .cursor/
 
+# Capacitor / native build artifacts (source projects under frontend/android|ios are tracked)
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/local.properties
+frontend/android/captures/
+frontend/android/.idea/
+frontend/ios/App/Pods/
+frontend/ios/App/Podfile.lock
+frontend/ios/DerivedData/
+*.apk
+*.aab
+*.ipa
+*.keystore
+*.jks
+
 # Generated / local databases
 postgres_data/
 *.db

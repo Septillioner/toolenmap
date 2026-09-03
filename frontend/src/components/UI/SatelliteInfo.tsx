@@ -36,6 +36,7 @@ import {
     MISSING_VALUE,
     formatAltitudeKm,
 } from './satelliteCard/satelliteCardParts';
+import { shareOrCopyText } from '../../utils/shareText';
 
 type SatelliteCardTabId = 'overview' | 'passes' | 'orbit' | 'radio' | 'tle';
 
@@ -52,7 +53,9 @@ const TABS_ARIA_LABEL = 'Satellite details';
 const ALTITUDE_LABEL = 'Altitude';
 const COPY_VIEW_LABEL = 'Copy view';
 const COPIED_VIEW_LABEL = 'Copied';
+const SHARED_VIEW_LABEL = 'Shared';
 const COPY_VIEW_FAILED_LABEL = 'Copy failed';
+const SHARE_VIEW_TITLE = 'ToolenMap view';
 const FOCUS_ACTION_LABEL = 'Focus';
 const SET_RADAR_TARGET_LABEL = 'Set radar target';
 const FIND_PASSES_LABEL = 'Find passes';
@@ -102,7 +105,7 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     const { isCompact } = useHudLayout();
     const [activeTab, setActiveTab] = useState<SatelliteCardTabId>('overview');
     const [isSheetExpanded, setIsSheetExpanded] = useState(false);
-    const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+    const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'shared' | 'failed'>('idle');
     const openRadioTab = useCallback(() => setActiveTab('radio'), []);
 
     useEffect(() => {
@@ -131,18 +134,23 @@ const SatelliteInfo: React.FC<SatelliteInfoProps> = ({
     const canFocus = Boolean(onFocus) && isInVisibleGroup;
     const copyViewLabel = copyStatus === 'copied'
         ? COPIED_VIEW_LABEL
-        : copyStatus === 'failed'
-            ? COPY_VIEW_FAILED_LABEL
-            : COPY_VIEW_LABEL;
+        : copyStatus === 'shared'
+            ? SHARED_VIEW_LABEL
+            : copyStatus === 'failed'
+                ? COPY_VIEW_FAILED_LABEL
+                : COPY_VIEW_LABEL;
 
     const copyView = () => {
         if (!viewHref) {
             return;
         }
-        void navigator.clipboard.writeText(viewHref).then(
-            () => setCopyStatus('copied'),
-            () => setCopyStatus('failed'),
-        );
+        void shareOrCopyText({
+            title: SHARE_VIEW_TITLE,
+            text: SHARE_VIEW_TITLE,
+            url: viewHref,
+        }).then((result) => {
+            setCopyStatus(result);
+        });
     };
 
     const header = (

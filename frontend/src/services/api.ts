@@ -3,7 +3,11 @@ import type { RawSatelliteData } from '../types/satellite';
 import type { Transmitter } from '../types/transmitter';
 import type { StarSearchRow } from '../types/celestial';
 
-// Relative /api uses the Vite proxy, so a phone on LAN only needs port 5173.
+/**
+ * Relative /api uses the Vite proxy in web/dev, so a phone on LAN only needs
+ * port 5173. Capacitor native builds (`vite --mode native` / `.env.native`) set
+ * an absolute HTTPS VITE_API_BASE_URL because the WebView has no reverse proxy.
+ */
 const DEFAULT_API_BASE_URL = '/api';
 
 const api = axios.create({
