@@ -139,7 +139,7 @@ These commands build native mode, synchronize the platform project, and open its
 - `shared/` — Catalog limits, binary format constants, and satellite group definitions.
 - `database/` — Reference SQL schema.
 - `deploy/` — Reverse proxy configuration example.
-- `docs/` — Setup, architecture, API, operations, and historical notes.
+- `docs/` — Setup, architecture, API, operations, and development guides.
 - `.github/` — CI and issue / pull request templates.
 
 ## Contributing and security

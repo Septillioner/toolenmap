@@ -14,7 +14,7 @@ Build outputs are `frontend/dist/` and `panel/dist/`. Keep `VITE_API_BASE_URL=/a
 
 Copy the map and panel outputs into the directories configured in [the Nginx example](../deploy/nginx.example.conf). The example uses `/var/www/toolenmap` and the sibling `/var/www/toolenmap-panel` so replacing the map directory does not remove panel files. Configure the real hostname and TLS certificate paths, then validate Nginx configuration before reload.
 
-`pablo.yaml` is the existing LYSEP deployment configuration. Its absolute remote paths refer to existing server directories and are independent of the Git repository name. In particular, its panel target differs from the sibling layout in the Nginx example. Align the selected deployment layout before running it; do not mix the two directory conventions.
+Keep operator-specific deployment settings in an untracked local configuration. Root `pablo.yaml` and `pablo.yml` files are ignored by Git and excluded from the Docker build context. Configure server addresses, SSH identity locations, and absolute deployment paths there. Check that its output directories match your reverse proxy before deploying.
 
 ## Configure the services
 

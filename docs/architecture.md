@@ -51,6 +51,8 @@ Shared limits currently allow 20,000 loaded satellites, 8,000 visible instances,
 
 Three.js initializes WebGPU when supported and falls back to WebGL2. An animation loop advances scene time, updates satellite interpolation and Earth rotation, updates tool overlays, and renders. React owns interface state; frequent visual updates use scene objects and bounded buffers.
 
+The [scene engineering guide](scene-engineering.md) documents coordinate frames, observer camera behavior, picking, and resource lifecycle constraints.
+
 Camera modes support globe navigation, target orbiting, and observer POV. Observer calculations share look-angle helpers so radar, target locking, and HUD coordinates use a consistent frame. Radar uses local Euclidean range and can include satellites below the observer horizon; its list is not a visibility forecast.
 
 Earth layers and border assets load on demand. All-visible orbit lines are batched and capped. See [performance](performance.md) for budgets and profiling.

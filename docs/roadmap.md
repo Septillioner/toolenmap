@@ -7,11 +7,12 @@ This document tracks known follow-ups. Items are not release commitments and sho
 - [ ] Investigate observer POV zoom behavior on desktop and touch devices.
 - [ ] Reproduce reported crosshair and satellite-locking issues in POV; capture expected and actual behavior before changing camera math.
 
-These issues originate in the former `FUTURE_TODO.md` notes; they have not been independently reproduced during the documentation work.
+Reproduce these reports on the affected platform before choosing a fix.
 
 ## Release preparation
 
 - [ ] Record licenses and provenance for Earth textures and country-outline data.
+- [ ] Review dependency security advisories and validate applicable upgrades before a production release.
 - [ ] Complete target-device native build and signing checks.
 - [ ] Align the selected deployment configuration with the actual panel output directory.
 - [ ] Validate database restoration and catalog freshness monitoring in the deployment environment.

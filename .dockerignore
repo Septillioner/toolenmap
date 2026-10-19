@@ -6,6 +6,9 @@
 frontend
 panel
 postgres_data
-database_generator
 **/*.md
 pablo.yaml
+pablo.yml
+tmp_*
+probe_*
+.scratch

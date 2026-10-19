@@ -18,6 +18,7 @@ Set up a local map, understand the system, or prepare a deployment.
 | --- | --- |
 | [API reference](api.md) | Catalog queries, administration routes, caching, and request limits |
 | [Performance](performance.md) | Rendering budgets, developer tools, and measurement procedures |
+| [Scene engineering](scene-engineering.md) | Coordinate frames, observer POV, interaction, and renderer lifecycle |
 | [Mobile applications](mobile.md) | Capacitor setup, native builds, and physical-device checks |
 | [Contribution guide](../CONTRIBUTING.md) | Project conventions, validation, and contribution terms |
 
@@ -30,6 +31,4 @@ Set up a local map, understand the system, or prepare a deployment.
 | [Data sources](data-sources.md) | Attribution, separate data terms, and asset provenance |
 | [Security policy](../SECURITY.md) | Private reporting and operator responsibilities |
 
-## Engineering history
-
-The [archive](archive/README.md) preserves earlier project maps, backend analyses, production reports, and performance measurements. Use the maintained guides above for current setup and behavior; archive entries record the assumptions and environments of their original dates.
+Implementation details live with their relevant guide. Track planned changes in the [roadmap](roadmap.md), and document new behavior alongside the code change.

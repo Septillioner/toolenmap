@@ -72,4 +72,25 @@ Start the measurement preview separately. The runner defaults to `http://127.0.0
 
 Compare CPU stages only between equivalent environments and datasets. Headless SwiftShader frame rate is not a hardware GPU benchmark. For GPU investigations, use a headed browser on the target device and record viewport, DPR, browser, GPU, renderer backend, catalog size, camera pose, and cache state.
 
-Historical measurements are retained in [the original performance notes](archive/OPTIMIZATION.md). They are not current release benchmark results. No new renderer benchmark is implied by this documentation update.
+## Optimization priorities
+
+Profile the target workload before changing its budgets. The next investigations are GPU-compressed Earth textures, canvas-size reads, and altitude-color updates; these are tracked in the [roadmap](roadmap.md). JPEG download size does not describe decoded GPU memory use, so measure VRAM separately when evaluating KTX2 / Basis textures.
+
+Preserve the distinction between result selection and visual positioning. FOV label membership can update at its scan cadence while existing labels move every frame. Radar nearest-result selection and list publication have separate cadences; guide endpoints must continue to follow live positions. Reducing the radar result cap is a behavior change, not a substitute for optimizing a scan.
+
+Radar buffers are reused. Nearest-result selection uses the shared quickselect implementation in `satelliteLod.ts`, followed by ordering of the bounded result set. Published React rows must remain immutable; sharing a mutable scene buffer with a rendered list can leave the interface stale.
+
+## Investigation map
+
+| Concern | Source entry point |
+| --- | --- |
+| Animation loop | `frontend/src/components/Map/ThreeScene/index.tsx` |
+| Frame snapshots and timing HUD | `perfSnapshot.ts`, `gpuTimestamp.ts`, `ui/DeveloperToolsHud.tsx` under the scene directory |
+| Label scanning | `hooks/useHoverNameLabel.ts` under the scene directory |
+| Radar scan and publication | `hooks/useRadar.ts` under the scene directory |
+| Satellite interpolation and LOD | `hooks/useSatellites.ts` and `satelliteLod.ts` under the scene directory |
+| Star draw range and buffers | `sky/createStarField.ts` under the scene directory |
+| Propagation | `frontend/src/workers/satellite.worker.ts` |
+| Browser benchmark runner | `frontend/scripts/measure-perf.mjs` |
+
+The browser runner and the gated developer tools are maintained profiling utilities. Keep disposable experiments outside tracked source, for example under the ignored root `.scratch/` directory. Record reproducible scenarios and measurements when changing performance-sensitive behavior.
