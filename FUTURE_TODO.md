@@ -1,2 +1,3 @@
--zoom in POV mode
--crosshair and sattelite locking not working properly
+# ToolenMap — Roadmap
+
+Known issues and planned work are maintained in [docs/roadmap.md](docs/roadmap.md).

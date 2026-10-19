@@ -1,5 +1,5 @@
 {
-  "name": "panel",
+  "name": "toolenmap-panel",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -20,5 +20,7 @@
     "@vitejs/plugin-react": "^5.1.1",
     "typescript": "~5.9.3",
     "vite": "^7.2.4"
-  }
+  },
+  "license": "CC-BY-NC-SA-4.0",
+  "description": "ToolenMap administration panel"
 }

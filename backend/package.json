@@ -1,5 +1,5 @@
 {
-  "name": "backend",
+  "name": "toolenmap-backend",
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
@@ -11,12 +11,12 @@
     "migrate": "knex migrate:latest",
     "migrate:rollback": "knex migrate:rollback",
     "seed": "knex seed:run",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
-  "description": "",
+  "license": "CC-BY-NC-SA-4.0",
+  "description": "ToolenMap catalog API and ingestion services",
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
@@ -29,5 +29,6 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.11"
-  }
+  },
+  "private": true
 }
