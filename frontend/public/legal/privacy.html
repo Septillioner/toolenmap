@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy — ToolenMap</title>
+    <meta name="description" content="Privacy notice for ToolenMap." />
+    <style>
+      body {
+        margin: 0;
+        padding: 2rem 1.25rem 3rem;
+        max-width: 40rem;
+        margin-inline: auto;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+        color: #e8eef4;
+        background: #0a0e14;
+      }
+      a { color: #4db2ff; }
+      h1 { font-size: 1.35rem; font-weight: 600; }
+      h2 { font-size: 1.05rem; margin-top: 1.75rem; }
+      p, li { color: #b8c4d0; font-size: 0.95rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Privacy</h1>
+    <p>
+      ToolenMap is a satellite map available as a website and as a native app (Capacitor WebView on Android / iOS).
+      This page describes what location-related and device data the app may use.
+    </p>
+
+    <h2>Device location</h2>
+    <p>
+      Home and Set as My Location may request your device location through the browser Geolocation API
+      or, in the native app, the platform location permission
+      (Android fine location / iOS “When In Use”).
+      That request runs only after you trigger it (a user gesture). The coordinates stay in the current session
+      for map tools (observer / radar). They are not written into shareable view URLs.
+    </p>
+
+    <h2>Camera and motion</h2>
+    <p>
+      Observer POV can optionally use the device camera (environment-facing) and device orientation / gyro
+      to aim the sky view. Both require an explicit toggle and the matching OS permission.
+      Camera frames are rendered locally in the app session and are not uploaded.
+    </p>
+
+    <h2>IP-based approximate location</h2>
+    <p>
+      If browser geolocation is unavailable or denied, the app may call the ToolenMap API
+      (<code>/api/geoip</code>) so the server can estimate a coarse latitude/longitude from your connection IP.
+      The API does not accept an arbitrary IP query parameter; it uses the connecting client address
+      (or the address provided by a trusted reverse proxy when configured).
+    </p>
+
+    <h2>Accounts and cookies</h2>
+    <p>
+      ToolenMap does not require an account for the free map. This build does not set advertising cookies
+      or third-party analytics by default. If analytics or accounts are added later, this notice will be updated.
+    </p>
+
+    <h2>Contact</h2>
+    <p>
+      Author: <a href="https://github.com/septillioner">septillioner</a>.
+    </p>
+    <p><a href="/">Back to map</a> · <a href="/legal/attribution.html">Attribution</a></p>
+  </body>
+</html>

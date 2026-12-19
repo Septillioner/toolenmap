@@ -1,0 +1,19 @@
+ToolenMap
+Copyright (c) 2026 septillioner and contributors
+
+Except where separately identified, the original ToolenMap application source
+and documentation are licensed under the MIT License. The standard license
+text is in LICENSE.
+
+Third-party materials are excluded from the above application license grant:
+- Dependencies and generated third-party platform files retain their own
+  licenses and notices.
+- SatNOGS and HYG data retain their recorded CC BY-SA 4.0 terms.
+- CelesTrak data remain subject to applicable upstream terms.
+- Earth textures and country-outline data without established provenance are
+  not granted a new license by this notice. Their original permissions must
+  be established before redistribution.
+
+See docs/data-sources.md and frontend/public/legal/attribution.html.
+The MIT License controls over explanatory summaries in this notice or the
+README. No additional restriction is imposed on rights granted by it.

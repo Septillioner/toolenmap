@@ -1,0 +1,436 @@
+{
+  "classes": [
+    { "id": "payload", "label": "Satellites" },
+    { "id": "debris", "label": "Debris" },
+    { "id": "catalogSlice", "label": "Catalog slices" }
+  ],
+  "families": [
+    { "id": "megaConstellation", "classId": "payload", "label": "Mega-constellations" },
+    { "id": "communications", "classId": "payload", "label": "Communications" },
+    { "id": "navigation", "classId": "payload", "label": "Navigation" },
+    { "id": "weatherEarth", "classId": "payload", "label": "Weather & Earth" },
+    { "id": "science", "classId": "payload", "label": "Science" },
+    { "id": "stations", "classId": "payload", "label": "Stations" },
+    { "id": "other", "classId": "payload", "label": "Other" },
+    { "id": "namedBreakup", "classId": "debris", "label": "Named breakups" },
+    { "id": "catalogIndex", "classId": "catalogSlice", "label": "Indexes" }
+  ],
+  "groups": [
+    {
+      "id": "starlink",
+      "label": "Starlink",
+      "classId": "payload",
+      "familyId": "megaConstellation",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "oneweb",
+      "label": "OneWeb",
+      "classId": "payload",
+      "familyId": "megaConstellation",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "kuiper",
+      "label": "Kuiper",
+      "classId": "payload",
+      "familyId": "megaConstellation",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "qianfan",
+      "label": "Qianfan",
+      "classId": "payload",
+      "familyId": "megaConstellation",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "hulianwang",
+      "label": "Hulianwang",
+      "classId": "payload",
+      "familyId": "megaConstellation",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "intelsat",
+      "label": "Intelsat",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "ses",
+      "label": "SES",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "eutelsat",
+      "label": "Eutelsat",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "telesat",
+      "label": "Telesat",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "iridium-NEXT",
+      "label": "Iridium NEXT",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "orbcomm",
+      "label": "Orbcomm",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "globalstar",
+      "label": "Globalstar",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "amateur",
+      "label": "Amateur radio",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "satnogs",
+      "label": "SatNOGS",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "x-comm",
+      "label": "Experimental comm",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "other-comm",
+      "label": "Other comm",
+      "classId": "payload",
+      "familyId": "communications",
+      "kind": "collection",
+      "celestrakCategory": "Communications"
+    },
+    {
+      "id": "gps-ops",
+      "label": "GPS operational",
+      "classId": "payload",
+      "familyId": "navigation",
+      "kind": "collection",
+      "celestrakCategory": "Navigation"
+    },
+    {
+      "id": "glo-ops",
+      "label": "GLONASS operational",
+      "classId": "payload",
+      "familyId": "navigation",
+      "kind": "collection",
+      "celestrakCategory": "Navigation"
+    },
+    {
+      "id": "galileo",
+      "label": "Galileo",
+      "classId": "payload",
+      "familyId": "navigation",
+      "kind": "collection",
+      "celestrakCategory": "Navigation"
+    },
+    {
+      "id": "beidou",
+      "label": "BeiDou",
+      "classId": "payload",
+      "familyId": "navigation",
+      "kind": "collection",
+      "celestrakCategory": "Navigation"
+    },
+    {
+      "id": "sbas",
+      "label": "SBAS",
+      "classId": "payload",
+      "familyId": "navigation",
+      "kind": "collection",
+      "celestrakCategory": "Navigation"
+    },
+    {
+      "id": "nnss",
+      "label": "NNSS",
+      "classId": "payload",
+      "familyId": "navigation",
+      "kind": "collection",
+      "celestrakCategory": "Navigation"
+    },
+    {
+      "id": "musson",
+      "label": "Russian LEO nav",
+      "classId": "payload",
+      "familyId": "navigation",
+      "kind": "collection",
+      "celestrakCategory": "Navigation"
+    },
+    {
+      "id": "weather",
+      "label": "Weather",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "noaa",
+      "label": "NOAA",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "goes",
+      "label": "GOES",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "resource",
+      "label": "Earth resources",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "sarsat",
+      "label": "SARSAT",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "dmc",
+      "label": "Disaster monitoring",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "tdrss",
+      "label": "TDRSS",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "argos",
+      "label": "Argos",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "planet",
+      "label": "Planet",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "spire",
+      "label": "Spire",
+      "classId": "payload",
+      "familyId": "weatherEarth",
+      "kind": "collection",
+      "celestrakCategory": "Weather & Earth"
+    },
+    {
+      "id": "science",
+      "label": "Space & Earth science",
+      "classId": "payload",
+      "familyId": "science",
+      "kind": "collection",
+      "celestrakCategory": "Scientific"
+    },
+    {
+      "id": "geodetic",
+      "label": "Geodetic",
+      "classId": "payload",
+      "familyId": "science",
+      "kind": "collection",
+      "celestrakCategory": "Scientific"
+    },
+    {
+      "id": "engineering",
+      "label": "Engineering",
+      "classId": "payload",
+      "familyId": "science",
+      "kind": "collection",
+      "celestrakCategory": "Scientific"
+    },
+    {
+      "id": "education",
+      "label": "Education",
+      "classId": "payload",
+      "familyId": "science",
+      "kind": "collection",
+      "celestrakCategory": "Scientific"
+    },
+    {
+      "id": "stations",
+      "label": "Space stations",
+      "classId": "payload",
+      "familyId": "stations",
+      "kind": "collection",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "military",
+      "label": "Military",
+      "classId": "payload",
+      "familyId": "other",
+      "kind": "collection",
+      "celestrakCategory": "Miscellaneous"
+    },
+    {
+      "id": "radar",
+      "label": "Radar calibration",
+      "classId": "payload",
+      "familyId": "other",
+      "kind": "collection",
+      "celestrakCategory": "Miscellaneous"
+    },
+    {
+      "id": "cubesat",
+      "label": "CubeSats",
+      "classId": "payload",
+      "familyId": "other",
+      "kind": "collection",
+      "celestrakCategory": "Miscellaneous"
+    },
+    {
+      "id": "other",
+      "label": "Other",
+      "classId": "payload",
+      "familyId": "other",
+      "kind": "collection",
+      "celestrakCategory": "Miscellaneous"
+    },
+    {
+      "id": "fengyun-1c-debris",
+      "label": "Fengyun 1C debris",
+      "classId": "debris",
+      "familyId": "namedBreakup",
+      "kind": "collection",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "iridium-33-debris",
+      "label": "Iridium 33 debris",
+      "classId": "debris",
+      "familyId": "namedBreakup",
+      "kind": "collection",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "cosmos-2251-debris",
+      "label": "COSMOS 2251 debris",
+      "classId": "debris",
+      "familyId": "namedBreakup",
+      "kind": "collection",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "cosmos-1408-debris",
+      "label": "COSMOS 1408 debris",
+      "classId": "debris",
+      "familyId": "namedBreakup",
+      "kind": "collection",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "active",
+      "label": "Active satellites",
+      "classId": "catalogSlice",
+      "familyId": "catalogIndex",
+      "kind": "union",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "last-30-days",
+      "label": "Last 30 days",
+      "classId": "catalogSlice",
+      "familyId": "catalogIndex",
+      "kind": "temporal",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "visual",
+      "label": "Brightest",
+      "classId": "catalogSlice",
+      "familyId": "catalogIndex",
+      "kind": "observational",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "analyst",
+      "label": "Analyst",
+      "classId": "catalogSlice",
+      "familyId": "catalogIndex",
+      "kind": "observational",
+      "celestrakCategory": "Special-Interest"
+    },
+    {
+      "id": "gnss",
+      "label": "GNSS (all)",
+      "classId": "catalogSlice",
+      "familyId": "catalogIndex",
+      "kind": "union",
+      "celestrakCategory": "Navigation"
+    },
+    {
+      "id": "geo",
+      "label": "Geosynchronous (all)",
+      "classId": "catalogSlice",
+      "familyId": "catalogIndex",
+      "kind": "union",
+      "celestrakCategory": "Communications"
+    }
+  ]
+}

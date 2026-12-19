@@ -1,0 +1,78 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Testing
+coverage/
+
+# Production
+build/
+dist/
+
+# Misc
+.DS_Store
+.env
+.env.local
+.env.*.local
+
+# Private operator configuration (never publish server paths or SSH settings)
+/pablo.yaml
+/pablo.yml
+
+# Local experiments and disposable diagnostics
+/tmp_*
+/probe_*
+/.scratch/
+*.tsbuildinfo
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editor directories and files
+.idea/
+.vscode/
+*.swp
+*.swo
+*.tgz
+
+# Backend specific
+backend/node_modules/
+backend/.env
+
+# Frontend specific
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+panel/node_modules/
+panel/dist/
+panel/.env
+.cursor/
+
+# Capacitor / native build artifacts (source projects under frontend/android|ios are tracked)
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/local.properties
+frontend/android/captures/
+frontend/android/.idea/
+frontend/ios/App/Pods/
+frontend/ios/App/Podfile.lock
+frontend/ios/DerivedData/
+*.apk
+*.aab
+*.ipa
+*.keystore
+*.jks
+
+# Generated / local databases
+postgres_data/
+*.db
+*.db-wal
+*.db-shm
+
+# Legacy PHP tree (not part of this repo)
+php-version-old/
+
