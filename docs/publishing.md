@@ -1,10 +1,14 @@
-# GitHub publishing
+# Publishing and releases
 
 ## Repository identity
 
-Use **ToolenMap** as the repository and product display name. npm package names use lowercase `toolenmap`, `toolenmap-backend`, `toolenmap-frontend`, and `toolenmap-panel` to follow npm naming conventions. Native application IDs remain `com.lysep.toolenmap`.
+Use **ToolenMap** as the repository and product display name. npm package names use lowercase `toolenmap`, `toolenmap-backend`, `toolenmap-frontend`, and `toolenmap-panel` to follow npm naming conventions. Native application IDs use `io.github.septillioner.toolenmap`.
 
-The existing origin is hosted at `https://git.lysep.com/septillioner/ToolenMap`. A GitHub repository is a separate hosting destination. Keep the existing origin and add GitHub as a second remote if both should be maintained.
+Canonical source:
+
+```text
+https://github.com/Septillioner/toolenmap
+```
 
 Suggested GitHub description:
 
@@ -12,13 +16,12 @@ Suggested GitHub description:
 
 Suggested topics: `satellite`, `satellite-tracking`, `threejs`, `webgpu`, `react`, `typescript`, `astronomy`, `capacitor`, `postgresql`.
 
-## Prepare the first public push
+## Before a public release
 
 1. Resolve asset provenance listed in [data sources](data-sources.md) before distributing assets whose permissions are unknown.
-2. Review tracked files and Git history for secrets, production credentials, private data, and machine-specific artifacts. Root `pablo.yaml` / `pablo.yml`, `.env` files, and disposable root `tmp_*` / `probe_*` files must remain untracked. Ignoring a previously committed file does not remove earlier versions from history.
+2. Review tracked files and Git history for secrets, production credentials, private data, and machine-specific artifacts. Operator deploy files, `.env` files, and disposable root `tmp_*` / `probe_*` files must remain untracked. Ignoring a previously committed file does not remove earlier versions from history.
 3. Run the checks below and inspect the resulting diff.
-4. Create an empty GitHub repository named `ToolenMap`. Avoid initializing it with a second README or a conflicting license.
-5. Commit the prepared changes, then add the GitHub clone URL as the `github` remote and push the current branch.
+4. Keep the MIT License and third-party [NOTICE](../NOTICE) in the repository root.
 
 ```sh
 npm run install:all
@@ -26,31 +29,21 @@ npm test
 npm run build
 git diff --check
 git status --short
-git ls-files pablo.yaml pablo.yml
 ```
 
-The private-configuration check above should print no filenames. Keep actual server directories, SSH identity settings, and deployment credentials in ignored local files; examples in the repository should contain generic paths only.
+Keep actual server directories, SSH identity settings, and deployment credentials in ignored local files. Examples in the repository should contain generic paths only.
 
-The branch in this checkout is currently `master`. Set GitHub's default branch to the branch you publish, or rename it deliberately before publishing. The supplied CI runs for pushes to `master` and `main` and for pull requests.
-
-Example remote setup after creating your repository:
-
-```sh
-git remote add github https://github.com/YOUR_ACCOUNT/ToolenMap.git
-git push -u github HEAD
-```
-
-Replace `YOUR_ACCOUNT` with the actual owner. If the remote already exists, use `git remote set-url github ...`. Repository creation and pushing require working GitHub authentication. Configure it with `gh auth login` if using GitHub CLI.
+The default branch is `master`. The supplied CI runs for pushes to `master` and `main` and for pull requests.
 
 ## Included GitHub files
 
 - Root README and documentation index.
-- Standard CC BY-NC-SA 4.0 license and separate third-party notice.
+- MIT License and separate third-party notice.
 - Contribution and security reporting guidance.
 - Bug report, feature request, and pull request templates.
 - CI that scans history for secrets, rejects tracked operator configuration, runs backend tests, and builds both web applications on Node.js 22.
 
-The source is available under a noncommercial license. Do not label this repository OSI open source or add a permissive license badge. CC BY-NC-SA permits noncommercial sharing and development with attribution and share-alike conditions; commercial permission must be obtained separately.
+The source is available under the MIT License. Third-party catalogs and bundled assets retain their own terms.
 
 ## Release artifacts
 

@@ -46,6 +46,6 @@
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4"
   },
-  "license": "CC-BY-NC-SA-4.0",
+  "license": "MIT",
   "description": "ToolenMap interactive satellite map"
 }

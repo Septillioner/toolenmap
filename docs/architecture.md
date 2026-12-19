@@ -75,4 +75,4 @@ Catalog responses use ETags and conditional requests. Large satellite list and g
 
 Share URLs encode selected satellite, groups, active tool, camera mode, and camera pose. Observer location is not serialized into normal share links. Measurement query parameters are gated by the developer-tools build setting.
 
-Capacitor packages the map only, under application ID `com.lysep.toolenmap` and display name `ToolenMap`. Native sharing uses the configured public site origin. Geolocation and sharing use native bridges where available; orientation and camera use browser APIs. See [mobile applications](mobile.md).
+Capacitor packages the map only, under application ID `io.github.septillioner.toolenmap` and display name `ToolenMap`. Native sharing uses the configured public site origin. Geolocation and sharing use native bridges where available; orientation and camera use browser APIs. See [mobile applications](mobile.md).

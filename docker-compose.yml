@@ -7,7 +7,7 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-toolenmap}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-toolenmap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
       POSTGRES_DB: ${POSTGRES_DB:-toolenmap}
     volumes:
       - ${POSTGRES_DATA:-./postgres_data}:/var/lib/postgresql/data
@@ -37,7 +37,7 @@ services:
       ADMIN_USER: ${ADMIN_USER:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-toolenmap}:${POSTGRES_PASSWORD:-toolenmap}@postgres:5432/${POSTGRES_DB:-toolenmap}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-toolenmap}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-toolenmap}
     healthcheck:
       test:
         [

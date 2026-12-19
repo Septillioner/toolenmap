@@ -8,7 +8,7 @@
 
 An interactive 3D satellite map with orbital tracking, observer tools, and a ground-level view of the night sky.
 
-[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/license-CC_BY--NC--SA_4.0-4db2ff?style=flat-square)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4db2ff?style=flat-square)](LICENSE)
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-5fa04e?style=flat-square)](#development)
 [![Rendering: WebGPU and WebGL2](https://img.shields.io/badge/rendering-WebGPU_%C2%B7_WebGL2-52525b?style=flat-square)](docs/architecture.md)
 [![Targets: Web, Android, iOS](https://img.shields.io/badge/targets-Web_%C2%B7_Android_%C2%B7_iOS-52525b?style=flat-square)](docs/mobile.md)
@@ -19,19 +19,37 @@ An interactive 3D satellite map with orbital tracking, observer tools, and a gro
 
 ---
 
+## What is ToolenMap?
+
+ToolenMap is a self-hostable satellite observatory in the browser. Spin a textured Earth, follow live orbits, set your location, and look up from the ground as satellites, stars, the Sun, and the Moon cross the sky.
+
+It is built for amateur radio operators, satellite watchers, students, and anyone who wants a spatial picture of what is overhead right now.
+
 ## Features
 
-- **Explore the globe.** Switch Earth layers, browse satellite groups, and find objects by name or NORAD catalog number.
-- **Follow a satellite.** Inspect orbital parameters and TLEs, display its orbit, and explore ground tracks and footprints.
-- **See what is nearby.** Set an observer location, use the satellite radar, inspect look angles, and predict passes.
-- **Look up from the ground.** Enter observer POV to explore satellites, stars, the Sun, and the Moon. Supported devices can add orientation controls and a camera overlay.
-- **Discover radio details.** View satellite transmitter frequencies and modes from SatNOGS DB.
-- **Share your view.** Preserve the selected satellite, groups, camera pose, and active tool in a link.
-- **Maintain the catalogs.** Use a separate administration panel to synchronize data, inspect ingestion history, and check system health.
+- **Interactive 3D globe.** Switch Earth layers, browse satellite groups, and find objects by name or NORAD catalog number.
+- **Orbital tracking.** Inspect orbital parameters and TLEs, display orbits, and explore ground tracks and footprints.
+- **Observer tools.** Set a location, use the satellite radar, inspect look angles, and predict upcoming passes.
+- **Ground-level night sky.** Enter observer POV to explore satellites, stars, the Sun, and the Moon. Supported devices can add orientation controls and a camera overlay.
+- **Radio details.** View satellite transmitter frequencies and modes from SatNOGS DB.
+- **Shareable views.** Preserve the selected satellite, groups, camera pose, and active tool in a link.
+- **Catalog operations.** Use a separate administration panel to synchronize data, inspect ingestion history, and check system health.
 
 Built with **React**, **TypeScript**, **Three.js**, and a **Node.js / PostgreSQL** backend. Satellite propagation runs in a Web Worker using **satellite.js**; celestial calculations use **Astronomy Engine**.
 
 > **Platforms:** The map runs in a browser. Capacitor projects for Android and iOS package the same map; native setup and device checks are documented separately.
+
+## Architecture
+
+| Layer | Stack |
+| --- | --- |
+| Map | React, TypeScript, Three.js (WebGPU with WebGL2 fallback), satellite.js, Astronomy Engine |
+| Admin panel | React and TypeScript, served at `/panel/` |
+| API | Node.js 22, Express, Knex |
+| Database | PostgreSQL 16 |
+| Native shells | Capacitor for Android and iOS |
+
+The public map and admin panel are static builds. PostgreSQL stores catalogs and administrator credentials. Satellite positions are computed in the browser. See [architecture](docs/architecture.md) for data flow and scene boundaries.
 
 ## Explore
 
@@ -48,13 +66,13 @@ Built with **React**, **TypeScript**, **Three.js**, and a **Node.js / PostgreSQL
 - A browser with **WebGL2** support; WebGPU is used when available.
 - Internet access to install packages and populate catalogs.
 
-### Run from source
+### Docker Compose
 
 Clone the repository and install the application packages:
 
 ```sh
-git clone https://git.lysep.com/septillioner/ToolenMap.git
-cd ToolenMap
+git clone https://github.com/Septillioner/toolenmap.git
+cd toolenmap
 npm run install:all
 ```
 
@@ -70,7 +88,7 @@ Copy-Item .env.example .env
 cp .env.example .env
 ```
 
-Set `NODE_ENV=development` for local HTTP use. To enable the administration panel, also set `ADMIN_USER`, an `ADMIN_PASSWORD` of 12–256 characters, and a random `SESSION_SECRET`. You can generate a session secret with:
+Set `NODE_ENV=development` for local HTTP use. Replace the example database password before any shared or production deployment. To enable the administration panel, also set `ADMIN_USER`, an `ADMIN_PASSWORD` of 12–256 characters, and a random `SESSION_SECRET`. You can generate a session secret with:
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
@@ -104,15 +122,15 @@ Each application has its own package and lockfile. The root package provides con
 npm run dev:frontend   # Map development server
 npm run dev:panel      # Admin development server
 npm run dev:backend    # API on the host, with a configured database
-npm test              # Backend admin seed tests
-npm run build         # Type-check and build both web applications
+npm test               # Backend admin seed tests
+npm run build          # Type-check and build both web applications
 ```
 
 Use either the host API or the Compose API on port 5001. For frontend source changes, the ESLint command is `npm --prefix frontend run lint`.
 
 Review the [architecture](docs/architecture.md) before changing scene behavior, shared limits, ingestion, or API contracts. The [performance guide](docs/performance.md) describes renderer budgets and profiling tools.
 
-## Build and deploy
+## Self-hosting
 
 ```sh
 npm run build
@@ -120,7 +138,7 @@ npm run build
 
 The web outputs are `frontend/dist/` and `panel/dist/`. Serve them behind HTTPS, with `/api/` and `/health` forwarded to the backend. Production uses `NODE_ENV=production` and independent database and session secrets.
 
-See [deployment](docs/deployment.md) for reverse proxy configuration, migrations, catalog refreshes, and backups. The [publishing guide](docs/publishing.md) records repository preparation checks and remaining release concerns.
+See [deployment](docs/deployment.md) for reverse proxy configuration, migrations, catalog refreshes, and backups.
 
 For native projects:
 
@@ -158,16 +176,14 @@ Predictions depend on catalog freshness and observer settings. The application c
 
 ## License
 
-Original ToolenMap source and documentation use [CC BY-NC-SA 4.0](LICENSE): noncommercial use, development, and sharing are permitted with attribution and the applicable share-alike conditions. Commercial use requires separate permission. The license grants no patent or trademark rights.
-
-Creative Commons [does not recommend its licenses for software](https://creativecommons.org/faq/#can-i-apply-a-creative-commons-license-to-software). This project uses it to express its noncommercial and share-alike policy. See [NOTICE](NOTICE) for scope and third-party exclusions.
+Original ToolenMap source and documentation use the [MIT License](LICENSE). Third-party libraries, catalogs, and bundled assets retain their own terms. See [NOTICE](NOTICE) for scope and exclusions.
 
 ---
 
 <div align="center">
 
-**ToolenMap** · Powered by [LYSEP](https://www.lysep.com) · Authored by [septillioner](https://github.com/Septillioner)
+**ToolenMap** · Authored by [septillioner](https://github.com/Septillioner)
 
-Licensed under [CC BY-NC-SA 4.0](LICENSE). Third-party components retain their own terms.
+Licensed under the [MIT License](LICENSE). Third-party components retain their own terms.
 
 </div>

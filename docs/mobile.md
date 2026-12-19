@@ -5,7 +5,7 @@ The Capacitor 8 projects in `frontend/android/` and `frontend/ios/` package the 
 | Setting | Value |
 | --- | --- |
 | Display name | ToolenMap |
-| Application / bundle ID | `com.lysep.toolenmap` |
+| Application / bundle ID | `io.github.septillioner.toolenmap` |
 | Web output | `frontend/dist` |
 | Android WebView origin | `https://localhost` |
 | iOS WebView origin | `capacitor://localhost` |

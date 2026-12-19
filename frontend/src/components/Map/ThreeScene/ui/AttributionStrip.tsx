@@ -11,9 +11,6 @@ import {
     hudStripStyle,
 } from './toolbarStyles';
 
-const POWERED_BY_PREFIX = 'Powered by';
-const LYSEP_NAME = 'LYSEP';
-const LYSEP_URL = 'https://www.lysep.com';
 const AUTHORED_BY_PREFIX = 'Authored by';
 const AUTHOR_NAME = 'septillioner';
 const AUTHOR_GITHUB_URL = 'https://github.com/septillioner';
@@ -28,7 +25,7 @@ const LEGAL_LABEL = 'Legal';
 const ATTRIBUTION_HREF = '/legal/attribution.html';
 const PRIVACY_HREF = '/legal/privacy.html';
 const CREDIT_ARIA_LABEL =
-    'Powered by LYSEP. Authored by septillioner. Orbital data from Celestrak, transmitter data from SatNOGS, star data from the HYG database. Legal.';
+    'Authored by septillioner. Orbital data from Celestrak, transmitter data from SatNOGS, star data from the HYG database. Legal.';
 const HUD_FOCUSABLE_CLASS = 'hud-focusable';
 const EXTERNAL_LINK_REL = 'noopener noreferrer';
 const EXTERNAL_LINK_TARGET = '_blank';
@@ -91,10 +88,6 @@ const AttributionStrip = ({ isCompact = false }: AttributionStripProps) => (
         }}
     >
         <span>
-            {POWERED_BY_PREFIX}
-            {' '}
-            <CreditLink href={LYSEP_URL} label={LYSEP_NAME} external />
-            {ROW_SEPARATOR}
             {AUTHORED_BY_PREFIX}
             {' '}
             <CreditLink href={AUTHOR_GITHUB_URL} label={AUTHOR_NAME} external />

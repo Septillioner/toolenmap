@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const APP_ID = 'com.lysep.toolenmap';
+const APP_ID = 'io.github.septillioner.toolenmap';
 const APP_NAME = 'ToolenMap';
 const WEB_DIR = 'dist';
 const ANDROID_SCHEME = 'https';

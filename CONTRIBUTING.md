@@ -1,6 +1,6 @@
 # Contributing to ToolenMap
 
-Bug reports, documentation improvements, and development contributions are welcome. ToolenMap uses [CC BY-NC-SA 4.0](LICENSE), which permits noncommercial development and sharing under its conditions. Read [NOTICE](NOTICE) for license scope and third-party exclusions.
+Bug reports, documentation improvements, and development contributions are welcome. ToolenMap uses the [MIT License](LICENSE). Read [NOTICE](NOTICE) for license scope and third-party exclusions.
 
 ## Report an issue
 
@@ -10,7 +10,7 @@ Use the security process in [SECURITY.md](SECURITY.md) for vulnerabilities.
 
 ## Set up development
 
-Follow [the local setup guide](docs/getting-started.md) and review [the architecture](docs/architecture.md). Install each package from its lockfile using `npm run install:all`.
+Follow [the local setup guide](docs/getting-started.md) and review [the architecture](docs/architecture.md). Install each package from its lockfile using `npm run install:all`. Copy `.env.example` to `.env` and replace placeholder secrets before running a shared instance.
 
 Discuss larger behavior changes in an issue before implementing them. Use a branch such as `feature/short-description` or `fix/short-description` and keep the change focused.
 
@@ -34,4 +34,4 @@ Do not include `.env` files, downloaded catalogs, database dumps, signing assets
 
 ## Contribution rights
 
-Submit only material you have the right to contribute. Unless separately agreed in writing, contributions are offered under the same CC BY-NC-SA 4.0 terms as the project. A contribution does not grant patent rights or give the maintainer additional commercial relicensing rights. Any separate commercial use of contributed material requires the necessary permission from its rights holders.
+Submit only material you have the right to contribute. Unless separately agreed in writing, contributions are offered under the same MIT License as the project.

@@ -1,4 +1,4 @@
-package com.lysep.toolenmap;
+package io.github.septillioner.toolenmap;
 
 import com.getcapacitor.BridgeActivity;
 

@@ -12,7 +12,7 @@ ToolenMap's application license does not replace the licenses or terms of upstre
 
 The HYG catalog incorporates Hipparcos, Yale Bright Star, and Gliese catalog information. The ingestion client pins its archive URL and SHA-256 checksum. Converted star snapshots preserve their recorded data license and attribution.
 
-Imported SatNOGS and HYG data retain their own terms, including attribution and share-alike requirements. They are not relicensed under the application's noncommercial license.
+Imported SatNOGS and HYG data retain their own terms, including attribution and share-alike requirements. They are not relicensed under the application's MIT License.
 
 ## Libraries
 
@@ -24,7 +24,7 @@ The repository includes Earth textures under `frontend/src/assets/Textures/` and
 
 Record the original source, author, license, and any required notices for each externally sourced asset before publishing a distributable release. Assets without established permissions are excluded from the application license grant; exclusion does not itself establish permission to publish them.
 
-Brand artwork and ToolenMap / LYSEP names do not grant trademark rights under the project license.
+Brand artwork and the ToolenMap name do not grant trademark rights under the project license.
 
 ## In-application notices
 

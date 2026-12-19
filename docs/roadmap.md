@@ -38,4 +38,4 @@ Reproduce these reports on the affected platform before choosing a fix.
 - [ ] Production Universal Links / App Links association files.
 - [ ] End-user accounts and saved observers, if product scope requires them.
 
-Use issue templates for concrete bug reports and feature proposals. Product access and commercial licensing are separate decisions from technical implementation.
+Use issue templates for concrete bug reports and feature proposals.

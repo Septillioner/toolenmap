@@ -31,7 +31,7 @@ On macOS or Linux:
 cp .env.example .env
 ```
 
-For local HTTP development, set `NODE_ENV=development`. Configure `ADMIN_USER`, `ADMIN_PASSWORD` (12–256 characters), and `SESSION_SECRET` to enable panel login. Generate a session secret with:
+For local HTTP development, set `NODE_ENV=development`. Replace the example `POSTGRES_PASSWORD` and `DATABASE_URL` before any shared deployment. Configure `ADMIN_USER`, `ADMIN_PASSWORD` (12–256 characters), and `SESSION_SECRET` to enable panel login. Generate a session secret with:
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"

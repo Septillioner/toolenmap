@@ -15,7 +15,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "CC-BY-NC-SA-4.0",
+  "license": "MIT",
   "description": "ToolenMap catalog API and ingestion services",
   "dependencies": {
     "cors": "^2.8.5",

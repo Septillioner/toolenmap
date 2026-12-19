@@ -14,7 +14,7 @@ Build outputs are `frontend/dist/` and `panel/dist/`. Keep `VITE_API_BASE_URL=/a
 
 Copy the map and panel outputs into the directories configured in [the Nginx example](../deploy/nginx.example.conf). The example uses `/var/www/toolenmap` and the sibling `/var/www/toolenmap-panel` so replacing the map directory does not remove panel files. Configure the real hostname and TLS certificate paths, then validate Nginx configuration before reload.
 
-Keep operator-specific deployment settings in an untracked local configuration. Root `pablo.yaml` and `pablo.yml` files are ignored by Git and excluded from the Docker build context. Configure server addresses, SSH identity locations, and absolute deployment paths there. Check that its output directories match your reverse proxy before deploying.
+Keep operator-specific deployment settings, server addresses, SSH identity locations, and absolute paths in untracked local files. Do not commit credentials or machine-specific deploy configuration. Match reverse-proxy output directories to the map and panel build folders before deploying.
 
 ## Configure the services
 

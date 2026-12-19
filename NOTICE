@@ -2,16 +2,8 @@ ToolenMap
 Copyright (c) 2026 septillioner and contributors
 
 Except where separately identified, the original ToolenMap application source
-and documentation are licensed under Creative Commons Attribution-
-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0).
-The unmodified standard license text is in LICENSE:
-https://creativecommons.org/licenses/by-nc-sa/4.0/
-
-This license allows noncommercial use, adaptation, and sharing subject to its
-attribution and share-alike conditions. It does not grant patent or trademark
-rights. Commercial uses outside this license require separate permission from
-the relevant rights holders. Contact the maintainer through the repository
-profile to discuss commercial permission.
+and documentation are licensed under the MIT License. The standard license
+text is in LICENSE.
 
 Third-party materials are excluded from the above application license grant:
 - Dependencies and generated third-party platform files retain their own
@@ -23,5 +15,5 @@ Third-party materials are excluded from the above application license grant:
   be established before redistribution.
 
 See docs/data-sources.md and frontend/public/legal/attribution.html.
-The standard license text controls over explanatory summaries in this notice
-or the README. No additional restriction is imposed on rights granted by it.
+The MIT License controls over explanatory summaries in this notice or the
+README. No additional restriction is imposed on rights granted by it.

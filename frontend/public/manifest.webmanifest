@@ -1,7 +1,7 @@
 {
   "name": "ToolenMap",
   "short_name": "ToolenMap",
-  "description": "Interactive 3D satellite map: orbits, radar look angles, observer POV, and shareable views. Powered by LYSEP.",
+  "description": "Interactive 3D satellite map: orbits, radar look angles, observer POV, and shareable views.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/",
